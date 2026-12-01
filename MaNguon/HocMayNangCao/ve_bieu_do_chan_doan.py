@@ -14,6 +14,7 @@ Chạy: python MaNGuon\ve_bieu_do_chan_doan.py
 Ghi: KetQuaChay/figures/*.png
 """
 
+import _bootstrap
 import atexit
 import json
 import pickle

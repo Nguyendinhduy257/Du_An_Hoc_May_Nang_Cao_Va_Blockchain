@@ -10,6 +10,7 @@ Chạy: python MaNGuon\khoang_tin_cay_bootstrap.py
 Ghi ra KetQuaChay/khoang_tin_cay_bootstrap.json; không tham gia run_all.py.
 """
 
+import _bootstrap
 import atexit
 import json
 

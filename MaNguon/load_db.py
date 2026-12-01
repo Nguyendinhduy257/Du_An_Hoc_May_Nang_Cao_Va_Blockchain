@@ -18,6 +18,7 @@ import pickle
 import pandas as pd
 
 import db
+import runtime_paths
 from classify import classify_review, normalize_text
 from config import (
     METRICS_JSON_PATH,

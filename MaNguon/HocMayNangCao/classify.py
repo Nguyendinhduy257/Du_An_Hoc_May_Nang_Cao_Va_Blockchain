@@ -12,6 +12,7 @@ Việt được ghép từ REASON_TEMPLATES ở một chỗ. Lưu cả câu cho 
 file dữ liệu phình rất nhanh vì cùng một lý do lặp hàng nghìn lần.
 """
 
+import _bootstrap
 from config import (
     BOT_MAX_WORDS,
     CATEGORY_BOT_BOOST,
@@ -27,8 +28,7 @@ from config import (
 )
 
 # Mẫu câu giải thích, dùng chung cho API và web.
-# Để ở đây để chỉ có một nơi định nghĩa câu chữ. Web nhận bảng mẫu này trong
-# data_meta.js rồi tự thay {0}, {1}... nên không phải chép lại câu.
+# Web nhận các mẫu này qua data_meta.js để thống nhất nội dung giải thích.
 REASON_TEMPLATES = {
     "low_confidence": (
         "Chỉ {0} token có trong từ vựng model, dưới mức {1} nên kết quả "
@@ -332,11 +332,9 @@ def classify_review(
         "reason_codes": reason_codes,
         "flag_source": flag_source_for_category(category),
         "word_count": word_count,
-        # Lưu tỷ lệ token quen thuộc để web ghép lại đúng lý do "không đáng tin"
-        # mà không phải đọc CSV gốc hay tính lại.
+        # Web dùng tỷ lệ này để giải thích độ tin cậy mà không cần tính lại.
         "known_token_ratio": ratio,
-        # Review chỉ được coi là hữu ích khi vừa là genuine, vừa đủ tin cậy,
-        # vừa không bị nghi do bước dịch máy làm lệch kết luận.
+        # Chỉ dùng review thật, đủ tin cậy và không bị lệch do dịch máy.
         "is_reliable": is_reliable,
         "translation_borderline": translation_borderline,
         "translation_inconsistent": translation_inconsistent,

@@ -6,10 +6,11 @@ trung thực hơn là "model bắt bot chính xác bao nhiêu": trong số revie
 vào nhóm nghi bot/boost, bao nhiêu phần trăm thật sự do máy sinh? Dataset
 không có nhãn bot nên không được báo cáo con số đó như một kết quả phân loại.
 
-Chạy: python MaNguon\audit_heuristics.py
+Chạy: python MaNguon\HocMayNangCao\audit_heuristics.py
 Kết quả: KetQuaChay/heuristic_audit.json
 """
 
+import _bootstrap
 import json
 from datetime import datetime, timezone
 
@@ -59,9 +60,7 @@ def build_audit(reviews, model_run):
     useful_real = sum(1 for row in useful_reviews if int(row["true_label"]) == 0)
     useful_fake = len(useful_reviews) - useful_real
 
-    # Độ "nâng" (lift) của luật nghi bot/boost: tỷ lệ máy sinh trong nhóm chia
-    # cho tỷ lệ máy sinh của toàn tập. Lift > 1 nghĩa là luật tập trung được
-    # nhiều review máy sinh hơn mức trung bình - đó là bằng chứng luật có ích.
+    # Lift > 1 cho thấy nhóm chứa review máy sinh nhiều hơn mức trung bình.
     bot_rate = categories["suspected_bot_boost"]["fake_rate"]
     base_rate = rate(total_fake, total)
     if base_rate == 0:
@@ -85,9 +84,9 @@ def build_audit(reviews, model_run):
             "count": len(useful_reviews),
             "true_real": useful_real,
             "true_fake": useful_fake,
-            # precision_real: trong các review được giữ lại, bao nhiêu % là thật.
+            # Precision: tỷ lệ review thật trong nhóm được giữ lại.
             "precision_real": rate(useful_real, len(useful_reviews)),
-            # recall_real: giữ được bao nhiêu % tổng số review thật của tập test.
+            # Recall: tỷ lệ review thật được giữ lại.
             "recall_real": rate(useful_real, total_real),
             "lost_real": total_real - useful_real,
         },

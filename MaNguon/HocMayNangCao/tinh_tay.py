@@ -14,6 +14,7 @@ Chạy: python MaNGuon\tinh_tay.py
 Không ghi đè file nào, không tham gia run_all.py.
 """
 
+import _bootstrap
 import atexit
 
 import numpy as np

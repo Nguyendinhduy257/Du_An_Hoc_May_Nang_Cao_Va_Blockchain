@@ -13,6 +13,7 @@ kéo con số về đúng tần suất thực nghiệm; sau đó "xác suất 0,
 có nghĩa là khoảng 45%.
 """
 
+import _bootstrap
 import json
 import pickle
 
@@ -87,8 +88,7 @@ def fit_platt(probabilities, true_labels):
     slope = float(calibrator.coef_[0][0])
     intercept = float(calibrator.intercept_[0])
 
-    # Nếu slope <= 0 thì hàm hiệu chuẩn đảo ngược thứ tự xác suất, chắc chắn
-    # là lỗi dữ liệu. Khi đó giữ nguyên xác suất gốc thay vì làm sai thêm.
+    # Slope không dương sẽ đảo xác suất; khi đó bỏ qua hiệu chuẩn.
     if slope <= 0:
         print("[CẢNH BÁO] Platt scaling cho slope <= 0, giữ nguyên xác suất gốc.")
         return 1.0, 0.0
@@ -104,8 +104,7 @@ def apply_platt(probabilities, slope, intercept):
 
 def find_best_threshold(probabilities, true_labels):
     """Quét ngưỡng, trả về ngưỡng cho F1 cao nhất trên val."""
-    # Quét trên val chứ không phải test: test phải giữ kín để báo cáo khách
-    # quan. Chọn ngưỡng trên test là tự "nhìn đáp án".
+    # Chọn ngưỡng trên validation để giữ test độc lập.
     thresholds = np.round(
         np.arange(THRESHOLD_MIN, THRESHOLD_MAX + THRESHOLD_STEP / 2, THRESHOLD_STEP),
         2,
@@ -138,7 +137,7 @@ def build_reliability_bins(probabilities, true_labels, bin_count):
         low = edges[index]
         high = edges[index + 1]
 
-        # Khoảng cuối bao gồm cả biên phải để không bỏ sót xác suất = 1.0.
+        # Bao gồm xác suất 1.0 ở khoảng cuối.
         if index == bin_count - 1:
             mask = (probabilities >= low) & (probabilities <= high)
         else:
@@ -192,7 +191,7 @@ def compute_metrics(true_labels, probabilities, threshold):
     """Tính toàn bộ chỉ số tại một ngưỡng cho trước."""
     predicted = (probabilities >= threshold).astype(int)
 
-    # labels=[0, 1] cố định thứ tự 4 ô, tránh lệch nếu một lớp vắng mặt.
+    # Cố định thứ tự các ô kể cả khi một lớp vắng mặt.
     tn, fp, fn, tp = confusion_matrix(true_labels, predicted, labels=[0, 1]).ravel()
 
     return {
@@ -222,8 +221,7 @@ def build_prediction_table(true_labels, probabilities):
       true_label : nhãn thật (0 = thật, 1 = giả).
       prob_fake  : xác suất ĐÃ HIỆU CHUẨN model gán nhãn giả.
     """
-    # reset_index vì Series nhãn lấy từ DataFrame đã chia nên chỉ số bị nhảy
-    # (ví dụ 17, 42, 103...). Đưa về 0..n-1 để khớp đúng thứ tự với file CSV.
+    # Chuẩn hóa index để nhãn khớp thứ tự dòng CSV.
     table = pd.DataFrame(
         {
             "row_index": np.arange(len(probabilities)),
@@ -263,14 +261,13 @@ def main():
     classifier = SGDClassifier(**SGD_CLASSIFIER_PARAMS)
     classifier.fit(X_train, train_reviews["label_binary"])
 
-    # predict_proba trả xác suất theo thứ tự classifier.classes_. Cần cột của
-    # lớp 1 (giả), không nên giả định nó luôn ở vị trí 1.
+    # Lấy đúng cột xác suất của lớp giả (1).
     positive_index = list(classifier.classes_).index(1)
 
     prob_val_raw = classifier.predict_proba(X_val)[:, positive_index]
     prob_test_raw = classifier.predict_proba(X_test)[:, positive_index]
 
-    # Học hàm hiệu chuẩn CHỈ trên val. Test tuyệt đối không được dùng ở bước này.
+    # Chỉ fit bộ hiệu chuẩn trên validation.
     slope, intercept = fit_platt(prob_val_raw, val_reviews["label_binary"])
 
     prob_val = apply_platt(prob_val_raw, slope, intercept)
@@ -280,7 +277,7 @@ def main():
         prob_val, val_reviews["label_binary"]
     )
 
-    # Test chỉ được dùng ở đây, đúng một lần, sau khi ngưỡng đã chốt trên val.
+    # Chỉ đánh giá test sau khi chốt ngưỡng trên validation.
     test_metrics = compute_metrics(
         test_reviews["label_binary"], prob_test, best_threshold
     )
@@ -311,11 +308,8 @@ def main():
     )
     print_metrics("KẾT QUẢ TRÊN TẬP TEST", test_metrics)
 
-    # Xuất dự đoán từng review ngay tại đây, vì đây là nơi DUY NHẤT đang giữ
-    # prob_val / prob_test trong bộ nhớ. Nếu để script web train lại thì có hai
-    # nguồn số liệu và chúng có thể lệch nhau mà không ai phát hiện.
-    # float_format="%.6f": cắt bớt chữ số thập phân để file nhỏ và ổn định,
-    # giúp lần chạy sau so sánh được với lần trước (không báo đổi vô ích).
+    # Xuất dự đoán tại đây để dùng chung kết quả với web.
+    # Giới hạn chữ số thập phân giúp file ổn định giữa các lần chạy.
     val_predictions = build_prediction_table(val_reviews["label_binary"], prob_val)
     test_predictions = build_prediction_table(test_reviews["label_binary"], prob_test)
     save_text_with_warning(
@@ -327,11 +321,7 @@ def main():
         test_predictions.to_csv(index=False, float_format="%.6f"),
     )
 
-    # Lưu model để API dùng lại mà không phải train lại.
-    # Dùng pickle của thư viện chuẩn thay vì joblib để không phát sinh thư viện
-    # mới. Model chỉ gồm numpy array và cấu hình Python thuần nên pickle là đủ.
-    # platt_slope / platt_intercept: API phải áp dụng đúng hàm hiệu chuẩn này,
-    # nếu không xác suất hiển thị sẽ khác xác suất lúc train.
+    # Lưu model và tham số hiệu chuẩn để API tái sử dụng.
     model_bundle = {
         "vectorizer": vectorizer,
         "classifier": classifier,
@@ -373,14 +363,12 @@ def main():
         "test": test_metrics,
     }
 
-    # Giữ lại số liệu TRƯỚC hiệu chuẩn ở lần chạy đầu tiên. Nếu file v1 đã có
-    # thì không ghi đè: đó là mốc gốc để so sánh, không phải bản nháp.
+    # Chỉ tạo baseline v1 một lần để giữ mốc so sánh.
     if METRICS_JSON_PATH.exists() and not METRICS_JSON_V1_PATH.exists():
         old_text = METRICS_JSON_PATH.read_text(encoding="utf-8")
         save_text_with_warning(METRICS_JSON_V1_PATH, old_text)
 
-    # Serialize trước vì file_safety cần nội dung trong bộ nhớ để so sánh với
-    # bản cũ trước khi quyết định ghi đè.
+    # Serialize trước để file_safety so sánh trước khi ghi.
     json_text = json.dumps(result, ensure_ascii=False, indent=2)
     save_text_with_warning(METRICS_JSON_PATH, json_text)
 

@@ -13,6 +13,9 @@ from pathlib import Path
 # Gốc dự án, suy ra từ vị trí file này (MaNguon/config.py lên một cấp) để mở
 # terminal ở thư mục nào cũng chạy được, không ghi cứng đường dẫn ổ D:.
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+SOURCE_DIR = Path(__file__).resolve().parent
+ML_SOURCE_DIR = SOURCE_DIR / "HocMayNangCao"
+BLOCKCHAIN_SOURCE_DIR = SOURCE_DIR / "BlockChain"
 
 # --- Thư mục gốc của từng nhóm ----------------------------------------------
 # Gom về một chỗ để người mới đọc là biết mỗi loại tệp nằm đâu. Các file khác
@@ -79,6 +82,15 @@ VAL_PREDICTIONS_CSV_PATH = RESULTS_DIR / "val_predictions.csv"
 # bị chặn, còn thẻ <script src> vẫn nạp được.
 WEB_META_PATH = DEMO_DATA_DIR / "data_meta.js"
 WEB_REVIEWS_PATH = DEMO_DATA_DIR / "data_reviews.js"
+MARKETPLACE_DIR = PROJECT_ROOT / "SanThuongMaiGiaLap"
+MARKETPLACE_ASSETS_DIR = MARKETPLACE_DIR / "assets"
+BLOCKCHAIN_UI_DIR = PROJECT_ROOT / "BlockChain_Luu_Ket_Qua_Phan_Loai_Review"
+MARKETPLACE_SCHEMA_PATH = DEPLOY_DIR / "db" / "marketplace_schema.sql"
+RUN_ALL_SCRIPT_PATH = SOURCE_DIR / "run_all.py"
+API_SERVER_SCRIPT_PATH = BLOCKCHAIN_SOURCE_DIR / "api_server.py"
+START_PROJECT_SCRIPT_PATH = BLOCKCHAIN_SOURCE_DIR / "start_project.py"
+MARKETPLACE_RAW_CSV_PATH = RAW_CSV_PATH
+MARKETPLACE_TRAIN_CSV_PATH = TRAIN_CSV_PATH
 
 # --- Notebook minh hoạ -------------------------------------------------------
 # run_all.py cần biết file nào phải chạy lại. Notebook/ nằm ngoài MaNguon/ nên
@@ -197,7 +209,7 @@ TEST_RATIO = 0.15
 TEXT_COLUMN = "text_"
 LABEL_COLUMN = "label"
 
-# Cột nhãn số 0/1 do MaNguon/data.py tạo ra, dùng cho mọi bước huấn luyện/đánh giá.
+# Cột nhãn số 0/1 do MaNguon/HocMayNangCao/data.py tạo ra, dùng cho mọi bước huấn luyện/đánh giá.
 LABEL_BINARY_COLUMN = "label_binary"
 
 # Model chỉ nhận số nên phải đổi nhãn chuỗi: review thật (OR) -> 0, review giả
@@ -319,7 +331,7 @@ GRADIENT_CHECK_TOLERANCE = 1e-6
 # Số mẫu tổng hợp cho bài toán hồi quy và phân loại nhỏ trong notebook.
 FROM_SCRATCH_SAMPLE_COUNT = 200
 
-# --- Bảng chọn ngưỡng theo chi phí (MaNguon/threshold_cost_table.py) --------------
+# --- Bảng chọn ngưỡng theo chi phí (MaNguon/HocMayNangCao/threshold_cost_table.py) --------------
 # Đây là giả định của đồ án, không phải số liệu kinh doanh thật. Ch3 tr.48 yêu
 # cầu chọn ngưỡng theo chi phí bỏ lọt/loại nhầm thay vì mặc định 0,5. Chi phí
 # tính theo "một review".

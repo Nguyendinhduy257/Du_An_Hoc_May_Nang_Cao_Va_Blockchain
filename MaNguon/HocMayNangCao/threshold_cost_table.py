@@ -2,7 +2,7 @@ r"""
 Chọn ngưỡng quyết định theo chi phí thay vì chỉ tối đa F1, đúng yêu cầu
 Ch3 tr. 48. Ngưỡng được quét trên tập validation.
 
-Chạy: python MaNguon\threshold_cost_table.py
+Chạy: python MaNguon\HocMayNangCao\threshold_cost_table.py
 Đọc: KetQuaChay/val_predictions.csv và baseline_metrics.json.
 Ghi: KetQuaChay/threshold_cost_table.json và bảng trên màn hình.
 
@@ -17,6 +17,7 @@ COST_FALSE_POSITIVE và COST_FALSE_NEGATIVE trong MaNguon/config.py là giả đ
 của đồ án, không phải số liệu kinh doanh thật.
 """
 
+import _bootstrap
 import json
 from datetime import datetime, timezone
 
@@ -66,8 +67,7 @@ def evaluate_threshold(true_labels, probabilities, threshold):
     )
     f1 = 2 * precision * recall / (precision + recall) if precision + recall > 0 else 0.0
 
-    # Cộng chi phí thay vì tối ưu riêng precision/recall vì đây là hàm mất mát
-    # thật của quyết định, có trọng số cho từng loại sai.
+    # Tối ưu tổng chi phí với trọng số cho từng loại sai.
     total_cost = COST_FALSE_POSITIVE * false_positive + COST_FALSE_NEGATIVE * false_negative
 
     return {
@@ -247,8 +247,7 @@ def main():
     )
     print(f"\nĐã ghi: {THRESHOLD_COST_JSON_PATH}")
 
-    # Ngưỡng đang dùng phải trùng ngưỡng đã chọn theo F1; nếu lệch thì file
-    # metrics và file dự đoán không còn đồng bộ, cần dừng để tránh báo cáo sai.
+    # Dừng nếu ngưỡng không khớp giữa metrics và dự đoán.
     if abs(f1_threshold - selected_row["threshold"]) > 1e-9:
         raise SystemExit("LỖI: ngưỡng trong baseline_metrics.json không khớp lưới quét.")
 

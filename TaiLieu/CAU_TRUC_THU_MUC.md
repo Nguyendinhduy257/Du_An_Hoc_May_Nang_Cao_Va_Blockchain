@@ -10,7 +10,9 @@ gốc `Du_An_Hoc_May_Nang_Cao\`.
 
 ```
 Du_An_Hoc_May_Nang_Cao\
-├── MaNguon\              mã Python (chạy bằng python MaNguon\<file>.py)
+├── MaNguon\              module dùng chung và pipeline
+│   ├── HocMayNangCao\    thuật toán, đặc trưng và đánh giá mô hình
+│   └── BlockChain\       sàn giả lập, API và liên kết blockchain
 ├── Notebook\             1 notebook minh hoạ công thức giáo trình
 ├── DuLieuDeHoc\
 │   ├── DuLieuTho\        dữ liệu gốc, chỉ đọc
@@ -18,9 +20,10 @@ Du_An_Hoc_May_Nang_Cao\
 │   └── README.md         nguồn, giấy phép, mô tả cột
 ├── DuLieuDemo\           dữ liệu cho web: 2 file .js máy sinh + 4 .csv mẫu
 ├── Web\                  giao diện: index.html, style.css, app.js
+├── SanThuongMaiGiaLap\   giao diện sàn, tài sản tĩnh, quy trình mua/review
 ├── MoHinh\               model đã huấn luyện (.pkl)
 ├── KetQuaChay\           kết quả chạy thuật toán (.json, .csv)
-├── ThuMucChienKhai\      cấu hình chạy: docker-compose.yml, .env, db\schema.sql
+├── ThuMucChienKhai\      cấu hình chạy: docker-compose.yml, .env, các schema SQL
 ├── ThuMucKhoiChay\       3 file .bat bấm đúp để chạy
 ├── TaiLieu\              tài liệu cấu trúc và hướng dẫn đẩy repo
 ├── SaoLuu\               file sao lưu database (.dump)
@@ -28,16 +31,24 @@ Du_An_Hoc_May_Nang_Cao\
 └── requirements.txt      phiên bản thư viện được ghim
 ```
 
+### `SanThuongMaiGiaLap\` — sàn giả lập Review Provenance Registry
+
+Giao diện phục vụ cùng `MaNguon\BlockChain\api_server.py`; các bảng riêng có tiền tố
+`marketplace_` và được tạo bởi `ThuMucChienKhai\db\marketplace_schema.sql`.
+CSV nguồn được nạp theo cách idempotent. Mở sàn bằng `/marketplace/` sau khi
+chạy `Chay_San_Gia_Lap.bat`.
+
 ## 2. Chi tiết từng thư mục
 
 ### `MaNguon\` — mã nguồn Python
 
-Tất cả mã chạy được nằm ở đây, không chia thư mục con. Mỗi file là một việc.
-`config.py` là nơi **duy nhất** khai báo đường dẫn và tham số; các file khác
-import từ đó chứ không tự ghép đường dẫn.
+Module dùng chung và pipeline nằm ở gốc; thuật toán ở `HocMayNangCao\`, còn
+sàn giả lập và blockchain ở `BlockChain\`. `config.py` là nơi **duy nhất** khai
+báo đường dẫn và tham số; bootstrap trong hai thư mục con duy trì bare import.
 
-Chạy: `python MaNguon\<tên_file>.py` từ thư mục gốc. Không dùng
-`python -m MaNguon.<tên_file>` vì các module dùng `from config import ...`.
+Chạy file theo vị trí từ thư mục gốc, ví dụ
+`python MaNguon\HocMayNangCao\train_baseline.py` hoặc
+`python MaNguon\BlockChain\api_server.py`. Không dùng `python -m MaNguon...`.
 
 ### `Notebook\` — minh hoạ công thức
 
@@ -52,7 +63,7 @@ lại từ đầu. Gồm CSV gốc, file zip tải về và `SOURCE.json`.
 
 ### `DuLieuDeHoc\DuLieuDaXuLy\` — dữ liệu sau chia
 
-`train.csv`, `val.csv`, `test.csv`. Do `MaNguon\data.py` sinh ra; chạy lại
+`train.csv`, `val.csv`, `test.csv`. Do `MaNguon\HocMayNangCao\data.py` sinh ra; chạy lại
 `train_baseline.py` sẽ ghi đè. Đây là nơi **duy nhất** trong `DuLieuDeHoc\` được
 phép ghi.
 
@@ -83,7 +94,7 @@ Cách mở:
 
 - Double-click `Web\index.html`: xem được bảng và biểu đồ, nhưng ô nhập tay và
   nút tải CSV **không hoạt động** (bị chặn `fetch`).
-- Chạy `api_server.py` rồi mở `http://127.0.0.1:8000/`: đầy đủ chức năng.
+- Chạy `MaNguon\BlockChain\api_server.py` rồi mở `http://127.0.0.1:8000/`: đầy đủ chức năng.
 
 ### `MoHinh\` — model đã lưu
 

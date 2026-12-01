@@ -1,0 +1,183 @@
+-- Dedicated tables for the simulated marketplace. Existing project tables are untouched.
+CREATE TABLE IF NOT EXISTS marketplace_users (
+    id BIGSERIAL PRIMARY KEY,
+    display_name TEXT NOT NULL,
+    email TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'customer' CHECK (role IN ('admin', 'customer')),
+    account_kind TEXT NOT NULL DEFAULT 'sample' CHECK (account_kind IN ('sample', 'human', 'simulated', 'dataset')),
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS marketplace_products (
+    id BIGSERIAL PRIMARY KEY,
+    seller_id BIGINT REFERENCES marketplace_users(id) ON DELETE SET NULL,
+    category TEXT NOT NULL DEFAULT 'Sản phẩm tổng hợp',
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT 'Thông tin sản phẩm đang được hoàn thiện.',
+    price NUMERIC(12,2) NOT NULL DEFAULT 0 CHECK (price >= 0),
+    image_url TEXT NOT NULL DEFAULT '/marketplace/assets/no-image.png',
+    status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'hidden', 'deleted')),
+    is_simulated BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    deleted_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS marketplace_orders (
+    id BIGSERIAL PRIMARY KEY,
+    buyer_id BIGINT NOT NULL REFERENCES marketplace_users(id),
+    status TEXT NOT NULL DEFAULT 'placed' CHECK (status IN ('placed', 'shipped', 'delivered', 'cancelled')),
+    total_amount NUMERIC(12,2) NOT NULL DEFAULT 0 CHECK (total_amount >= 0),
+    is_simulated BOOLEAN NOT NULL DEFAULT FALSE,
+    placed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    delivered_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS marketplace_order_items (
+    id BIGSERIAL PRIMARY KEY,
+    order_id BIGINT NOT NULL REFERENCES marketplace_orders(id) ON DELETE CASCADE,
+    product_id BIGINT REFERENCES marketplace_products(id) ON DELETE SET NULL,
+    product_name_snapshot TEXT NOT NULL,
+    quantity INTEGER NOT NULL DEFAULT 1 CHECK (quantity > 0),
+    unit_price NUMERIC(12,2) NOT NULL DEFAULT 0 CHECK (unit_price >= 0)
+);
+
+CREATE TABLE IF NOT EXISTS marketplace_reviews (
+    id BIGSERIAL PRIMARY KEY,
+    product_id BIGINT REFERENCES marketplace_products(id) ON DELETE SET NULL,
+    user_id BIGINT REFERENCES marketplace_users(id) ON DELETE SET NULL,
+    order_item_id BIGINT REFERENCES marketplace_order_items(id) ON DELETE SET NULL,
+    source TEXT NOT NULL CHECK (source IN ('csv', 'user', 'simulation')),
+    source_row INTEGER,
+    content TEXT NOT NULL,
+    normalized_hash CHAR(64) NOT NULL,
+    rating SMALLINT NOT NULL DEFAULT 5 CHECK (rating BETWEEN 1 AND 5),
+    source_label TEXT,
+    verification_status TEXT NOT NULL DEFAULT 'dataset_import' CHECK (verification_status IN ('dataset_import', 'pending', 'verified_purchase', 'unverified')),
+    ml_status TEXT NOT NULL DEFAULT 'not_processed' CHECK (ml_status IN ('not_processed', 'processed_real', 'processed_suspected_fake', 'error')),
+    ml_probability NUMERIC(7,6),
+    model_version TEXT,
+    registered_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    removed_at TIMESTAMPTZ,
+    removed_reason TEXT,
+    UNIQUE(source, source_row)
+);
+
+CREATE TABLE IF NOT EXISTS marketplace_review_events (
+    id BIGSERIAL PRIMARY KEY,
+    review_id BIGINT REFERENCES marketplace_reviews(id) ON DELETE SET NULL,
+    product_id BIGINT REFERENCES marketplace_products(id) ON DELETE SET NULL,
+    actor_id BIGINT REFERENCES marketplace_users(id) ON DELETE SET NULL,
+    event_type TEXT NOT NULL,
+    old_status TEXT,
+    new_status TEXT,
+    details JSONB NOT NULL DEFAULT '{}'::jsonb,
+    occurred_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS marketplace_provenance (
+    id BIGSERIAL PRIMARY KEY,
+    review_id BIGINT REFERENCES marketplace_reviews(id) ON DELETE SET NULL,
+    event_id BIGINT REFERENCES marketplace_review_events(id) ON DELETE SET NULL,
+    content_hash CHAR(64) NOT NULL,
+    previous_record_hash CHAR(64),
+    record_hash CHAR(64) NOT NULL UNIQUE,
+    event_type TEXT NOT NULL,
+    payload_text TEXT NOT NULL DEFAULT '',
+    recorded_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE marketplace_provenance
+    ADD COLUMN IF NOT EXISTS payload_text TEXT NOT NULL DEFAULT '';
+
+CREATE TABLE IF NOT EXISTS marketplace_predictions (
+    id BIGSERIAL PRIMARY KEY,
+    review_id BIGINT NOT NULL REFERENCES marketplace_reviews(id) ON DELETE CASCADE,
+    model_version TEXT NOT NULL DEFAULT 'baseline_lr_tfidf',
+    predicted_label SMALLINT CHECK (predicted_label IN (0,1)),
+    fake_probability NUMERIC(7,6),
+    status TEXT NOT NULL DEFAULT 'processed',
+    predicted_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS marketplace_complaints (
+    id BIGSERIAL PRIMARY KEY,
+    review_id BIGINT REFERENCES marketplace_reviews(id) ON DELETE SET NULL,
+    submitted_by BIGINT REFERENCES marketplace_users(id) ON DELETE SET NULL,
+    reason TEXT NOT NULL,
+    content_snapshot TEXT NOT NULL,
+    review_hash CHAR(64) NOT NULL,
+    status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','reviewing','resolved','dismissed')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    resolved_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS marketplace_favorites (
+    user_id BIGINT NOT NULL REFERENCES marketplace_users(id) ON DELETE CASCADE,
+    product_id BIGINT NOT NULL REFERENCES marketplace_products(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY(user_id, product_id)
+);
+
+CREATE TABLE IF NOT EXISTS marketplace_notifications (
+    id BIGSERIAL PRIMARY KEY,
+    event_type TEXT NOT NULL,
+    title TEXT NOT NULL,
+    message TEXT NOT NULL,
+    entity_type TEXT,
+    entity_id BIGINT,
+    is_read BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS marketplace_simulation_state (
+    singleton_id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (singleton_id = 1),
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    max_simulated_users INTEGER NOT NULL DEFAULT 50,
+    max_simulated_products INTEGER NOT NULL DEFAULT 40,
+    max_simulated_orders INTEGER NOT NULL DEFAULT 100,
+    last_cycle_at TIMESTAMPTZ,
+    last_scan_at TIMESTAMPTZ,
+    cycle_count BIGINT NOT NULL DEFAULT 0,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS blockchain_collections (
+    id BIGSERIAL PRIMARY KEY,
+    name TEXT NOT NULL,
+    purpose TEXT,
+    description TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS blockchain_collection_entries (
+    id BIGSERIAL PRIMARY KEY,
+    collection_id BIGINT NOT NULL REFERENCES blockchain_collections(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL DEFAULT 'review',
+    ref_id TEXT NOT NULL,
+    title TEXT,
+    hash_value TEXT NOT NULL,
+    note TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE(collection_id, kind, ref_id)
+);
+
+CREATE TABLE IF NOT EXISTS blockchain_datasets (
+    id BIGSERIAL PRIMARY KEY,
+    version TEXT NOT NULL UNIQUE,
+    root TEXT NOT NULL,
+    row_count BIGINT NOT NULL DEFAULT 0,
+    on_chain BOOLEAN NOT NULL DEFAULT FALSE,
+    note TEXT,
+    registered_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS marketplace_products_active_idx ON marketplace_products(status, category);
+CREATE INDEX IF NOT EXISTS marketplace_reviews_active_idx ON marketplace_reviews(registered_at DESC) WHERE removed_at IS NULL;
+CREATE INDEX IF NOT EXISTS marketplace_reviews_hash_idx ON marketplace_reviews(normalized_hash, registered_at);
+CREATE INDEX IF NOT EXISTS marketplace_review_events_time_idx ON marketplace_review_events(occurred_at DESC);
+CREATE INDEX IF NOT EXISTS marketplace_provenance_review_idx ON marketplace_provenance(review_id, recorded_at DESC);
+CREATE INDEX IF NOT EXISTS marketplace_notifications_unread_idx ON marketplace_notifications(is_read, created_at DESC);
+CREATE INDEX IF NOT EXISTS marketplace_orders_buyer_idx ON marketplace_orders(buyer_id, placed_at DESC);

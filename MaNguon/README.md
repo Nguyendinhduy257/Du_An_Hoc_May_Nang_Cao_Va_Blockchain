@@ -1,19 +1,20 @@
 # Chỉ dẫn mã nguồn
 
-Các file Python đều nằm phẳng trong thư mục này. Mỗi file import trực tiếp
-`config`, `db`, `classify`... nên giữ nguyên cách bố trí đó; nếu chuyển vào thư
-mục con thì phải sửa import, đường dẫn trong `run_all.py`, BAT và README.
+Mã nguồn được chia theo trách nhiệm: module dùng chung và pipeline ở gốc,
+thuật toán học máy trong `HocMayNangCao\`, dịch vụ sàn và blockchain trong
+`BlockChain\`. Bootstrap trong hai thư mục con duy trì bare import như
+`from config import ...`.
 
-Chạy mọi lệnh từ thư mục gốc dự án, ví dụ `python MaNguon\api_server.py`.
+Chạy mọi lệnh từ thư mục gốc dự án, ví dụ `python MaNguon\BlockChain\api_server.py`.
 
 | Nhóm | File | Việc làm |
 |---|---|---|
 | Nền tảng | `config.py`, `db.py`, `file_safety.py` | Tham số dùng chung, truy cập PostgreSQL, ghi file an toàn |
-| Dữ liệu và đặc trưng | `data.py`, `features.py`, `classify.py`, `translate.py` | Đọc/chia tập, TF-IDF, luật phân nhóm, dịch + cache |
-| Mô hình chính | `train_baseline.py`, `compare_baselines.py`, `threshold_cost_table.py` | Huấn luyện LR, so baseline, quét ngưỡng theo chi phí |
+| Dữ liệu và đặc trưng | `HocMayNangCao\data.py`, `features.py`, `classify.py`, `translate.py` (dùng chung) | Đọc/chia tập, TF-IDF, luật phân nhóm, dịch + cache |
+| Mô hình chính | `HocMayNangCao\train_baseline.py`, `compare_baselines.py`, `threshold_cost_table.py` | Huấn luyện LR, so baseline, quét ngưỡng theo chi phí |
 | Minh hoạ giáo trình | `from_scratch.py`, `measure_translation_bias.py`, `audit_heuristics.py` | GD/Perceptron/MLP cài tay, đo lệch dịch, kiểm chứng luật |
 | Cơ sở dữ liệu | `load_db.py`, `export_web_data.py`, `backup_db.py`, `restore_db.py`, `cleanup_uploads.py` | Nạp, xuất web, sao lưu/phục hồi, dọn upload cũ |
-| Web và điều phối | `api_server.py`, `run_all.py` | API + phục vụ web, chạy lại pipeline theo cache |
+| Web và điều phối | `BlockChain\api_server.py`, `BlockChain\marketplace.py`, `BlockChain\start_project.py`, `run_all.py` | API + phục vụ web, nghiệp vụ sàn, chạy lại pipeline theo cache |
 
 ## Gắn kết với Phân tích và trực quan hóa dữ liệu 004759
 

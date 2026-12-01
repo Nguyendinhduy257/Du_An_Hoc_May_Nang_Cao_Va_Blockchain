@@ -47,6 +47,7 @@ from config import (
     DB_CONTAINER_NAME,
     DEPLOY_DIR,
     HEURISTIC_AUDIT_JSON_PATH,
+    ML_SOURCE_DIR,
     METRICS_JSON_PATH,
     MODEL_PATH,
     NOTEBOOK_PATH,
@@ -73,12 +74,12 @@ STATE_PATH = RESULTS_DIR / "run_state.json"
 # Danh sách đầu vào của từng bước, khai báo tay thay vì quét cả thư mục.
 # Không quét thư mục vì quét sẽ coi chính run_all.py là đầu vào, khiến lần
 # chạy sau luôn thấy "đã cũ" và chạy lại mọi thứ.
-SPLIT_INPUTS = [RAW_CSV_PATH, SOURCE_DIR / "data.py", SOURCE_DIR / "config.py"]
+SPLIT_INPUTS = [RAW_CSV_PATH, ML_SOURCE_DIR / "data.py", SOURCE_DIR / "config.py"]
 TRAIN_INPUTS = [
     TRAIN_CSV_PATH,
     VAL_CSV_PATH,
-    SOURCE_DIR / "features.py",
-    SOURCE_DIR / "train_baseline.py",
+    ML_SOURCE_DIR / "features.py",
+    ML_SOURCE_DIR / "train_baseline.py",
     SOURCE_DIR / "config.py",
 ]
 MODEL_INPUTS = [METRICS_JSON_PATH, MODEL_PATH, SOURCE_DIR / "config.py"]
@@ -212,8 +213,16 @@ def web_data_reason():
 
 def run_script(file_name):
     """Chạy một script con bằng đúng trình Python đang chạy run_all.py."""
+    candidates = (
+        ML_SOURCE_DIR / file_name,
+        SOURCE_DIR / "BlockChain" / file_name,
+        SOURCE_DIR / file_name,
+    )
+    script_path = next((path for path in candidates if path.is_file()), None)
+    if script_path is None:
+        raise SystemExit(f"Không tìm thấy script: {file_name}")
     result = subprocess.run(
-        [sys.executable, str(SOURCE_DIR / file_name)],
+        [sys.executable, str(script_path)],
         cwd=PROJECT_ROOT,
     )
     if result.returncode != 0:
@@ -471,8 +480,8 @@ def main():
 
     # --- Bước 6a: kiểm chứng luật phân nhóm --------------------------------
     audit_inputs = MODEL_INPUTS + [
-        SOURCE_DIR / "classify.py",
-        SOURCE_DIR / "audit_heuristics.py",
+        ML_SOURCE_DIR / "classify.py",
+        ML_SOURCE_DIR / "audit_heuristics.py",
     ]
     runner.step(
         6,
@@ -487,7 +496,7 @@ def main():
 
     # --- Bước 6b: đo độ lệch do dịch máy -----------------------------------
     bias_inputs = [METRICS_JSON_PATH] + [
-        SOURCE_DIR / "measure_translation_bias.py",
+        ML_SOURCE_DIR / "measure_translation_bias.py",
         SOURCE_DIR / "translate.py",
         SOURCE_DIR / "config.py",
     ]
@@ -510,9 +519,9 @@ def main():
 
     # --- Bước 7a: minh hoạ + so sánh baseline ------------------------------
     benchmark_inputs = MODEL_INPUTS + [
-        SOURCE_DIR / "compare_baselines.py",
-        SOURCE_DIR / "threshold_cost_table.py",
-        SOURCE_DIR / "from_scratch.py",
+        ML_SOURCE_DIR / "compare_baselines.py",
+        ML_SOURCE_DIR / "threshold_cost_table.py",
+        ML_SOURCE_DIR / "from_scratch.py",
     ]
     runner.step(
         7,
@@ -530,7 +539,7 @@ def main():
     # --- Bước 7b: notebook --------------------------------------------------
     # Không lấy notebook làm đầu vào: nó chính là file kết quả, đưa vào sẽ
     # khiến lần chạy sau luôn thấy "đã đổi" và chạy lại mãi.
-    notebook_inputs = [SOURCE_DIR / "from_scratch.py", SOURCE_DIR / "config.py"]
+    notebook_inputs = [ML_SOURCE_DIR / "from_scratch.py", SOURCE_DIR / "config.py"]
 
     def notebook_assess():
         if arguments.no_notebook:
@@ -568,7 +577,7 @@ def main():
         raise SystemExit(1 if runner.done else 0)
 
     print("Bước 5 trong README (chạy web) là tiến trình chạy mãi, không đưa vào đây:")
-    print("    python MaNguon\\api_server.py")
+    print("    python MaNguon\\BlockChain\\api_server.py")
     print("hoặc bấm ThuMucKhoiChay\\2_Chay_Web.bat")
 
 

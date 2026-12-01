@@ -72,11 +72,11 @@ if (Test-Path $backEndDir) {
         Write-Warning "   Node API chua phan hoi sau 60s. Xem log: $logFile"
     }
 } else {
-    Write-Warning "[3/4] Bo qua Node API (thu muc back-end khong ton tai)."
+    Write-Host "[3/4] Node API rieng khong co; Python API tich hop se chay o buoc 4."
 }
 
 # -----------------------------
-# Bước 4: Khoi dong web server tai thu muc goc roi mo trinh duyet
+# Bước 4: Dùng chung Python API (phục vụ UI + PostgreSQL API) rồi mở trang
 # -----------------------------
 Write-Host "[4/4] Khoi dong web server va mo trinh duyet..." -ForegroundColor Cyan
 $port = 8000
@@ -91,19 +91,20 @@ if (-not (Test-Path $htmlFile)) {
 
 $dangChay = Test-NetConnection -ComputerName 127.0.0.1 -Port $port -InformationLevel Quiet -ErrorAction SilentlyContinue
 if (-not $dangChay) {
-    # Phai phuc vu tu thu muc goc de cac trang roles/ doc duoc DuLieuDemo/.
-    Start-Process python -ArgumentList "-m", "http.server", "$port", "--bind", "127.0.0.1" -WorkingDirectory $root -WindowStyle Hidden
-    if (-not (Wait-Port $port 20)) {
-        Write-Error "Web server khong khoi dong duoc o cong $port."
+    # Python API serves both the old blockchain UI and the review marketplace.
+    $apiScript = Join-Path $root "MaNguon\BlockChain\start_project.py"
+    Start-Process python -ArgumentList $apiScript -WorkingDirectory $root
+    if (-not (Wait-Port $port 120)) {
+        Write-Error "Python API khong khoi dong duoc o cong $port."
         exit 1
     }
 } else {
-    # Cong da co tien trinh khac; kiem tra no co phuc vu dung thu muc goc khong.
+    # Chỉ chấp nhận server thống nhất có API Blockchain, không phải static server.
     try {
-        $thu = Invoke-WebRequest "http://127.0.0.1:$port/DuLieuDemo/data_meta.js" -UseBasicParsing -TimeoutSec 5
+        $thu = Invoke-WebRequest "http://127.0.0.1:$port/api/blockchain/overview" -UseBasicParsing -TimeoutSec 5
         if ($thu.StatusCode -ne 200) { throw "HTTP $($thu.StatusCode)" }
     } catch {
-        Write-Warning "   Cong $port dang bi tien trinh khac chiem va khong phuc vu thu muc goc."
+        Write-Warning "   Cong $port dang bi tien trinh khac chiem va khong phuc vu API du an."
         Write-Warning "   Hay tat tien trinh do roi chay lai script nay."
     }
 }

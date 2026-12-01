@@ -1,8 +1,8 @@
-﻿r"""
+r"""
 So model chính với hai baseline mà Ch3 tr. 43/47 yêu cầu: đoán lớp đa số và
 hồi quy logistic đơn giản ngưỡng 0,5.
 
-Chạy: python MaNguon\compare_baselines.py
+Chạy: python MaNguon\HocMayNangCao\compare_baselines.py
 Đọc: train/val/test trong DuLieuDeHoc\DuLieuDaXuLy\, baseline_metrics.json và
 test_predictions.csv.
 Ghi: KetQuaChay/baseline_comparison.json và bảng so sánh trên màn hình.
@@ -14,6 +14,7 @@ huấn luyện lại model chính mà dùng lại xác suất đã lưu trong
 test_predictions.csv, để bảng so sánh khớp với baseline_metrics.json.
 """
 
+import _bootstrap
 import json
 from datetime import datetime, timezone
 
@@ -40,8 +41,7 @@ from config import (
 )
 from features import fit_transform_features
 
-# Lấy đường dẫn từ config để mọi script khác cũng đọc/ghi đúng một chỗ, không
-# tự ghép "parent.parent" (dễ sai cấp thư mục).
+# Dùng đường dẫn tập trung trong config.
 MAIN_METRICS_PATH = METRICS_JSON_PATH
 MAIN_TEST_PREDICTIONS_PATH = TEST_PREDICTIONS_CSV_PATH
 
@@ -179,7 +179,7 @@ def main_model_at_threshold(predictions, test_reviews, threshold, main_metrics):
     if check["confusion_matrix"] != official_matrix:
         raise SystemExit(
             "LỖI: test_predictions.csv không khớp baseline_metrics.json. "
-            "Hãy chạy lại MaNguon\\train_baseline.py trước khi so sánh."
+            "Hãy chạy lại MaNguon\\HocMayNangCao\\train_baseline.py trước khi so sánh."
         )
 
     metrics = compute_metrics(true_labels, probabilities, threshold)

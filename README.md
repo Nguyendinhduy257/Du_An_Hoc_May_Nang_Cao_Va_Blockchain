@@ -44,7 +44,7 @@ Nếu không dùng dump, sau bước 3 chạy `python MaNguon\load_db.py` rồi 
 **5. Chạy web + API.**
 
 ```powershell
-python MaNguon\api_server.py
+python MaNguon\BlockChain\api_server.py
 ```
 
 Mở `http://127.0.0.1:8000/`. Bảng có sẵn xem được bằng double-click `Web\index.html`, nhưng ô nhập tay và tải CSV chỉ hoạt động qua địa chỉ API này. API tự xóa review upload cũ hơn 21 ngày lúc khởi động và sau đó mỗi 24 giờ.
@@ -62,10 +62,11 @@ Kết quả cuối phải là `TAT CA DEU DAT.`. Dòng `CANH BAO: con buoc chua 
 
 | Đường dẫn | Vai trò |
 |---|---|
-| `MaNguon\` | Toàn bộ mã Python; chạy lệnh từ thư mục gốc, ví dụ `python MaNguon\api_server.py` |
+| `MaNguon\` | Module dùng chung và pipeline; thuật toán ở `HocMayNangCao\`, sàn/API/blockchain ở `BlockChain\` |
 | `DuLieuDeHoc\` | Dataset gốc CC BY 4.0 + train/val/test đã chia |
 | `DuLieuDemo\` | `data_meta.js`, `data_reviews.js` do DB xuất ra cho web tĩnh |
 | `Web\` | `index.html`, `style.css`, `app.js`, `csv.js` |
+| `SanThuongMaiGiaLap\` | Giao diện sàn, ảnh sản phẩm và hướng dẫn sử dụng |
 | `MoHinh\baseline_lr_tfidf.pkl` | Model đã huấn luyện, dùng ngay không cần train lại |
 | `SaoLuu\fakereview_seed.dump` | CSDL mẫu để phục hồi như bước 4 |
 | `KetQuaChay\` | Kết quả chạy: metrics, dự đoán, kiểm chứng |
@@ -84,3 +85,7 @@ Ngưỡng 0,41; tập test 6.062 review: accuracy 0,9167, precision 0,9047, reca
 - Dataset là tiếng Anh; câu tiếng Việt được dịch sang tiếng Anh trước khi dự đoán.
 
 Tài liệu chi tiết nếu cần: `TaiLieu\CAU_TRUC_THU_MUC.md` (giải thích từng thư mục), `DuLieuDeHoc\README.md` (nguồn và audit dữ liệu), `TaiLieu\GITHUB.md` (các lệnh đẩy repo).
+
+## Sàn giả lập review
+
+Chạy `Chay_San_Gia_Lap.bat` hoặc `python MaNguon\BlockChain\start_project.py` để khởi động PostgreSQL, chạy pipeline khi cần, nạp các bảng riêng cho sàn và mở web tại `http://127.0.0.1:8000/marketplace/`. Tài khoản demo, luồng mua/nhận hàng/review và bộ mô phỏng được mô tả trong `SanThuongMaiGiaLap\README.md`.

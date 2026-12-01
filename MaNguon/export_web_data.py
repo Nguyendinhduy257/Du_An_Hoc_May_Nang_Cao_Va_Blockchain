@@ -21,6 +21,7 @@ import numpy as np
 from sklearn.metrics import confusion_matrix, f1_score, precision_score, recall_score
 
 import db
+import runtime_paths
 from classify import (
     REASON_TEMPLATES,
     build_reason_codes,

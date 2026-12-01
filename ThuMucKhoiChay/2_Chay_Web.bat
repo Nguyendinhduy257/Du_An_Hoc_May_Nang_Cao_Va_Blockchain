@@ -33,7 +33,7 @@ rem /b: khong mo them cua so console thu hai.
 rem Dung ping thay cho timeout: timeout can stdin cua console.
 start "" /b cmd /c "ping -n 3 127.0.0.1 >nul && start %DIA_CHI%"
 
-python MaNguon\api_server.py
+python MaNguon\BlockChain\api_server.py
 exit /b %errorlevel%
 
 :loi_config

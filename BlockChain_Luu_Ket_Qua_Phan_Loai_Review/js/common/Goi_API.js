@@ -1,6 +1,6 @@
 // Lớp gọi API duy nhất: mọi endpoint /api/* đi qua đây, không viết dữ liệu giả.
 
-export const API_BASE = 'http://127.0.0.1:4100/api';
+export const API_BASE = `${window.location.origin}/api/blockchain`;
 
 async function gui(path, options = {}) {
   const headers = { ...options.headers };

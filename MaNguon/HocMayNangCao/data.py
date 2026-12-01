@@ -6,6 +6,7 @@ rồi lưu ra CSV.
 Ghi: train.csv, val.csv, test.csv trong DuLieuDeHoc\DuLieuDaXuLy\
 """
 
+import _bootstrap
 import pandas as pd
 from sklearn.model_selection import train_test_split
 
@@ -30,9 +31,7 @@ def load_reviews(csv_path):
     """Đọc CSV gốc và bỏ các review trùng nguyên văn."""
     reviews = pd.read_csv(csv_path, encoding="utf-8")
 
-    # Bỏ trùng vì 20 review xuất hiện 2 lần. Nếu giữ nguyên, cùng một câu có
-    # thể rơi vào cả train lẫn test, model chỉ cần "nhớ" câu đó là đúng, điểm
-    # test bị thổi phồng (data leakage) và không phản ánh năng lực thật.
+    # Loại review trùng để tránh rò rỉ dữ liệu giữa train và test.
     reviews = reviews.drop_duplicates(subset=TEXT_COLUMN, keep="first")
     reviews = reviews.reset_index(drop=True)
     return reviews
@@ -42,12 +41,10 @@ def add_binary_label(reviews):
     """Thêm cột label_binary: OR -> 0, CG -> 1."""
     reviews = reviews.copy()
 
-    # Tạo cột mới thay vì ghi đè để giữ cột label gốc, còn đối chiếu khi kiểm
-    # tra dữ liệu hoặc debug.
+    # Giữ nguyên nhãn gốc để tiện đối chiếu.
     reviews["label_binary"] = reviews[LABEL_COLUMN].map(LABEL_MAP)
 
-    # Kiểm tra NaN vì map() trả NaN cho nhãn lạ. Báo lỗi ngay còn hơn để NaN
-    # âm thầm trôi vào model.
+    # Dừng nếu nhãn lạ được map thành NaN.
     unknown_labels = reviews.loc[reviews["label_binary"].isna(), LABEL_COLUMN].unique()
     if len(unknown_labels) > 0:
         raise ValueError(f"Có nhãn không nằm trong LABEL_MAP: {unknown_labels}")
@@ -58,8 +55,7 @@ def add_binary_label(reviews):
 
 def split_reviews(reviews):
     """Chia phân tầng theo tỉ lệ trong config (mặc định 70/15/15)."""
-    # Chia 2 lần vì train_test_split chỉ tách được thành 2 phần. Lần 1 tách
-    # train ra khỏi phần còn lại (val + test).
+    # Tách hai lần để tạo train, validation và test.
     train_reviews, temp_reviews = train_test_split(
         reviews,
         test_size=(1.0 - TRAIN_RATIO),
@@ -67,9 +63,7 @@ def split_reviews(reviews):
         stratify=reviews["label_binary"],
     )
 
-    # stratify giữ tỉ lệ CG/OR giống nhau ở cả 3 tập, tránh việc tập test vô
-    # tình lệch lớp so với train.
-    # test_share là tỉ lệ test trong phần tạm (val + test).
+    # Giữ tỷ lệ lớp đồng đều trong các tập; test_share tính trên val + test.
     test_share = TEST_RATIO / (VAL_RATIO + TEST_RATIO)
     val_reviews, test_reviews = train_test_split(
         temp_reviews,
@@ -82,8 +76,7 @@ def split_reviews(reviews):
 
 def save_splits(train_reviews, val_reviews, test_reviews):
     """Lưu 3 tập ra CSV, cảnh báo nếu nội dung ghi đè khác bản cũ."""
-    # to_csv(None) trả về chuỗi trong bộ nhớ, để file_safety so sánh với bản
-    # cũ trước khi quyết định ghi.
+    # Serialize trong bộ nhớ để file_safety so sánh trước khi ghi.
     save_text_with_warning(TRAIN_CSV_PATH, train_reviews.to_csv(index=False))
     save_text_with_warning(VAL_CSV_PATH, val_reviews.to_csv(index=False))
     save_text_with_warning(TEST_CSV_PATH, test_reviews.to_csv(index=False))

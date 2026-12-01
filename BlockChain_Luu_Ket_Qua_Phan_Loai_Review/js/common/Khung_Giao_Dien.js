@@ -17,6 +17,7 @@ const DIEU_HUONG_VAI_TRO = [
   { nhan: 'Owner', href: 'roles/owner/index.html', icon: 'chu_so_huu' },
   { nhan: 'Auditor', href: 'roles/auditor/index.html', icon: 'kiem_toan' },
   { nhan: 'Verifier', href: 'roles/verifier/index.html', icon: 'xac_minh' },
+  { nhan: 'Sàn giả lập', href: 'http://127.0.0.1:8000/marketplace/', icon: 'nguon_goc', external: true },
 ];
 
 function thanhDieuHuong(active) {
@@ -32,7 +33,7 @@ function thanhDieuHuong(active) {
 
 function thanhDieuHuongVaiTro() {
   return DIEU_HUONG_VAI_TRO.map((muc) => `
-    <a class="nav-link" href="${muc.href}">
+    <a class="nav-link" href="${muc.href}"${muc.external ? ' target="_blank" rel="noopener"' : ''}>
       ${bieuTuong(muc.icon, 18, 'nav-icon')}
       <span>${muc.nhan}</span>
     </a>`).join('');

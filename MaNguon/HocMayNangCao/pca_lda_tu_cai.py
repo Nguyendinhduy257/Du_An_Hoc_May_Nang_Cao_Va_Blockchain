@@ -20,6 +20,7 @@ Viết tắt:
     S_B - scatter giữa lớp (between-class scatter)
 """
 
+import _bootstrap
 import atexit
 
 import numpy as np

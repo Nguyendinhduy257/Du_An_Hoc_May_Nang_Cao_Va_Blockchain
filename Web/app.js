@@ -2125,7 +2125,7 @@ function categoryClass(categoryId) {
   return "cat-" + categoryId;
 }
 
-// Cơ sở của nhóm, khớp hàm category_basis_for_category trong MaNguon/classify.py.
+// Cơ sở của nhóm, khớp hàm category_basis_for_category trong MaNguon/HocMayNangCao/classify.py.
 // Vì sao tính cả ở JS: dữ liệu cũ có thể chưa có trường category_basis.
 function basisForCategory(categoryId) {
   if (categoryId === "low_content" || categoryId === "spam_duplicate") {
@@ -3158,7 +3158,7 @@ function updateSourceNote() {
     } else {
       note.textContent =
         "Chọn file CSV để nạp vào bảng sửa. Cần chạy server bằng: " +
-        "python MaNguon/api_server.py";
+        "python MaNguon/BlockChain/api_server.py";
     }
   }
 }
@@ -4074,7 +4074,7 @@ async function handlePredict() {
   } catch (error) {
     status.textContent = "";
     showPredictError(
-      "Không gọi được API. Hãy chạy: python MaNguon/api_server.py " +
+      "Không gọi được API. Hãy chạy: python MaNguon/BlockChain/api_server.py " +
         "rồi mở http://127.0.0.1:8000/ (không double-click file)."
     );
   }
@@ -4281,7 +4281,7 @@ async function checkDatabaseHealth() {
     setDbStatus(
       "offline",
       "Không có server",
-      "Trang đang mở bằng file://. Chạy python MaNguon/api_server.py để dùng đèn báo này."
+      "Trang đang mở bằng file://. Chạy python MaNguon/BlockChain/api_server.py để dùng đèn báo này."
     );
     return;
   }
@@ -4316,7 +4316,7 @@ async function checkDatabaseHealth() {
     setDbStatus(
       "offline",
       "Không có server",
-      "Không gọi được /api/health. Chạy python MaNguon/api_server.py."
+      "Không gọi được /api/health. Chạy python MaNguon/BlockChain/api_server.py."
     );
   }
 }
@@ -4590,7 +4590,7 @@ function applyMetaSettings(metaData) {
   }
 
   // Đồng bộ thứ tự nhóm, mẫu câu lý do và nhãn cơ sở với MaNguon/config.py
-  // và MaNguon/classify.py để chỉ có một nguồn sự thật.
+  // và MaNguon/HocMayNangCao/classify.py để chỉ có một nguồn sự thật.
   if (Array.isArray(meta.category_order) && meta.category_order.length > 0) {
     CATEGORY_ORDER = meta.category_order;
   }

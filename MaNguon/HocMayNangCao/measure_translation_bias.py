@@ -13,10 +13,11 @@ lệ đổi nhãn cao nghĩa là kết quả với người dùng nước ngoài
 con số trên tập test tiếng Anh. Đây vẫn chỉ là mô phỏng: nó đo tác động của
 công cụ dịch, không đo khả năng hiểu tiếng Việt của model.
 
-Chạy: python MaNguon\measure_translation_bias.py
+Chạy: python MaNguon\HocMayNangCao\measure_translation_bias.py
 Kết quả: KetQuaChay/translation_bias.json
 """
 
+import _bootstrap
 import json
 import math
 import pickle
@@ -82,8 +83,7 @@ def main():
     finally:
         connection.close()
 
-    # Chọn mẫu cố định theo seed để chạy lại cho cùng kết quả.
-    # Không lấy N dòng đầu vì dữ liệu đã sắp theo nhãn, lấy đầu sẽ lệch.
+    # Lấy mẫu theo seed để kết quả ổn định và giảm lệch nhãn.
     random_generator = random.Random(RANDOM_SEED)
     sample_size = min(TRANSLATION_BIAS_SAMPLE_SIZE, len(reviews))
     sample = random_generator.sample(reviews, sample_size)

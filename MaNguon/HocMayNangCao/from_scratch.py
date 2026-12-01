@@ -8,7 +8,7 @@ minh hoạ, không tham gia huấn luyện model thật. Model thật nằm ở
 train_baseline.py, dùng SGDClassifier của scikit-learn.
 
 Dữ liệu sinh bằng numpy với seed cố định nên chạy lại cho cùng kết quả.
-Chạy: python MaNguon\from_scratch.py
+Chạy: python MaNguon\HocMayNangCao\from_scratch.py
 Mã thoát 0 nếu gradient check và bài XOR đều đạt.
 
 Viết tắt dùng trong file:
@@ -20,6 +20,7 @@ Viết tắt dùng trong file:
     CLO  - chuẩn đầu ra môn học
 """
 
+import _bootstrap
 import warnings
 
 import numpy as np
@@ -617,7 +618,7 @@ def main():
     print(f"    độ chính xác           : {perceptron_score:.4f}")
     results["perceptron_accuracy"] = round(perceptron_score, 4)
 
-    # Pocket trên dữ liệu chồng lấn: PLA không hội tụ, cần gi nghiệm tốt nhất.
+    # Pocket lưu nghiệm tốt nhất khi PLA không hội tụ.
     overlap_features, overlap_target = make_classification_data(
         FROM_SCRATCH_SAMPLE_COUNT, FROM_SCRATCH_SEED + 1, spread=1.6
     )
@@ -649,7 +650,7 @@ def main():
     print(f"    độ chính xác           : {xor_score:.4f}")
     results["mlp_xor_accuracy"] = round(xor_score, 4)
 
-    # Ba cấu hình MLP trên cùng dữ liệu chồng lấn: đổi số nút ẩn và eta.
+    # So sánh ba cấu hình MLP trên cùng dữ liệu.
     overlap_target_2d = overlap_target.reshape(-1, 1)
     mlp_configs = ((2, 0.5), (8, 0.5), (4, 2.0))
     print("\n[11] Ba cấu hình MLP tự cài (dữ liệu chồng lấn, 3000 bước)")
@@ -662,8 +663,7 @@ def main():
         print(f"    ẩn={hidden_size}, eta={mlp_learning_rate:<4}: loss={config_losses[-1]:.6f}, độ đúng={config_score:.4f}")
         results[f"mlp_hidden_{hidden_size}_eta_{mlp_learning_rate}_accuracy"] = round(config_score, 4)
 
-    # Đối chứng: cùng kiến trúc, activation, full-batch, không momentum. sklearn
-    # dùng momentum 0.9 mặc định nên phải tắt đi để so sánh công bằng.
+    # Đối chứng cùng kiến trúc; tắt momentum mặc định của sklearn.
     print("\n[12] Đối chứng sklearn MLPClassifier (cùng cấu hình, không momentum)")
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", ConvergenceWarning)

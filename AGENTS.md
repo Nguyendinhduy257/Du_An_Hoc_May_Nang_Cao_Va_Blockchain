@@ -5,10 +5,10 @@
 
 ## Commands (run from the repo root)
 - Set `$env:PYTHONIOENCODING='utf-8'` before Python on PowerShell; Vietnamese console output otherwise breaks.
-- Scripts are flat and use bare imports (`from config import ...`): run `python MaNGuon\<file>.py`, never `python -m MaNGuon.<file>`. `MaNGuon/config.py` is the only place paths/constants are declared — don't hardcode `..` paths.
+- Shared scripts stay in `MaNGuon\`; ML scripts are in `MaNGuon\HocMayNangCao\`; marketplace/blockchain scripts are in `MaNGuon\BlockChain\`. Run by file path, for example `python MaNGuon\HocMayNangCao\train_baseline.py`; do not use `python -m MaNGuon...`. `MaNGuon/config.py` is the central place for paths/constants — don't hardcode `..` paths.
 - Full check: `python -m compileall -q MaNGuon` then `cmd /c ThuMucKhoiChay\3_Kiem_Tra_Toan_Ven.bat`; expect `TAT CA DEU DAT.`. There is no test suite. `CANH BAO: con buoc chua chay` from `run_all.py --check` means stale cache, not failure.
 - `python MaNGuon\run_all.py` reruns only stale steps (fingerprints in `KetQuaChay/run_state.json`). Flags: `--check` (exit 1 = work pending), `--full`, `--no-network`, `--no-notebook`, `--check --full` to preview a full run. Step 5 (web) is deliberately excluded — start it separately.
-- `python MaNGuon\api_server.py` serves both UI and API at `http://127.0.0.1:8000/`. Double-clicking `Web/index.html` only shows static tables; manual input and CSV upload need the server.
+- `python MaNGuon\BlockChain\api_server.py` serves both UI and API at `http://127.0.0.1:8000/`. Double-clicking `Web/index.html` only shows static tables; manual input and CSV upload need the server.
 
 ## Data / DB gotchas
 - PostgreSQL runs in Docker on `127.0.0.1:5434`, container `fakereview_db`. Run `docker compose up -d` **inside `ThuMucChienKhai/`** so Compose picks up its `.env`. Never `docker compose down -v` — it wipes the volume.
@@ -27,7 +27,7 @@
 
 ## Cross-course context (004759)
 - Reference slides for "Phân tích và trực quan hóa dữ liệu" (004759) live outside this repo at `D:\OneDrive\Desktop\Phân Tích Và Trực Quan Hóa Dữ Liệu\` — PDFs only, no code. Read them there; don't expect a second codebase.
-- Feasible overlap with this repo: 004759 Ch2 (cleaning/integration/dimensionality reduction) ↔ `data.py`, `features.py` and the still-missing PCA/LDA work; 004759 Ch4 (classification/prediction + evaluation) ↔ `train_baseline.py`, metrics, Platt scaling and threshold selection. 004759 Ch3 (frequent patterns / association rules) has no counterpart here — the duplicate check is exact normalized-string matching, not rule mining.
+- Feasible overlap with this repo: 004759 Ch2 (cleaning/integration/dimensionality reduction) ↔ `MaNGuon\HocMayNangCao\data.py`, `features.py` and PCA/LDA work; 004759 Ch4 (classification/prediction + evaluation) ↔ `train_baseline.py`, metrics, Platt scaling and threshold selection. 004759 Ch3 (frequent patterns / association rules) has no counterpart here — the duplicate check is exact normalized-string matching, not rule mining.
 - Gotcha: `Chuong4_DacTrung_4.1-4.3_70slides.pdf` in that folder is actually **004295 Chương 4** (feature engineering), not 004759 Chương 4. Don't cite it as 004759 material.
 
 ## References

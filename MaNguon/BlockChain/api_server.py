@@ -20,6 +20,7 @@ phân tích multipart bằng thư viện chuẩn rất dài và dễ lỗi; demo
 cần trình duyệt đọc file rồi gửi JSON.
 """
 
+import _bootstrap
 import csv
 import hashlib
 import io
@@ -32,10 +33,13 @@ from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import db
+import marketplace
+import blockchain_api
 from classify import build_summary, classify_review, normalize_text
 from config import (
     API_HOST,
     API_PORT,
+    BLOCKCHAIN_UI_DIR,
     CALIBRATION_EPSILON,
     DEMO_DATA_DIR,
     MAX_INPUT_CHARS,
@@ -81,7 +85,7 @@ def load_model():
     if not MODEL_PATH.exists():
         raise FileNotFoundError(
             f"Chưa có model tại {MODEL_PATH}.\n"
-            "Hãy chạy trước: python MaNguon/train_baseline.py"
+            "Hãy chạy trước: python MaNguon\\HocMayNangCao\\train_baseline.py"
         )
 
     with open(MODEL_PATH, "rb") as file:
@@ -434,18 +438,36 @@ class RequestHandler(BaseHTTPRequestHandler):
     """Xử lý GET file tĩnh và POST hai endpoint API."""
 
     def do_GET(self):
-        if self.path.split("?")[0] == "/api/health":
+        if blockchain_api.handle_request(self, "GET"):
+            return
+        if marketplace.handle_request(self, "GET"):
+            return
+        if self.path.split("?")[0] in ("/api/health", "/health"):
             self.handle_health()
             return
         self.serve_static_file()
 
     def do_POST(self):
+        if blockchain_api.handle_request(self, "POST"):
+            return
+        if marketplace.handle_request(self, "POST"):
+            return
         if self.path == "/api/predict":
             self.handle_predict()
         elif self.path == "/api/analyze-file":
             self.handle_analyze_file()
         else:
             self.send_json(404, {"error": "Không có endpoint này"})
+
+    def do_PATCH(self):
+        if blockchain_api.handle_request(self, "PATCH"):
+            return
+        self.send_json(405, {"error": "Phương thức không được hỗ trợ"})
+
+    def do_DELETE(self):
+        if blockchain_api.handle_request(self, "DELETE"):
+            return
+        self.send_json(405, {"error": "Phương thức không được hỗ trợ"})
 
     def handle_health(self):
         """
@@ -491,7 +513,11 @@ class RequestHandler(BaseHTTPRequestHandler):
         # HTML nằm ở Web/ nhưng nạp dữ liệu bằng ../DuLieuDemo/data_meta.js.
         # Chạy qua HTTP, trình duyệt chuẩn hoá "../" thành /DuLieuDemo/... nên
         # server phải tách nhánh và phục vụ đúng thư mục đó.
-        if relative_path == "DuLieuDemo" or relative_path.startswith("DuLieuDemo/"):
+        blockchain_prefix = "BlockChain_Luu_Ket_Qua_Phan_Loai_Review"
+        if relative_path == blockchain_prefix or relative_path.startswith(blockchain_prefix + "/"):
+            base_dir = BLOCKCHAIN_UI_DIR
+            relative_path = relative_path[len(blockchain_prefix):].lstrip("/")
+        elif relative_path == "DuLieuDemo" or relative_path.startswith("DuLieuDemo/"):
             base_dir = DEMO_DATA_DIR
             relative_path = relative_path[len("DuLieuDemo"):].lstrip("/")
         else:
@@ -764,6 +790,22 @@ def main():
     MODEL_BUNDLE = load_model()
     MODEL_RUN_ID = prepare_database()
 
+    if MODEL_RUN_ID is not None:
+        marketplace.configure_model(MODEL_BUNDLE, predict_review)
+        connection = db.connect()
+        try:
+            try:
+                marketplace.initialize(connection)
+                blockchain_api.seed_source_dataset(connection)
+            except Exception as error:
+                print(f"[BOOT:MARKETPLACE ERROR] Layer=DB/CSV/IMPORT · {type(error).__name__}: {error}", flush=True)
+                raise
+        finally:
+            connection.close()
+        marketplace.start_workers()
+    else:
+        print("[BOOT:MARKETPLACE ERROR] Layer=DB/MODEL · PostgreSQL chưa sẵn sàng hoặc chưa có model_run.", flush=True)
+
     if UPLOAD_CLEANUP_ENABLED:
         CLEANUP_THREAD = threading.Thread(
             target=cleanup_loop, name="upload-cleanup", daemon=True
@@ -789,6 +831,7 @@ def main():
         print("\nĐã dừng server.")
     finally:
         CLEANUP_STOP_EVENT.set()
+        marketplace.stop_workers()
         if CLEANUP_THREAD is not None:
             CLEANUP_THREAD.join(timeout=2)
         server.server_close()
