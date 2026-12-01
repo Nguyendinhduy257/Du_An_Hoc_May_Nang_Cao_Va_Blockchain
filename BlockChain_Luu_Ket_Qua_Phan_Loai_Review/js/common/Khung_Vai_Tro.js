@@ -7,6 +7,8 @@ export const VAI_TRO = {
   owner: { ten: 'Owner', moTa: 'Chủ sở hữu hệ thống', icon: 'chu_so_huu' },
   auditor: { ten: 'Auditor', moTa: 'Kiểm toán dữ liệu', icon: 'kiem_toan' },
   verifier: { ten: 'Verifier', moTa: 'Xác thực kết quả', icon: 'xac_minh' },
+  admin: { ten: 'Admin sàn', moTa: 'Quản trị sàn thương mại', icon: 'cau_hinh' },
+  shopper: { ten: 'Sàn mua hàng', moTa: 'Trải nghiệm mua sắm và review', icon: 'nguon_goc' },
 };
 
 const MUC = {
@@ -24,6 +26,18 @@ const MUC = {
     { khoa: 'verifier-tong-quan', nhan: 'Tổng quan', href: 'index.html', icon: 'tong_quan' },
     { khoa: 'verifier-ket-qua', nhan: 'Xác minh kết quả ML', href: 'verify-result.html', icon: 'ket_qua' },
     { khoa: 'verifier-entry', nhan: 'Chi tiết entry', href: 'prove-entry.html', icon: 'bo_suu_tap' },
+  ],
+  admin: [
+    { khoa: 'admin-dashboard', nhan: 'Tổng quan', href: '#overview', icon: 'tong_quan' },
+    { khoa: 'admin-reviews', nhan: 'Kiểm duyệt review', href: '#reviews', icon: 'ket_qua' },
+    { khoa: 'admin-products', nhan: 'Sản phẩm & đơn hàng', href: '#catalog', icon: 'tap_du_lieu' },
+    { khoa: 'admin-notifications', nhan: 'Thông báo', href: '#notifications', icon: 'canh_bao' },
+    { khoa: 'admin-complaints', nhan: 'Khiếu nại', href: '#complaints', icon: 'kiem_toan' },
+    { khoa: 'admin-provenance', nhan: 'Nguồn gốc & kiểm toán', href: '#provenance', icon: 'nguon_goc' },
+  ],
+  shopper: [
+    { khoa: 'shopper-store', nhan: 'Cửa hàng', href: '#store-view', icon: 'tap_du_lieu' },
+    { khoa: 'shopper-orders', nhan: 'Đơn hàng & review', href: '#orders-view', icon: 'ket_qua' },
   ],
 };
 

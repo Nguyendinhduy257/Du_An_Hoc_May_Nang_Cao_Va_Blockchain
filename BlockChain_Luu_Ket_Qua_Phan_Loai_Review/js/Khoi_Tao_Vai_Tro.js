@@ -13,6 +13,8 @@ import { DoiChieuProofController } from './controller/Doi_Chieu_Proof_Controller
 import { NguoiXacThucController } from './controller/Nguoi_Xac_Thuc_Controller.js';
 import { XacThucKetQuaController } from './controller/Xac_Thuc_Ket_Qua_Controller.js';
 import { ChiTietEntryController } from './controller/Chi_Tiet_Entry_Controller.js';
+import { AdminController } from './controller/Admin_Controller.js';
+import { ShopperController } from './controller/Shopper_Controller.js';
 
 const TRANG = {
   'owner-tong-quan': {
@@ -68,6 +70,18 @@ const TRANG = {
     Controller: ChiTietEntryController,
     tieuDe: 'Chi tiết entry',
     moTa: 'Toàn bộ trường của một review: nội dung, nhãn, xác suất, cờ và mã lý do.',
+  },
+  'admin-dashboard': {
+    vaiTro: 'admin',
+    Controller: AdminController,
+    tieuDe: 'Quản trị sàn',
+    moTa: 'Review, danh mục, đơn hàng và lịch sử vận hành trong một màn hình.',
+  },
+  'shopper-store': {
+    vaiTro: 'shopper',
+    Controller: ShopperController,
+    tieuDe: 'Sàn mua hàng',
+    moTa: 'Khám phá sản phẩm, quản lý đơn hàng và gửi review đã xác minh.',
   },
 };
 

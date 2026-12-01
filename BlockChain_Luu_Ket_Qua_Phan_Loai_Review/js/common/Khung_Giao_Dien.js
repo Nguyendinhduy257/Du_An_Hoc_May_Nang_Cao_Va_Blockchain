@@ -17,7 +17,8 @@ const DIEU_HUONG_VAI_TRO = [
   { nhan: 'Owner', href: 'roles/owner/index.html', icon: 'chu_so_huu' },
   { nhan: 'Auditor', href: 'roles/auditor/index.html', icon: 'kiem_toan' },
   { nhan: 'Verifier', href: 'roles/verifier/index.html', icon: 'xac_minh' },
-  { nhan: 'Sàn giả lập', href: 'http://127.0.0.1:8000/marketplace/', icon: 'nguon_goc', external: true },
+  { nhan: 'Quản trị sàn', href: 'roles/admin/index.html', icon: 'cau_hinh' },
+  { nhan: 'Sàn mua hàng', href: 'roles/shopper/index.html', icon: 'nguon_goc' },
 ];
 
 function thanhDieuHuong(active) {

@@ -1,0 +1,16 @@
+.page.shopper-page{max-width:none;margin:0;padding:0 0 48px;overflow:hidden}
+.store-topbar{position:relative;inset:auto;z-index:2;height:70px;padding:0 26px;box-shadow:none}
+.store-topbar .store-brand{display:flex;align-items:center;gap:10px;color:var(--ink);text-decoration:none;font:700 18px Manrope,sans-serif;line-height:1}
+.store-topbar .store-brand b{color:var(--green)}
+.store-topbar .store-brand small{display:block;margin-top:7px;color:#829088;font:600 8px 'DM Sans',sans-serif;letter-spacing:1.5px}
+.store-topbar .brand-mark{width:36px;height:36px;border-radius:11px;background:var(--green);color:#fff;display:grid;place-items:center;font:800 20px Manrope,sans-serif}
+.store-topbar .store-nav-link{height:100%;padding:2px 0 0;border:0;border-bottom:2px solid transparent;background:none;color:#65736c;font-size:13px;font-weight:600;text-decoration:none;cursor:pointer}
+.store-topbar .store-nav-link:hover,.store-topbar .store-nav-link.active{color:var(--green);border-color:var(--green)}
+.store-main{display:block;min-height:65vh;background:var(--paper)}
+.store-footer{display:flex;justify-content:space-between;gap:12px;padding:20px 28px;color:#7a8980;font-size:10px;border-top:1px solid var(--line)}
+.shopper-page .hero{min-height:min(76vh,760px);padding-left:max(5vw,38px);padding-right:max(5vw,38px)}
+.shopper-page .catalog-section{padding-left:max(5vw,38px);padding-right:max(5vw,38px)}
+.shopper-page .registry-strip{padding-left:max(5vw,38px);padding-right:max(5vw,38px)}
+.shopper-page .orders-toolbar,.shopper-page .orders-list,.shopper-page .page-head{padding-left:max(5vw,38px);padding-right:max(5vw,38px)}
+.shopper-page .view{min-height:50vh}
+@media(max-width:760px){.store-topbar{height:auto;min-height:68px;padding:10px 16px}.store-footer{padding:18px 18px;display:grid}.shopper-page .hero,.shopper-page .catalog-section,.shopper-page .registry-strip,.shopper-page .orders-toolbar,.shopper-page .orders-list,.shopper-page .page-head{padding-left:18px;padding-right:18px}}

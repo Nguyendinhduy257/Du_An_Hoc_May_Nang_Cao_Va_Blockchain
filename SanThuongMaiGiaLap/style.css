@@ -5,3 +5,14 @@
 .hero{min-height:calc(100vh - 82px)}.hero-copy[data-enter]{animation:hero-enter .65s ease-out both}@keyframes hero-enter{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}@media(max-width:760px){.hero{min-height:calc(100svh - 108px)}}
 
 @media(prefers-reduced-motion:reduce){.hero-copy[data-enter]{animation:none}}
+
+/* Favorite and notification feedback */
+.favorite-button{transition:color .18s ease,background-color .18s ease,transform .18s ease,box-shadow .18s ease}
+.favorite-button.saved{color:#c43e49;background:#fff1f2}
+.favorite-button.is-pulsing{animation:favorite-tap .56s cubic-bezier(.2,.75,.25,1)}
+@keyframes favorite-tap{0%{transform:scale(1)}32%{transform:scale(1.28);color:#c43e49;box-shadow:0 0 0 7px #c43e4926}68%{transform:scale(.92);color:#c43e49}100%{transform:scale(1)}}
+.toast{position:fixed;inset:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) auto auto;left:auto;bottom:auto;margin:0;display:flex;align-items:center;justify-content:space-between;gap:16px;transform:translateY(-18px);z-index:9999;max-width:min(360px,calc(100vw - 32px));pointer-events:none;transition:opacity .28s ease,transform .28s cubic-bezier(.2,.75,.25,1)}
+.toast-close{flex:0 0 auto;pointer-events:auto;border:0;background:transparent;color:#dce8df;font-size:19px;line-height:1;padding:0 1px;cursor:pointer}
+.toast.show{transform:translateY(0);opacity:1}
+.toast.leaving{transform:translateY(-8px);opacity:0;transition-duration:.14s}
+@media(prefers-reduced-motion:reduce){.favorite-button.is-pulsing{animation:none}.toast,.toast.leaving{transition-duration:.01ms}}

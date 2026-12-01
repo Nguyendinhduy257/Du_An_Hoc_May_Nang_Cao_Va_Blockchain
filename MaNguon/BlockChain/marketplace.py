@@ -813,7 +813,14 @@ def _get_api(handler, connection, path, query, user):
             products = [dict(id=int(p[0]),name=p[1],category=p[2],price=float(p[3]),status=p[4],created_at=p[5],deleted_at=p[6],simulated=bool(p[7])) for p in cur.fetchall()]
             cur.execute("SELECT id,content,source,ml_status,source_label,registered_at FROM marketplace_reviews WHERE removed_at IS NULL ORDER BY registered_at DESC LIMIT 40")
             reviews = [dict(id=int(v[0]),content=v[1],source=v[2],ml_status=v[3],source_label=v[4],registered_at=v[5]) for v in cur.fetchall()]
-            return {"stats": dict(users=int(r[0]),products=int(r[1]),orders=int(r[2]),reviews=int(r[3]),suspected=int(r[4]),unread=int(r[5])),"simulation": dict(enabled=bool(s[0]),limits={"users":s[1],"products":s[2],"orders":s[3]},last_cycle_at=s[4],last_scan_at=s[5],cycle_count=int(s[6])),"notifications":notices,"products":products,"reviews":reviews}
+            cur.execute("""SELECT o.id,u.display_name,o.status,o.total_amount,o.placed_at,o.delivered_at,
+                          i.product_name_snapshot,i.quantity
+                          FROM marketplace_orders o
+                          JOIN marketplace_users u ON u.id=o.buyer_id
+                          JOIN marketplace_order_items i ON i.order_id=o.id
+                          ORDER BY o.placed_at DESC LIMIT 60""")
+            orders = [dict(id=int(o[0]),buyer=o[1],status=o[2],total=float(o[3]),placed_at=o[4],delivered_at=o[5],product=o[6],quantity=int(o[7])) for o in cur.fetchall()]
+            return {"stats": dict(users=int(r[0]),products=int(r[1]),orders=int(r[2]),reviews=int(r[3]),suspected=int(r[4]),unread=int(r[5])),"simulation": dict(enabled=bool(s[0]),limits={"users":s[1],"products":s[2],"orders":s[3]},last_cycle_at=s[4],last_scan_at=s[5],cycle_count=int(s[6])),"notifications":notices,"products":products,"reviews":reviews,"orders":orders}
         if path == "/api/marketplace/admin/audit":
             _require_admin(user)
             cur.execute("SELECT id,review_id,product_id,actor_id,event_type,old_status,new_status,details,occurred_at FROM marketplace_review_events ORDER BY occurred_at DESC LIMIT 200")

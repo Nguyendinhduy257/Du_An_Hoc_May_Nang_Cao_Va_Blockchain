@@ -7,16 +7,16 @@
   <meta name="site-kind" content="software">
   <meta name="description" content="Sàn giả lập truy xuất nguồn gốc review, kết hợp dữ liệu huấn luyện, ML và lịch sử xác minh.">
   <title>Mạch Review — Sàn minh bạch review</title>
-  <link rel="stylesheet" href="/SanThuongMaiGiaLap/style.css">
+  <link rel="stylesheet" href="/marketplace/style.css">
 </head>
 <body>
   <a class="skip-link" href="#main">Đi tới nội dung</a>
   <header class="topbar">
     <a class="brand" href="/marketplace/" aria-label="Mạch Review, trang chủ"><span class="brand-mark">M</span><span>Mạch <b>Review</b><small>REVIEW PROVENANCE REGISTRY</small></span></a>
     <nav class="top-nav" aria-label="Điều hướng chính">
-      <button class="nav-link active" data-view="store">Cửa hàng</button>
-      <button class="nav-link" data-view="orders">Đơn hàng &amp; review</button>
-      <button class="nav-link admin-only hidden" data-view="admin">Quản trị</button>
+      <button class="nav-link store-nav-link active" data-view="store">Cửa hàng</button>
+      <button class="nav-link store-nav-link" data-view="orders">Đơn hàng &amp; review</button>
+      <button class="nav-link store-nav-link admin-only hidden" data-view="admin">Quản trị</button>
     </nav>
     <div class="account-actions">
       <span id="db-status" class="status-dot"><i></i> Đang kết nối</span>
@@ -87,7 +87,7 @@
   <dialog id="product-dialog" class="modal product-modal"><button class="modal-close" data-close="product-dialog" aria-label="Đóng">×</button><div id="product-detail"></div></dialog>
   <dialog id="review-dialog" class="modal review-modal"><form id="review-form" method="dialog"><button class="modal-close" value="cancel" aria-label="Đóng">×</button><p class="eyebrow">REVIEW ĐÃ XÁC MINH</p><h2>Chia sẻ trải nghiệm</h2><input id="review-order-item" type="hidden"><label>Đánh giá<select id="review-rating"><option value="5">5 sao · Rất hài lòng</option><option value="4">4 sao · Hài lòng</option><option value="3">3 sao · Bình thường</option><option value="2">2 sao · Chưa hài lòng</option><option value="1">1 sao · Không hài lòng</option></select></label><label>Nội dung<textarea id="review-content" rows="5" required maxlength="5000" placeholder="Điều gì khiến bạn hài lòng hoặc chưa hài lòng?"></textarea></label><p class="form-note">Review sẽ được phân tích bằng mô hình phát hiện review giả. Kết quả là tín hiệu hỗ trợ Admin rà soát.</p><button class="button button-dark full-button" type="submit">Gửi review</button></form></dialog>
   <dialog id="complaint-dialog" class="modal review-modal"><form id="complaint-form" method="dialog"><button class="modal-close" value="cancel" aria-label="Đóng">×</button><p class="eyebrow">GỬI ĐẾN ADMIN</p><h2>Báo cáo review</h2><input id="complaint-review-id" type="hidden"><label>Lý do<textarea id="complaint-reason" rows="4" required maxlength="500" placeholder="Mô tả ngắn gọn vấn đề"></textarea></label><button class="button button-dark full-button" type="submit">Gửi khiếu nại</button></form></dialog>
-  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <div id="toast" class="toast" popover="manual" role="status" aria-live="polite"><span class="toast-message"></span><button id="toast-close" class="toast-close" type="button" aria-label="Đóng thông báo">×</button></div>
   <script src="/marketplace/app.js" defer></script>
 </body>
 </html>
