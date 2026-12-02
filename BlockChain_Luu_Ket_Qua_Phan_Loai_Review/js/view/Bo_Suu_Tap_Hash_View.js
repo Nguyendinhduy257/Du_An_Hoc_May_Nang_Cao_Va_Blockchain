@@ -3,6 +3,7 @@
 
 import { bieuTuong } from '../common/Bieu_Tuong.js';
 import { thoat, so, ngay } from '../common/Dinh_Dang.js';
+import { hienLoiBieuMau } from '../common/Bieu_Mau.js';
 
 const LOAI_MUC_LUC = ['batch', 'dataset', 'review', 'proof', 'other'];
 
@@ -246,8 +247,8 @@ export class BoSuuTapHashView {
                   <input class="input" id="tieuDeMucLuc" name="title" placeholder="Tên ngắn để nhận diện" />
                 </div>
                 <div class="field field-span-2">
-                  <label class="label" for="hashMucLuc">Hash value</label>
-                  <input class="input input-mono" id="hashMucLuc" name="hash_value" placeholder="0x…" required />
+                  <label class="label" for="hashMucLuc">Hash value <span style="font-weight:400;color:var(--muted,#6b7280)">(tự tạo nếu để trống)</span></label>
+                  <input class="input input-mono" id="hashMucLuc" name="hash_value" placeholder="Để trống để hệ thống tự tạo mã SHA-256" />
                 </div>
                 <div class="field field-span-2">
                   <label class="label" for="ghiChuMucLuc">Ghi chú</label>
@@ -290,10 +291,10 @@ export class BoSuuTapHashView {
   }
 
   hienLoiForm(tenBieuMau, thongDiep) {
-    const o = document.querySelector(`[data-loi="${tenBieuMau}"]`);
-    if (!o) return;
-    o.textContent = thongDiep;
-    o.hidden = !thongDiep;
+    const truongIds = [];
+    if (tenBieuMau === 'tao') truongIds.push('tenCollection');
+    if (tenBieuMau === 'muc-luc') truongIds.push('maThamChieu');
+    hienLoiBieuMau(tenBieuMau, thongDiep, truongIds);
   }
 
   datTrangThaiNut(nut, dangChay) {

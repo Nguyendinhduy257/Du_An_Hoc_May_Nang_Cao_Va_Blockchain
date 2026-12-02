@@ -50,4 +50,7 @@ export const api = {
   nguonGocChiTiet: (id) => gui(`/provenance/${encodeURIComponent(id)}`),
   xacMinh: (loId, reviewId) =>
     gui(`/verify/${encodeURIComponent(loId)}/${encodeURIComponent(reviewId)}`),
+  tamperStatus: () => gui('/demo/tamper/status'),
+  taoTamper: () => gui('/demo/tamper', { method: 'POST', body: {} }),
+  khoiPhucTamper: () => gui('/demo/restore', { method: 'POST', body: {} }),
 };

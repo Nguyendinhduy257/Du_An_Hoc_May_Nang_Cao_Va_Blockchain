@@ -814,15 +814,25 @@ def main():
 
     server = ThreadingHTTPServer((API_HOST, API_PORT), RequestHandler)
 
+    base = f"http://{API_HOST}:{API_PORT}"
     print("")
-    print(f"Web + API đang chạy tại http://{API_HOST}:{API_PORT}/")
-    print("Mở đúng địa chỉ trên (KHÔNG double-click index.html) để ô nhập hoạt động.")
+    print("=" * 72)
+    print("  WEB + API ĐANG CHẠY")
+    print("=" * 72)
+    print(f"  Học máy nâng cao (ML UI) : {base}/")
+    print(f"  Sàn giả lập Marketplace   : {base}/marketplace/")
+    print(f"  Blockchain - Trang chính : {base}/BlockChain_Luu_Ket_Qua_Phan_Loai_Review/Trang_Chinh.html")
+    print(f"  Blockchain - Xác minh    : {base}/BlockChain_Luu_Ket_Qua_Phan_Loai_Review/Xac_Minh.html")
+    print(f"  API Health               : {base}/api/health")
+    print("-" * 72)
+    print("  Lưu ý: mở đúng địa chỉ http://... (KHÔNG double-click index.html).")
     if UPLOAD_CLEANUP_ENABLED:
         print(
-            f"Tự dọn review upload cũ mỗi {UPLOAD_CLEANUP_INTERVAL_HOURS} giờ "
+            f"  Tự dọn review upload cũ mỗi {UPLOAD_CLEANUP_INTERVAL_HOURS} giờ "
             f"(giữ {UPLOAD_RETENTION_DAYS} ngày)."
         )
-    print("Nhấn Ctrl+C để dừng.")
+    print("  Nhấn Ctrl+C để dừng server.")
+    print("=" * 72)
     print("")
 
     try:

@@ -54,6 +54,41 @@ export function theKv(danhSach, cot = 3) {
     </dl>`;
 }
 
+// Khối đầu trang cho các trang chi tiết entry: nền tối 30%, số liệu teal 10%.
+export function dauTrangChiTiet({ nhom, tieuDe, moTa, the = [], quayVe }) {
+  return `
+    <header class="ct-hero hien-dan" style="--tre:0ms">
+      <div class="ct-hero-top">
+        <p class="ct-eyebrow"><span class="ct-dot"></span>${thoat(nhom)}</p>
+        ${quayVe ? `<a class="ct-back" href="${thoat(quayVe.href)}">${bieuTuong('tro_ve', 14)} ${thoat(quayVe.nhan)}</a>` : ''}
+      </div>
+      <h2 class="ct-title">${thoat(tieuDe)}</h2>
+      <p class="ct-sub">${thoat(moTa)}</p>
+      ${the.length ? `
+        <dl class="ct-metrics">
+          ${the.map((muc, chiSo) => `
+            <div class="ct-metric${chiSo === 0 ? ' is-accent' : ''}${muc.mo ? ' is-muted' : ''}">
+              <dt>${thoat(muc.nhan)}</dt>
+              <dd${muc.so ? ' class="num"' : ''}>${muc.html ? muc.html : thoat(muc.giaTri ?? '—')}</dd>
+            </div>`).join('')}
+        </dl>` : ''}
+    </header>`;
+}
+
+// Một mục nội dung trong trang chi tiết: dùng lại khung card để không lệch thiết kế.
+export function mucChiTiet({ tieuDe, moTa, noiDung, tre = 0, lop = '' }) {
+  return `
+    <section class="card hien-dan${lop ? ` ${lop}` : ''}" style="--tre:${tre}ms">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">${thoat(tieuDe)}</h2>
+          ${moTa ? `<p class="card-sub">${thoat(moTa)}</p>` : ''}
+        </div>
+      </div>
+      <div class="card-body">${noiDung}</div>
+    </section>`;
+}
+
 export function phanTram(giaTri, chuSo = 1) {
   const n = Number(giaTri);
   if (!Number.isFinite(n)) return '—';

@@ -45,12 +45,17 @@ export class AdminController {
   }
 
   async request(path, options = {}) {
-    const response = await fetch(`${API}${path}`, {
-      credentials: 'same-origin',
-      headers: options.body ? { 'Content-Type': 'application/json' } : {},
-      ...options,
-      body: options.body ? JSON.stringify(options.body) : undefined,
-    });
+    let response;
+    try {
+      response = await fetch(`${API}${path}`, {
+        credentials: 'same-origin',
+        headers: options.body ? { 'Content-Type': 'application/json' } : {},
+        ...options,
+        body: options.body ? JSON.stringify(options.body) : undefined,
+      });
+    } catch {
+      throw new Error('Chưa kết nối được API sàn. Chạy python MaNguon\\BlockChain\\api_server.py rồi tải lại.');
+    }
     let payload = {};
     try { payload = await response.json(); } catch { /* Empty response. */ }
     if (!response.ok) throw new Error(payload.error || `Yêu cầu thất bại (${response.status})`);

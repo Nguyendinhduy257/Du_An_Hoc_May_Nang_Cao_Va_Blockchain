@@ -168,8 +168,8 @@ export class BoSuuTapHashController {
       note: String(duLieu.get('note') || '').trim() || null,
     };
 
-    if (!body.ref_id || !body.hash_value) {
-      this.view.hienLoiForm('muc-luc', 'Nhập mã tham chiếu và hash value.');
+    if (!body.ref_id) {
+      this.view.hienLoiForm('muc-luc', 'Nhập mã tham chiếu. Hash value có thể để trống để hệ thống tự tạo.');
       return;
     }
 

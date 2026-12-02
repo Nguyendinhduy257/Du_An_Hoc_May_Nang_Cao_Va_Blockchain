@@ -90,7 +90,7 @@ export class ChuSoHuuView {
                 <span class="link-icon">${bieuTuong('chu_so_huu', 16)}</span>
                 <span>
                   <span class="link-title">Chuẩn bị triển khai contract</span>
-                  <span class="link-sub">Giá trị nào sẽ được ghi on-chain ở bước này.</span>
+                  <span class="link-sub">Giá trị nào sẽ được ghi vào sổ hash ở bước này.</span>
                 </span>
               </a>
               <a class="link-row" href="../../Tap_Du_Lieu.html">

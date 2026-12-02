@@ -3,6 +3,7 @@
 
 import { bieuTuong } from '../common/Bieu_Tuong.js';
 import { thoat, so, thoiDiem, rutGonHash } from '../common/Dinh_Dang.js';
+import { hienLoiBieuMau } from '../common/Bieu_Mau.js';
 
 function docBanGhi(muc) {
   return {
@@ -67,13 +68,13 @@ export class TapDuLieuView {
     return `
       <div class="stack">
         <div class="toolbar hien-dan" style="--tre:0ms">
-          <p class="toolbar-meta">Root của mỗi phiên bản dùng để đối chiếu PostgreSQL với smart contract.</p>
+          <p class="toolbar-meta">Root của mỗi phiên bản dùng để đối chiếu dữ liệu trong sổ hash nội bộ (mô phỏng blockchain).</p>
           <button class="btn btn-primary" data-hanh-dong="mo-dang-ky">${bieuTuong('them', 15)} Đăng ký phiên bản</button>
         </div>
 
         <div class="stat-grid cols-3">
           ${this.theChiSo('Phiên bản dataset', danhSach.length, 'Mỗi phiên bản một root riêng', false, 40)}
-          ${this.theChiSo('Đã đăng ký on-chain', daDangKy, 'Có giao dịch ghi root lên contract', false, 100)}
+          ${this.theChiSo('Đã đăng ký sổ hash', daDangKy, 'Có root được ghi nhận trong sổ hash nội bộ', false, 100)}
           ${this.theChiSo('Tổng dòng dữ liệu', tongDong, 'Cộng dồn các phiên bản', true, 160)}
         </div>
 
@@ -94,7 +95,7 @@ export class TapDuLieuView {
           <div class="modal-head">
             <div>
               <h2 class="card-title">Đăng ký phiên bản dataset</h2>
-              <p class="card-sub">Root được ghi lên contract, bản ghi chi tiết lưu trong PostgreSQL.</p>
+              <p class="card-sub">Root được ghi nhận vào sổ hash nội bộ, bản ghi chi tiết lưu trong PostgreSQL.</p>
             </div>
             <button class="icon-btn" data-hanh-dong="dong-dang-ky" title="Đóng">${bieuTuong('dong', 16)}</button>
           </div>
@@ -141,7 +142,7 @@ export class TapDuLieuView {
       <div class="state">
         <span class="state-icon">${bieuTuong('tap_du_lieu', 17)}</span>
         <p class="state-title">Chưa có phiên bản dataset</p>
-        <p class="state-text">Đăng ký phiên bản đầu tiên để bắt đầu đối chiếu root giữa PostgreSQL và contract.</p>
+        <p class="state-text">Đăng ký phiên bản đầu tiên để bắt đầu đối chiếu root trong sổ hash nội bộ.</p>
         <button class="btn btn-primary btn-sm" data-hanh-dong="mo-dang-ky">${bieuTuong('them', 14)} Đăng ký phiên bản</button>
       </div>`;
   }
@@ -177,7 +178,7 @@ export class TapDuLieuView {
                 <td class="cell-num">${so(muc.soDong)}</td>
                 <td>
                   <span class="badge ${muc.onChain ? 'badge-ok' : 'badge-idle'}">
-                    <span class="dot"></span>${muc.onChain ? 'On-chain' : 'Local'}
+                    <span class="dot"></span>${muc.onChain ? 'Đã ghi sổ hash' : 'Local'}
                   </span>
                 </td>
                 <td class="cell-muted cell-num">${thoat(thoiDiem(muc.luc))}</td>
@@ -202,10 +203,9 @@ export class TapDuLieuView {
   }
 
   hienLoiForm(tenBieuMau, thongDiep) {
-    const o = document.querySelector(`[data-loi="${tenBieuMau}"]`);
-    if (!o) return;
-    o.textContent = thongDiep;
-    o.hidden = !thongDiep;
+    const truongIds = [];
+    if (tenBieuMau === 'dang-ky') truongIds.push('phienBan', 'rootHash');
+    hienLoiBieuMau(tenBieuMau, thongDiep, truongIds);
   }
 
   datTrangThaiNut(nut, dangChay) {

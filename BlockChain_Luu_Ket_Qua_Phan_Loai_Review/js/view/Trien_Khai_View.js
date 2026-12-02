@@ -1,4 +1,4 @@
-// View Owner triển khai: dữ liệu nào sẽ ghi kèm Merkle root, trình tự 5 bước và trạng thái on-chain thật.
+// View Owner triển khai: dữ liệu nào sẽ ghi kèm Merkle root, trình tự 5 bước và trạng thái sổ hash mô phỏng.
 // Không bịa địa chỉ contract hay transaction hash vì data_meta.js không chứa hai trường đó.
 
 import { bieuTuong } from '../common/Bieu_Tuong.js';
@@ -15,8 +15,8 @@ const CAC_BUOC = [
     mo: 'Băm từng review sau chuẩn hoá, ghép cặp dần đến khi còn đúng một root.',
   },
   {
-    ten: 'Ghi root lên contract',
-    mo: 'Giao dịch ghi root, ngưỡng quyết định và mã model run vào smart contract.',
+    ten: 'Ghi root vào sổ hash',
+    mo: 'Ghi root, ngưỡng quyết định và mã model run vào sổ hash nội bộ (mô phỏng blockchain).',
   },
   {
     ten: 'Đối chiếu sau khi ghi',
@@ -60,7 +60,7 @@ export class TrienKhaiView {
         </div>
 
         <div class="split">
-          <section class="card hien-dan" style="--tre:220ms">
+          <a class="card hien-dan the-bam" style="--tre:220ms" href="chi-tiet-phien-ban.html">
             <div class="card-head">
               <div>
                 <h2 class="card-title">Dữ liệu ghi kèm root</h2>
@@ -77,12 +77,16 @@ export class TrienKhaiView {
                 { nhan: 'Nguồn', giaTri: info.source },
               ])}
             </div>
-          </section>
+            <div class="the-bam-foot">
+              <span>Xem chi tiết phiên bản</span>
+              <span class="the-bam-icon">${bieuTuong('mo_lo', 15)}</span>
+            </div>
+          </a>
 
-          <section class="card hien-dan" style="--tre:280ms">
+          <a class="card hien-dan the-bam" style="--tre:280ms" href="chi-tiet-trang-thai-onchain.html">
             <div class="card-head">
               <div>
-                <h2 class="card-title">Trạng thái on-chain</h2>
+                <h2 class="card-title">Trạng thái sổ hash</h2>
                 <p class="card-sub">Chỉ báo những gì dữ liệu demo thực sự có.</p>
               </div>
             </div>
@@ -96,10 +100,14 @@ export class TrienKhaiView {
                 </p>
               </div>
             </div>
-          </section>
+            <div class="the-bam-foot">
+              <span>Xem chi tiết trạng thái</span>
+              <span class="the-bam-icon">${bieuTuong('mo_lo', 15)}</span>
+            </div>
+          </a>
         </div>
 
-        <section class="card hien-dan" style="--tre:340ms">
+        <a class="card hien-dan the-bam" style="--tre:340ms" href="chi-tiet-trinh-tu-trienn-khai.html">
           <div class="card-head">
             <div>
               <h2 class="card-title">Trình tự triển khai</h2>
@@ -118,7 +126,11 @@ export class TrienKhaiView {
                 </li>`).join('')}
             </ol>
           </div>
-        </section>
+          <div class="the-bam-foot">
+            <span>Xem chi tiết trình tự</span>
+            <span class="the-bam-icon">${bieuTuong('mo_lo', 15)}</span>
+          </div>
+        </a>
 
         <section class="card hien-dan" style="--tre:400ms">
           <div class="card-head">
@@ -140,7 +152,7 @@ export class TrienKhaiView {
                 <span class="link-icon">${bieuTuong('xac_minh', 16)}</span>
                 <span>
                   <span class="link-title">Đối chiếu Merkle proof</span>
-                  <span class="link-sub">Kiểm tra một review có nằm trong lô đã ghi on-chain.</span>
+                  <span class="link-sub">Kiểm tra một review có nằm trong lô đã ghi sổ hash.</span>
                 </span>
               </a>
             </div>

@@ -58,7 +58,13 @@ def main():
             connection.close()
 
         stage(5, "Khởi chạy web, API, nhập CSV lần đầu và mô phỏng")
-        print("[BOOT:URL] http://127.0.0.1:8000/marketplace/", flush=True)
+        base = "http://127.0.0.1:8000"
+        print("[BOOT:URL] Các đường dẫn truy cập:", flush=True)
+        print(f"  - Học máy nâng cao (ML UI) : {base}/", flush=True)
+        print(f"  - Sàn giả lập Marketplace   : {base}/marketplace/", flush=True)
+        print(f"  - Blockchain - Trang chính : {base}/BlockChain_Luu_Ket_Qua_Phan_Loai_Review/Trang_Chinh.html", flush=True)
+        print(f"  - Blockchain - Xác minh    : {base}/BlockChain_Luu_Ket_Qua_Phan_Loai_Review/Xac_Minh.html", flush=True)
+        print(f"  - API Health               : {base}/api/health", flush=True)
         print("[BOOT:LOG] Xem nhãn [SAN:DB], [SAN:CSV], [SAN:SCAN], [SAN:SIM] để theo dõi từng tầng.", flush=True)
         run([sys.executable, str(API_SERVER_SCRIPT_PATH)], PROJECT_ROOT, "API/WEB/MARKETPLACE")
     except KeyboardInterrupt:

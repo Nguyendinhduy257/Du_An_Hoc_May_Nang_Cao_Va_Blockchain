@@ -102,7 +102,7 @@ export class KetQuaMLView {
         <div class="stat-grid cols-3">
           ${this.theChiSo('Lô kết quả', danhSach.length, 'Mỗi lần chạy model sinh một lô', false, 40)}
           ${this.theChiSo('Review đã phân loại', tongReview, 'Cộng dồn review trong các lô', true, 100)}
-          ${this.theChiSo('Đã ghi on-chain', daGhi, 'Có Merkle root trên smart contract', false, 160)}
+          ${this.theChiSo('Đã ghi sổ hash', daGhi, 'Có Merkle root trong sổ hash nội bộ', false, 160)}
         </div>
 
         <section class="card hien-dan" style="--tre:220ms">
@@ -169,7 +169,7 @@ export class KetQuaMLView {
         <td class="cell-num">${so(muc.reviews)}</td>
         <td>
           <span class="badge ${muc.onChain ? 'badge-ok' : 'badge-idle'}">
-            <span class="dot"></span>${muc.onChain ? 'On-chain' : 'Local'}
+            <span class="dot"></span>${muc.onChain ? 'Đã ghi sổ hash' : 'Local'}
           </span>
         </td>
         <td class="cell-muted cell-num">${thoat(thoiDiem(muc.luc))}</td>
@@ -271,7 +271,7 @@ export class KetQuaMLView {
             <div class="addr-head" style="margin-top:8px">
               <span class="addr-label">Trạng thái</span>
               <span class="badge ${thongTin.onChain ? 'badge-ok' : 'badge-idle'}">
-                <span class="dot"></span>${thongTin.onChain ? 'Đã ghi on-chain' : 'Chỉ lưu local'}
+                <span class="dot"></span>${thongTin.onChain ? 'Đã ghi sổ hash' : 'Chỉ lưu local'}
               </span>
             </div>
           </div>

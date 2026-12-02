@@ -5,6 +5,7 @@ document.documentElement.classList.add('js');
 
 import { dungKhung } from './common/Khung_Giao_Dien.js';
 import { khoiDongHieuUng } from './common/Hieu_Ung.js';
+import { ganXoaLoiKhiNhap } from './common/Bieu_Mau.js';
 import { TrangChinhController } from './controller/Trang_Chinh_Controller.js';
 import { BoSuuTapHashController } from './controller/Bo_Suu_Tap_Hash_Controller.js';
 import { TapDuLieuController } from './controller/Tap_Du_Lieu_Controller.js';
@@ -26,7 +27,7 @@ const TRANG = {
   'tap-du-lieu': {
     Controller: TapDuLieuController,
     tieuDe: 'Dataset',
-    moTa: 'Phiên bản dataset đã đăng ký và root đối chiếu với smart contract.',
+    moTa: 'Phiên bản dataset đã đăng ký và root đối chiếu trong sổ hash nội bộ.',
   },
   'ket-qua': {
     Controller: KetQuaMLController,
@@ -41,7 +42,7 @@ const TRANG = {
   'xac-minh': {
     Controller: XacMinhController,
     tieuDe: 'Xác minh',
-    moTa: 'Đối chiếu Merkle proof giữa PostgreSQL và smart contract.',
+    moTa: 'Đối chiếu Merkle proof trong mô phỏng blockchain nội bộ.',
   },
 };
 
@@ -52,6 +53,7 @@ if (!trang) {
   console.error(`Không tìm thấy cấu hình trang cho data-page="${khoa}"`);
 } else {
   dungKhung({ active: khoa, tieuDe: trang.tieuDe, moTa: trang.moTa });
+  ganXoaLoiKhiNhap(document);
   khoiDongHieuUng(document.getElementById('app'));
   new trang.Controller().init();
 }

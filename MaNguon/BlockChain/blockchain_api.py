@@ -2,10 +2,13 @@
 
 import hashlib
 import json
+from datetime import datetime, timezone
 from urllib.parse import parse_qs, unquote, urlsplit
 
 import db
 from config import RAW_CSV_PATH
+
+TAMPER_BACKUP = {}
 
 
 def _reply(handler, status, payload):
@@ -36,6 +39,29 @@ def _merkle_root(leaves):
         hashes = [hashlib.sha256(hashes[i] + hashes[i + 1]).digest()
                   for i in range(0, len(hashes), 2)]
     return hashes[0].hex()
+
+
+def _merkle_proof(leaves, index):
+    """Tính Merkle proof mô phỏng cho lá tại index. Trả (root, proof, leaf_hash)."""
+    hashes = [bytes.fromhex(value) for value in leaves if value]
+    if not hashes or index < 0 or index >= len(hashes):
+        return None, [], None
+    leaf_hash = hashes[index].hex()
+    proof = []
+    level = hashes[:]
+    idx = index
+    while len(level) > 1:
+        if len(level) % 2:
+            level.append(level[-1])
+        sibling_idx = idx + 1 if idx % 2 == 0 else idx - 1
+        position = "right" if idx % 2 == 0 else "left"
+        proof.append({"hash": level[sibling_idx].hex(), "position": position})
+        next_level = []
+        for i in range(0, len(level), 2):
+            next_level.append(hashlib.sha256(level[i] + level[i + 1]).digest())
+        level = next_level
+        idx //= 2
+    return level[0].hex(), proof, leaf_hash
 
 
 def _events(cursor, review_id=None, limit=500):
@@ -194,16 +220,33 @@ def _dispatch(cursor, method, path, query, data):
         return [dict(id=int(r[0]),kind=r[1],ref_id=r[2],title=r[3],hash_value=r[4],note=r[5],created_at=r[6])
                 for r in cursor.fetchall()]
     if len(parts) == 3 and parts[0] == "collections" and parts[2] == "entries" and method == "POST":
-        ref_id=str(data.get("ref_id", "")).strip(); digest=str(data.get("hash_value", "")).strip()
-        if not ref_id or not digest:
-            raise ValueError("Mã tham chiếu và hash value là bắt buộc")
+        ref_id = str(data.get("ref_id", "")).strip()
+        digest = str(data.get("hash_value", "")).strip()
+        if not ref_id:
+            raise ValueError("Mã tham chiếu là bắt buộc")
+        kind = str(data.get("kind") or "review").strip() or "review"
+        title = data.get("title")
+        note = data.get("note")
+        if not digest:
+            seed = json.dumps(
+                {
+                    "kind": kind,
+                    "ref_id": ref_id,
+                    "title": str(title or "").strip(),
+                    "note": str(note or "").strip(),
+                    "created_at": datetime.now(timezone.utc).isoformat(),
+                },
+                ensure_ascii=False,
+                sort_keys=True,
+            )
+            digest = hashlib.sha256(seed.encode("utf-8")).hexdigest()
         cursor.execute("""INSERT INTO blockchain_collection_entries(collection_id,kind,ref_id,title,hash_value,note)
                           SELECT id,%s,%s,%s,%s,%s FROM blockchain_collections WHERE id=%s RETURNING id""",
-                       (data.get("kind") or "review",ref_id,data.get("title"),digest,data.get("note"),int(parts[1])))
+                       (kind, ref_id, title, digest, note, int(parts[1])))
         row=cursor.fetchone()
         if not row:
             return dict(error="Không tìm thấy collection"),404
-        return dict(id=int(row[0]),created=True),201
+        return dict(id=int(row[0]),created=True,hash_value=digest),201
     if len(parts) == 3 and parts[:2] == ["collections", "entries"] and method == "DELETE":
         cursor.execute("DELETE FROM blockchain_collection_entries WHERE id=%s RETURNING id",(int(parts[2]),))
         if not cursor.fetchone():
@@ -235,14 +278,129 @@ def _dispatch(cursor, method, path, query, data):
         return _events(cursor, review_id=int(parts[1]), limit=500)
 
     if method == "GET" and len(parts) == 3 and parts[0] == "verify":
-        review_id=int(parts[2])
-        cursor.execute("SELECT id FROM marketplace_reviews WHERE id=%s AND removed_at IS NULL",(review_id,))
-        exists=cursor.fetchone() is not None
-        valid,checked=_verify_registry(cursor)
-        events=_events(cursor,review_id=review_id,limit=500)
-        return dict(valid=bool(valid and exists and events),review_exists=exists,
-                    review_id=review_id,batch_id=parts[1],records_checked=checked,
-                    events=list(reversed(events)),message=("Chuỗi hash hợp lệ" if valid and exists and events else "Không tìm thấy review hoặc chuỗi hash không hợp lệ"))
+        batch_id = parts[1]
+        review_id = int(parts[2])
+        cursor.execute(
+            "SELECT id, normalized_hash FROM marketplace_reviews WHERE id=%s AND removed_at IS NULL",
+            (review_id,),
+        )
+        review_row = cursor.fetchone()
+        exists = review_row is not None
+        hash_chain_valid, checked = _verify_registry(cursor)
+        events = _events(cursor, review_id=review_id, limit=500)
+
+        cursor.execute(
+            """SELECT r.id, r.normalized_hash
+               FROM marketplace_predictions p
+               JOIN marketplace_reviews r ON r.id = p.review_id
+               WHERE p.model_version = %s AND r.removed_at IS NULL
+               ORDER BY p.id""",
+            (batch_id,),
+        )
+        batch_rows = cursor.fetchall()
+        leaves = [str(row[1]).strip() for row in batch_rows]
+        review_ids = [int(row[0]) for row in batch_rows]
+        stored_root = _merkle_root(leaves)
+
+        proof = []
+        leaf_hash = None
+        leaf_index = None
+        computed_root = None
+        in_batch = exists and review_id in review_ids
+        if in_batch:
+            leaf_index = review_ids.index(review_id)
+            computed_root, proof, leaf_hash = _merkle_proof(leaves, leaf_index)
+
+        merkle_valid = bool(in_batch and stored_root and computed_root == stored_root)
+        verified = bool(exists and in_batch and merkle_valid and hash_chain_valid)
+        if not exists:
+            reason = "Không tìm thấy review hoặc review đã bị xóa."
+        elif not in_batch:
+            reason = "Review không thuộc lô/batch này."
+        elif not merkle_valid:
+            reason = "Merkle proof không khớp root đã lưu; dữ liệu có thể đã bị thay đổi."
+        elif not hash_chain_valid:
+            reason = "Hash-chain provenance không hợp lệ; đã phát hiện sai lệch dữ liệu."
+        else:
+            reason = "Merkle proof khớp root đã lưu và hash-chain provenance hợp lệ."
+
+        return dict(
+            valid=verified,
+            verified=verified,
+            review_exists=exists,
+            review_id=review_id,
+            batch_id=batch_id,
+            records_checked=checked,
+            hash_chain_valid=hash_chain_valid,
+            merkle_valid=merkle_valid,
+            on_chain=False,
+            merkle_root=stored_root,
+            computed_root=computed_root,
+            stored_root=stored_root,
+            leaf={"hash": leaf_hash, "index": leaf_index},
+            proof=proof,
+            events=list(reversed(events)),
+            reason=reason,
+            message=reason,
+            verified_at=datetime.now(timezone.utc).isoformat(),
+        )
+
+    if method == "GET" and path == "/demo/tamper/status":
+        active = TAMPER_BACKUP.get("active")
+        return {
+            "tampered": bool(active),
+            "record_id": active.get("id") if active else None,
+            "message": "Đang có sai lệch demo trong sổ hash." if active else "Sổ hash đang ở trạng thái bình thường.",
+        }
+
+    if method == "POST" and path == "/demo/tamper":
+        if TAMPER_BACKUP.get("active"):
+            active = TAMPER_BACKUP["active"]
+            return {
+                "tampered": True,
+                "record_id": active["id"],
+                "message": f"Đã có sai lệch demo ở bản ghi provenance #{active['id']}. Hãy khôi phục trước khi tạo sai lệch mới.",
+            }
+        cursor.execute(
+            """SELECT id, payload_text, record_hash
+               FROM marketplace_provenance
+               ORDER BY id DESC
+               LIMIT 1"""
+        )
+        row = cursor.fetchone()
+        if not row:
+            raise ValueError("Chưa có bản ghi provenance để tạo demo sai lệch.")
+        record_id, payload_text, record_hash = int(row[0]), str(row[1]), str(row[2]).strip()
+        tampered_payload = payload_text + " [TAMPERED_DEMO]"
+        cursor.execute(
+            "UPDATE marketplace_provenance SET payload_text=%s WHERE id=%s",
+            (tampered_payload, record_id),
+        )
+        TAMPER_BACKUP["active"] = {
+            "id": record_id,
+            "payload_text": payload_text,
+            "record_hash": record_hash,
+        }
+        return {
+            "tampered": True,
+            "record_id": record_id,
+            "message": f"Đã tạo sai lệch demo tại provenance #{record_id}. Bấm Xác minh để thấy hệ thống phát hiện dữ liệu bị thay đổi.",
+        }
+
+    if method == "POST" and path == "/demo/restore":
+        active = TAMPER_BACKUP.get("active")
+        if not active:
+            return {"tampered": False, "message": "Không có sai lệch demo nào cần khôi phục."}
+        cursor.execute(
+            "UPDATE marketplace_provenance SET payload_text=%s WHERE id=%s",
+            (active["payload_text"], active["id"]),
+        )
+        TAMPER_BACKUP.pop("active", None)
+        return {
+            "tampered": False,
+            "record_id": active["id"],
+            "message": f"Đã khôi phục bản ghi provenance #{active['id']} về trạng thái ban đầu.",
+        }
     return None
 
 

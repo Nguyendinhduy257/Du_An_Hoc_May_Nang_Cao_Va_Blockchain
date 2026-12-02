@@ -1,5 +1,6 @@
-// Khung giao diện cho 9 trang theo vai trò: sidebar của vai trò, bộ chuyển vai trò ở topbar,
-// và đường quay lại ứng dụng chính. Dùng lại token và component trong Giao_Dien.css.
+// Khung giao diện dùng chung cho 9 trang theo vai trò.
+// Cấu trúc giống hệt Khung_Giao_Dien.js (sidebar + topbar + main),
+// chỉ khác nội dung điều hướng theo vai trò và nút quay lại ứng dụng chính.
 
 import { bieuTuong } from './Bieu_Tuong.js';
 
@@ -7,8 +8,8 @@ export const VAI_TRO = {
   owner: { ten: 'Owner', moTa: 'Chủ sở hữu hệ thống', icon: 'chu_so_huu' },
   auditor: { ten: 'Auditor', moTa: 'Kiểm toán dữ liệu', icon: 'kiem_toan' },
   verifier: { ten: 'Verifier', moTa: 'Xác thực kết quả', icon: 'xac_minh' },
-  admin: { ten: 'Admin sàn', moTa: 'Quản trị sàn thương mại', icon: 'cau_hinh' },
-  shopper: { ten: 'Sàn mua hàng', moTa: 'Trải nghiệm mua sắm và review', icon: 'nguon_goc' },
+  admin: { ten: 'Quản trị sàn', moTa: 'Điều hành sàn thương mại', icon: 'cau_hinh' },
+  shopper: { ten: 'Sàn mua hàng', moTa: 'Khách mua và gửi review', icon: 'nguon_goc' },
 };
 
 const MUC = {
@@ -28,16 +29,15 @@ const MUC = {
     { khoa: 'verifier-entry', nhan: 'Chi tiết entry', href: 'prove-entry.html', icon: 'bo_suu_tap' },
   ],
   admin: [
-    { khoa: 'admin-dashboard', nhan: 'Tổng quan', href: '#overview', icon: 'tong_quan' },
-    { khoa: 'admin-reviews', nhan: 'Kiểm duyệt review', href: '#reviews', icon: 'ket_qua' },
-    { khoa: 'admin-products', nhan: 'Sản phẩm & đơn hàng', href: '#catalog', icon: 'tap_du_lieu' },
-    { khoa: 'admin-notifications', nhan: 'Thông báo', href: '#notifications', icon: 'canh_bao' },
-    { khoa: 'admin-complaints', nhan: 'Khiếu nại', href: '#complaints', icon: 'kiem_toan' },
+    { khoa: 'admin-dashboard', nhan: 'Bảng điều hành', href: '#overview', icon: 'tong_quan' },
+    { khoa: 'admin-reviews', nhan: 'Kiểm duyệt review', href: '#reviews', icon: 'kiem_toan' },
+    { khoa: 'admin-catalog', nhan: 'Sản phẩm', href: '#catalog', icon: 'tap_du_lieu' },
+    { khoa: 'admin-orders', nhan: 'Đơn hàng', href: '#orders', icon: 'bo_suu_tap' },
     { khoa: 'admin-provenance', nhan: 'Nguồn gốc & kiểm toán', href: '#provenance', icon: 'nguon_goc' },
   ],
   shopper: [
-    { khoa: 'shopper-store', nhan: 'Cửa hàng', href: '#store-view', icon: 'tap_du_lieu' },
-    { khoa: 'shopper-orders', nhan: 'Đơn hàng & review', href: '#orders-view', icon: 'ket_qua' },
+    { khoa: 'shopper-store', nhan: 'Cửa hàng', href: '#store-view', icon: 'tong_quan' },
+    { khoa: 'shopper-orders', nhan: 'Đơn hàng & review', href: '#orders-view', icon: 'bo_suu_tap' },
   ],
 };
 
@@ -52,9 +52,9 @@ function thanhDieuHuong(vaiTro, active) {
   }).join('');
 }
 
-function boChuyenVaiTro(vaiTro) {
+function boChuyenVaiTro(vaiTroHienTai) {
   return Object.entries(VAI_TRO).map(([khoa, thongTin]) => `
-    <a class="chip${khoa === vaiTro ? ' chip-accent' : ''}" href="../${khoa}/index.html"
+    <a class="chip${khoa === vaiTroHienTai ? ' chip-accent' : ''}" href="../${khoa}/index.html"
        title="${thongTin.moTa}">${thongTin.ten}</a>`).join('');
 }
 
@@ -63,15 +63,15 @@ export function dungKhungVaiTro({ vaiTro, active, tieuDe, moTa }) {
 
   document.body.innerHTML = `
     <aside class="sidebar">
-      <a class="brand" href="index.html">
+      <a class="brand" href="../../Trang_Chinh.html">
         <span class="brand-mark">TR</span>
         <span>
           <span class="brand-name">TrustReview</span>
-          <span class="brand-sub">${thongTin.ten} · ${thongTin.moTa}</span>
+          <span class="brand-sub">Integrity console</span>
         </span>
       </a>
       <nav class="nav" aria-label="Điều hướng vai trò">
-        <p class="nav-label">Vai trò ${thongTin.ten}</p>
+        <p class="nav-label">Khu vực ${thongTin.ten}</p>
         ${thanhDieuHuong(vaiTro, active)}
       </nav>
       <div class="sidebar-foot">

@@ -9,7 +9,7 @@ const TEN_HANH_DONG = {
   stamped: 'Đóng dấu thời gian',
   hashed: 'Tính hash',
   batched: 'Gộp vào lô',
-  anchored: 'Ghi on-chain',
+  anchored: 'Ghi sổ hash',
   updated: 'Cập nhật',
 };
 
@@ -93,7 +93,7 @@ export class NguonGocView {
         </div>
 
         <div class="stat-grid cols-3">
-          ${this.theChiSo('Sự kiện ghi nhận', danhSach.length, 'Tạo, hash, gộp lô và ghi on-chain', false, 40)}
+          ${this.theChiSo('Sự kiện ghi nhận', danhSach.length, 'Tạo, hash, gộp lô và ghi sổ hash', false, 40)}
           ${this.theChiSo('Review có nguồn gốc', soReview, 'Mỗi review một chuỗi riêng', true, 100)}
           ${this.theChiSo('Lô liên quan', soLo, 'Số lô xuất hiện trong chuỗi', false, 160)}
         </div>
@@ -241,7 +241,7 @@ export class NguonGocView {
             </div>
             <div class="kv-cell">
               <dt>Trạng thái</dt>
-              <dd>${daGhi ? 'Đã ghi on-chain' : 'Chỉ lưu local'}</dd>
+              <dd>${daGhi ? 'Đã ghi sổ hash' : 'Chỉ lưu local'}</dd>
             </div>
           </dl>
 
@@ -271,7 +271,7 @@ export class NguonGocView {
     return `
       <li class="timeline-item">
         <p class="timeline-time">${thoat(thoiDiem(muc.luc))}</p>
-        <p class="timeline-title">${thoat(muc.tenHanhDong)}${muc.onChain && muc.hanhDong !== 'anchored' ? ' · on-chain' : ''}</p>
+        <p class="timeline-title">${thoat(muc.tenHanhDong)}${muc.onChain && muc.hanhDong !== 'anchored' ? ' · sổ hash' : ''}</p>
         <p class="timeline-actor">${thoat(muc.actor)}</p>
         <div class="entry-hash">
           <code class="hash">${thoat(rutGonHash(muc.hash, 12, 10))}</code>

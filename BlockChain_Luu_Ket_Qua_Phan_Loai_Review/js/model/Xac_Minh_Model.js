@@ -12,4 +12,16 @@ export class XacMinhModel {
   async xacMinh(batchId, reviewId) {
     return api.xacMinh(batchId, reviewId);
   }
+
+  async taiTamperStatus() {
+    return api.tamperStatus();
+  }
+
+  async taoTamper() {
+    return api.taoTamper();
+  }
+
+  async khoiPhucTamper() {
+    return api.khoiPhucTamper();
+  }
 }

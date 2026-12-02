@@ -19,6 +19,7 @@ const DUONG_VE = {
   chu_so_huu: '<circle cx="7.5" cy="15.5" r="3.5"/><path d="m10 13 8-8"/><path d="m15 6 3 3"/>',
   kiem_toan: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5V3h6v1.5"/><path d="m9 12 1.8 1.8L14 10.5"/>',
   cau_hinh: '<path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/><path d="M4.5 12H3m18 0h-1.5M12 4.5V3m0 18v-1.5M6.7 6.7 5.6 5.6m12.8 12.8-1.1-1.1M17.3 6.7l1.1-1.1M5.6 18.4l1.1-1.1"/>',
+  tro_ve: '<path d="M19 12H5m7 0 7-7m-7 7 7 7"/>',
 };
 
 export function bieuTuong(ten, co = 18, lop = '') {

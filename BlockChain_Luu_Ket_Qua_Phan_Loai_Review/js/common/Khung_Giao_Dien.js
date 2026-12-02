@@ -60,7 +60,7 @@ export function dungKhung({ active, tieuDe, moTa }) {
       </nav>
       <div class="sidebar-foot">
         <span class="api-note">${bieuTuong('lien_ket', 12)} <code>${mayChuApi}</code></span>
-        <p>Hardhat local · PostgreSQL</p>
+        <p>Mô phỏng blockchain · PostgreSQL</p>
       </div>
     </aside>
 

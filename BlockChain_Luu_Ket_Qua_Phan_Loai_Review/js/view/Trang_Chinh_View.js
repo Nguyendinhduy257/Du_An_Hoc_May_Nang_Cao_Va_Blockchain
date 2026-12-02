@@ -139,7 +139,7 @@ export class TrangChinhView {
               <dt>Kết nối</dt>
               <dd>
                 <span class="badge ${dangKetNoi ? 'badge-ok' : 'badge-idle'}">
-                  <span class="dot"></span>${dangKetNoi ? 'Hardhat local' : 'Chưa kết nối'}
+                  <span class="dot"></span>${dangKetNoi ? 'Sổ hash nội bộ' : 'Chưa kết nối'}
                 </span>
               </dd>
             </div>
@@ -184,7 +184,7 @@ export class TrangChinhView {
             <td class="cell-muted">${thoat(lo.model_version || '—')}</td>
             <td>
               <span class="badge ${lo.on_chain ? 'badge-ok' : 'badge-idle'}">
-                <span class="dot"></span>${lo.on_chain ? 'On-chain' : 'Local'}
+                <span class="dot"></span>${lo.on_chain ? 'Đã ghi sổ hash' : 'Local'}
               </span>
             </td>
             <td class="cell-muted cell-num">${thoat(thoiDiem(lo.registered_at))}</td>

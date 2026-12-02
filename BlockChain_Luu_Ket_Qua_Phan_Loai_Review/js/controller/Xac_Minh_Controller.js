@@ -13,14 +13,19 @@ export class XacMinhController {
   async init() {
     let loList = [];
     let loiLo = '';
+    let tamper = { tampered: false, message: 'Không đọc được trạng thái demo.' };
     try {
-      const duLieu = await this.model.taiDanhSachLo();
+      const [duLieu, tamperStatus] = await Promise.all([
+        this.model.taiDanhSachLo(),
+        this.model.taiTamperStatus().catch((loi) => ({ tampered: false, message: loi.message })),
+      ]);
       loList = Array.isArray(duLieu) ? duLieu : [];
+      tamper = tamperStatus || tamper;
     } catch (loi) {
       loiLo = loi.message;
     }
 
-    this.view.render({ loList, loiLo });
+    this.view.render({ loList, loiLo, tamper });
     this.ganSuKien();
 
     const thamSo = new URLSearchParams(location.search);
@@ -56,6 +61,30 @@ export class XacMinhController {
       const loId = document.getElementById('maLo')?.value.trim();
       const reviewId = document.getElementById('maReview')?.value.trim();
       if (loId && reviewId) await this.xacMinh(loId, reviewId);
+      return;
+    }
+
+    if (phanTu.dataset.hanhDong === 'tao-tamper') {
+      await this.thucHienTamper('tao', phanTu);
+      return;
+    }
+
+    if (phanTu.dataset.hanhDong === 'khoi-phuc-tamper') {
+      await this.thucHienTamper('khoi-phuc', phanTu);
+    }
+  }
+
+  async thucHienTamper(kieu, nut) {
+    this.view.datTrangThaiNut(nut, true);
+    try {
+      const kq = kieu === 'tao'
+        ? await this.model.taoTamper()
+        : await this.model.khoiPhucTamper();
+      this.view.hienTamper(kq || {});
+    } catch (loi) {
+      this.view.hienTamper({ tampered: true, message: loi.message });
+    } finally {
+      this.view.datTrangThaiNut(nut, false);
     }
   }
 

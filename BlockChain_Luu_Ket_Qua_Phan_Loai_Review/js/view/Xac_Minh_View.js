@@ -1,8 +1,9 @@
-// View Verify: form chọn lô + mã review, hiển thị kết quả đối chiếu Merkle proof với root on-chain.
+// View Verify: form chọn lô + mã review, hiển thị kết quả đối chiếu Merkle proof với root đã lưu trong sổ hash nội bộ.
 // Chỉ nhận dữ liệu từ Controller, không gọi API.
 
 import { bieuTuong } from '../common/Bieu_Tuong.js';
 import { thoat, so, thoiDiem, rutGonHash } from '../common/Dinh_Dang.js';
+import { hienLoiBieuMau } from '../common/Bieu_Mau.js';
 
 function docBuocProof(buoc, chiSo) {
   if (typeof buoc === 'string') return { hash: buoc, viTri: '', viTriSo: chiSo };
@@ -14,11 +15,12 @@ function docBuocProof(buoc, chiSo) {
 }
 
 export class XacMinhView {
-  render({ loList, loiLo }) {
+  render({ loList, loiLo, tamper }) {
     const app = document.getElementById('app');
     if (!app) return;
 
     const danhSach = Array.isArray(loList) ? loList : [];
+    const tamperInfo = tamper || { tampered: false, message: 'Đang kiểm tra trạng thái demo...' };
 
     app.innerHTML = `
       <div class="stack">
@@ -26,7 +28,7 @@ export class XacMinhView {
           <div class="card-head">
             <div>
               <h2 class="card-title">Đối chiếu Merkle proof</h2>
-              <p class="card-sub">Tính lại root từ hash của review và đường dẫn proof, rồi so với root đã ghi on-chain.</p>
+              <p class="card-sub">Tính lại root từ hash của review và đường dẫn proof, rồi so với root đã lưu trong sổ hash nội bộ (mô phỏng blockchain).</p>
             </div>
           </div>
           <div class="card-body">
@@ -54,8 +56,36 @@ export class XacMinhView {
           </div>
         </section>
 
+        <section class="card hien-dan" style="--tre:40ms">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">Demo phát hiện sửa đổi</h2>
+              <p class="card-sub">Tạo sai lệch dữ liệu mô phỏng để thấy hash-chain/Merkle verification phát hiện thay đổi. Chỉ dùng cho demo localhost.</p>
+            </div>
+            <span id="tamperBadge" class="badge ${tamperInfo.tampered ? 'badge-danger' : 'badge-ok'}"><span class="dot"></span>${tamperInfo.tampered ? 'Đang có sai lệch' : 'Bình thường'}</span>
+          </div>
+          <div class="card-body">
+            <p id="tamperMessage" class="state-text" style="max-width:none;margin-bottom:12px">${thoat(tamperInfo.message || '')}</p>
+            <div class="form-actions">
+              <button type="button" class="btn btn-sm" data-hanh-dong="tao-tamper">${bieuTuong('canh_bao', 14)} Tạo sai lệch demo</button>
+              <button type="button" class="btn btn-sm" data-hanh-dong="khoi-phuc-tamper">${bieuTuong('lam_moi', 14)} Khôi phục dữ liệu</button>
+            </div>
+          </div>
+        </section>
+
         <div id="vungKetQua">${this.khungCho()}</div>
       </div>`;
+  }
+
+  hienTamper(tamperInfo) {
+    const badge = document.getElementById('tamperBadge');
+    const message = document.getElementById('tamperMessage');
+    if (badge) {
+      const tampered = Boolean(tamperInfo?.tampered);
+      badge.className = `badge ${tampered ? 'badge-danger' : 'badge-ok'}`;
+      badge.innerHTML = `<span class="dot"></span>${tampered ? 'Đang có sai lệch' : 'Bình thường'}`;
+    }
+    if (message) message.textContent = tamperInfo?.message || '';
   }
 
   khungCho() {
@@ -147,7 +177,7 @@ export class XacMinhView {
             </div>
             <div class="addr-row"><code class="hash">${gocTinhLai ? thoat(gocTinhLai) : '—'}</code></div>
             <div class="addr-head" style="margin-top:8px">
-              <span class="addr-label">Root trên smart contract</span>
+              <span class="addr-label">Root đã lưu (sổ hash nội bộ)</span>
               ${gocOnChain
                 ? `<button class="icon-btn" data-hanh-dong="sao-chep" data-gia-tri="${thoat(gocOnChain)}" title="Sao chép root">${bieuTuong('sao_chep', 14)}</button>`
                 : ''}
@@ -192,11 +222,10 @@ export class XacMinhView {
     if (oReview && reviewId) oReview.value = reviewId;
   }
 
-  hienLoiForm(thongDiep) {
-    const o = document.querySelector('[data-loi="xac-minh"]');
-    if (!o) return;
-    o.textContent = thongDiep;
-    o.hidden = !thongDiep;
+  hienLoiForm(tenBieuMauOrThongDiep, thongDiepMaybe) {
+    const tenBieuMau = thongDiepMaybe === undefined ? 'xac-minh' : tenBieuMauOrThongDiep;
+    const thongDiep = thongDiepMaybe === undefined ? tenBieuMauOrThongDiep : thongDiepMaybe;
+    hienLoiBieuMau(tenBieuMau, thongDiep, ['maLo', 'maReview']);
   }
 
   datTrangThaiNut(nut, dangChay) {

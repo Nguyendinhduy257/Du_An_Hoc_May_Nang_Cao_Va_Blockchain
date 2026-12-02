@@ -1,5 +1,5 @@
 // View Auditor đối chiếu proof: chọn một review thật, băm SHA-256 nội dung đã chuẩn hoá và hiển thị hash lá.
-// data_meta.js không có Merkle root hay proof path nên phần on-chain để trống kèm giải thích, không bịa giá trị.
+// data_meta.js không có Merkle root hay proof path nên phần đối chiếu mô phỏng để trống kèm giải thích, không bịa giá trị.
 
 import { bieuTuong } from '../common/Bieu_Tuong.js';
 import { thoat, so } from '../common/Dinh_Dang.js';
@@ -56,7 +56,7 @@ export class DoiChieuProofView {
             <div class="card-head">
               <div>
                 <h2 class="card-title">Hash lá</h2>
-                <p class="card-sub">Kết quả băm và đối chiếu on-chain.</p>
+                <p class="card-sub">Kết quả băm và đối chiếu trong sổ hash nội bộ.</p>
               </div>
             </div>
             <div class="card-body" id="chiTietProof">
@@ -195,7 +195,7 @@ export class DoiChieuProofView {
 
       <div class="addr">
         <div class="addr-head">
-          <span class="addr-label">Root on-chain</span>
+          <span class="addr-label">Root đã lưu (sổ hash nội bộ)</span>
           <span class="badge badge-idle"><span class="dot"></span>chưa có trong dữ liệu demo</span>
         </div>
         <div class="addr-row"><code class="hash">—</code></div>
