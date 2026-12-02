@@ -1,219 +1,52 @@
-// View Tổng quan: render 4 chỉ số, tỉ lệ review bị gắn cờ, trạng thái chuỗi và bảng batch gần đây.
-// Chỉ nhận dữ liệu từ Controller, không gọi API.
-
-import { bieuTuong } from '../common/Bieu_Tuong.js';
-import { thoat, so, thoiDiem, rutGonHash } from '../common/Dinh_Dang.js';
+﻿import { bieuTuong } from '../common/Bieu_Tuong.js';
+import { thoat, so, thoiDiem } from '../common/Dinh_Dang.js';
+import { taoThanhPhanTrang, ganVienThuoc } from '../common/Phan_Trang.js';
 
 export class TrangChinhView {
-  render({ duLieu, loi }) {
+  render({ duLieu, loi, soDanhMuc = 10, soReview = 10, danhMucMoRong = false, reviewMoRong = false }) {
     const app = document.getElementById('app');
     if (!app) return;
-
-    if (loi) {
-      app.innerHTML = this.khungLoi(loi);
-      return;
-    }
-    if (!duLieu) {
-      app.innerHTML = this.khungDangTai();
-      return;
-    }
-    app.innerHTML = this.khungTongQuan(duLieu);
+    if (loi) { app.innerHTML = this.khungLoi(loi); return; }
+    if (!duLieu) { app.innerHTML = '<div class="card hien-dan"><div class="card-body">Đang tải dữ liệu tổng quan…</div></div>'; return; }
+    app.innerHTML = this.khungTongQuan(duLieu, { soDanhMuc, soReview, danhMucMoRong, reviewMoRong });
   }
 
-  khungDangTai() {
-    const the = Array.from({ length: 4 })
-      .map(() => `
-        <div class="stat">
-          <div class="skeleton skeleton-line w-40"></div>
-          <div class="skeleton skeleton-line w-70" style="height:26px"></div>
-          <div class="skeleton skeleton-line w-90"></div>
-        </div>`)
-      .join('');
-
-    return `
-      <div class="stack">
-        <div class="stat-grid">${the}</div>
-        <div class="card"><div class="card-body"><div class="skeleton" style="height:180px"></div></div></div>
-        <div class="card"><div class="card-body"><div class="skeleton" style="height:120px"></div></div></div>
-      </div>`;
+  khungLoi(loi) {
+    return `<div class="card hien-dan"><div class="state state-error"><span class="state-icon">${bieuTuong('canh_bao',17)}</span><p class="state-title">Không đọc được dữ liệu tổng quan</p><p class="state-text">${thoat(loi)}</p><button class="btn btn-sm" data-hanh-dong="thu-lai">${bieuTuong('lam_moi',14)} Thử lại</button></div></div>`;
   }
 
-  khungLoi(thongDiep) {
-    return `
-      <div class="card">
-        <div class="state state-error">
-          <span class="state-icon">${bieuTuong('canh_bao', 17)}</span>
-          <p class="state-title">Không đọc được dữ liệu tổng quan</p>
-          <p class="state-text">${thoat(thongDiep)}</p>
-          <p class="state-text">Kiểm tra Node API đang chạy, rồi thử lại.</p>
-          <button class="btn btn-sm" data-hanh-dong="thu-lai">${bieuTuong('lam_moi', 14)} Thử lại</button>
-        </div>
-      </div>`;
+  khungTongQuan(d, state) {
+    const cats = [...(d.co || [])].sort((a,b) => Number(b.n)-Number(a.n) || String(a.category).localeCompare(String(b.category)));
+    const shownCats = state.danhMucMoRong ? cats.length : Math.min(state.soDanhMuc,cats.length);
+    const reviews = d.flagged_reviews || [];
+    const shownReviews = state.reviewMoRong ? reviews.length : Math.min(state.soReview,reviews.length);
+    const maxCategory = Math.max(1, Number(cats[0]?.n) || 0);
+    const catRows = cats.slice(0,shownCats).map((m,i) => `<button class="dashboard-category" data-modal-type="flagged" data-category="${thoat(m.category || 'Khác')}"><span class="bar-top"><span class="bar-label">${thoat(m.category || 'Khác')}</span><span class="bar-value">${so(m.n)}</span></span><span class="bar-track"><span class="bar-fill" data-muc="${Math.round((Number(m.n)/maxCategory)*100)}" style="--tre:${240+i*35}ms"></span></span></button>`).join('');
+    const reviewRows = reviews.slice(0,shownReviews).map((r,i) => `<article class="flagged-review hien-dan" style="--tre:${Math.min(i,8)*45}ms"><div class="flagged-review-top"><span class="chip chip-sm">${thoat(r.category || 'Khác')}</span><span class="flagged-score">${r.fake_probability == null ? 'Chưa có điểm' : Math.round(Number(r.fake_probability)*100)+'%'} điểm mô hình</span></div><p class="flagged-review-text">${thoat(r.content || '')}</p><div class="flagged-review-meta"><span>${thoat(r.product_name || 'Sản phẩm')}</span><span>${Number(r.rating)||0}/5 ★</span></div></article>`).join('');
+    const controls = (kind, count, shown, expanded) => count <= 10 ? '' : `<div class="dashboard-list-actions"><button class="btn btn-sm btn-quiet" data-hanh-dong="more-${kind}">${bieuTuong('mo_lo',15)} Xem thêm 10 ${kind === 'category' ? 'danh mục mới' : 'review mới'}</button><button class="btn btn-sm btn-quiet" data-hanh-dong="all-${kind}">${bieuTuong('tong_quan',15)} ${expanded ? 'Thu gọn' : kind === 'category' ? 'Xem toàn bộ danh mục' : 'Xem toàn bộ review'}</button><span>${shown}/${count}</span></div>`;
+    const batches = (d.gan_day || []).map(b => `<tr tabindex="0" role="button" data-modal-type="flagged" data-batch="${thoat(b.batch_id || b.id || '')}"><td class="cell-strong">${thoat(b.batch_id || b.id || '—')}</td><td class="cell-muted">${thoat(b.source_file || 'Dữ liệu đã nhập')}</td><td class="cell-muted">${thoat(b.model_version || '—')}</td><td class="cell-num">${so(b.review_count)}</td><td class="cell-muted cell-num">${thoat(thoiDiem(b.created_at || b.registered_at))}</td></tr>`).join('') || '<tr><td colspan="5">Chưa có batch đăng ký.</td></tr>';
+    return `<div class="stack"><div class="stat-grid dashboard-stat-grid">
+      ${this.stat('Batch',d.batches,'Batch đã phân loại','batches',0)}${this.stat('Review phân loại',d.predicted_reviews,'Kết quả từ mô hình','predictions',55)}${this.stat('Hash Collection',d.collections,'Bộ sưu tập hash','collections',110)}${this.stat('Nguồn gốc',d.provenance,'Lịch sử review','provenance',165)}${this.stat('Khách gửi',d.customer_reviews,'Review từ khách hàng','customer_reviews',220)}${this.stat('Đang bán',d.active_product_reviews,'Review của sản phẩm mở bán','active_product_reviews',275)}
+      </div><section class="card dashboard-flagged hien-dan" style="--tre:340ms"><div class="card-head"><div><h2 class="card-title">Review bị gắn cờ</h2><p class="card-sub">Nhóm theo danh mục sản phẩm. Điểm mô hình là tín hiệu dự đoán.</p></div><button class="btn btn-sm" data-modal-type="flagged">${bieuTuong('ket_qua',15)} Xem tất cả review</button></div><div class="card-body flagged-review-body"><h3 class="dashboard-subtitle">Danh mục sản phẩm</h3><div class="category-scroll"><div class="bars">${catRows || '<p class="state-text">Chưa có review bị gắn cờ.</p>'}</div></div>${controls('category',cats.length,shownCats,state.danhMucMoRong)}<h3 class="dashboard-subtitle">Review nổi bật / mới nhất</h3><div class="flagged-review-scroll"><div class="flagged-review-grid">${reviewRows || '<p class="state-text">Chưa có review bị gắn cờ.</p>'}</div></div>${controls('review',Number(d.flagged_total || reviews.length),shownReviews,state.reviewMoRong)}</div></section>
+      <section class="card hien-dan" style="--tre:430ms"><div class="card-head"><div><h2 class="card-title">Batch gần đây</h2><p class="card-sub">Chọn một batch để xem review bị gắn cờ thuộc batch đó.</p></div><a class="link" href="Ket_Qua_ML.html">Xem tất cả</a></div><div class="table-wrap"><table class="table"><thead><tr><th>Mã batch</th><th>Nguồn</th><th>Model</th><th>Review đã phân loại</th><th>Thời điểm</th></tr></thead><tbody>${batches}</tbody></table></div></section><div id="dashboard-modal-root"></div></div>`;
   }
 
-  khungTongQuan(duLieu) {
-    const chuoi = duLieu.chuoi || duLieu.chain || {};
-    const co = Array.isArray(duLieu.co) ? duLieu.co : Array.isArray(duLieu.flags) ? duLieu.flags : [];
-    const ganDay = Array.isArray(duLieu.gan_day) ? duLieu.gan_day : Array.isArray(duLieu.recent) ? duLieu.recent : [];
+  stat(label,value,note,type,delay=0) { return `<button class="stat stat-action hien-dan" style="--tre:${delay}ms" title="${thoat(label)}" data-modal-type="${type}"><span class="stat-label">${thoat(label)}</span><span class="stat-value">${so(value)}</span><span class="stat-meta">${thoat(note)}</span></button>`; }
 
-    return `
-      <div class="stack">
-        <div class="stat-grid">
-          ${this.theChiSo('Batch đã ghi nhận', duLieu.batches, 'Mỗi batch một Merkle root', false, 0)}
-          ${this.theChiSo('Review trong batch', duLieu.reviews, 'Kiểm chứng bằng Merkle proof', false, 60)}
-          ${this.theChiSo('Hash Collection', duLieu.collections, 'Lớp tổ chức trên giao diện và PostgreSQL', true, 120)}
-          ${this.theChiSo('Review có nguồn gốc', duLieu.provenance, 'Lịch sử xử lý của từng review', false, 180)}
-        </div>
-
-        <div class="split">
-          ${this.theCo(co)}
-          ${this.theChuoi(chuoi)}
-        </div>
-
-        ${this.theBatch(ganDay)}
-      </div>`;
-  }
-
-  theChiSo(nhan, giaTri, ghiChu, nhanManh = false, tre = 0) {
-    return `
-      <article class="stat hien-dan${nhanManh ? ' stat-accent' : ''}" style="--tre:${tre}ms">
-        <p class="stat-label">${thoat(nhan)}</p>
-        <p class="stat-value" data-dem-so="${Number(giaTri) || 0}">${so(giaTri)}</p>
-        <p class="stat-meta">${thoat(ghiChu)}</p>
-      </article>`;
-  }
-
-  theCo(co) {
-    const lonNhat = Math.max(...co.map((muc) => Number(muc.n) || 0), 1);
-
-    const than = co.length === 0
-      ? `<div class="state state-inline">
-           <span class="state-icon">${bieuTuong('trong', 16)}</span>
-           <p class="state-text">Chưa có review nào bị gắn cờ.</p>
-         </div>`
-      : `<div class="bars">
-          ${co.map((muc, chiSo) => {
-            const giaTri = Number(muc.n) || 0;
-            const phanTram = Math.round((giaTri / lonNhat) * 100);
-            return `
-              <div>
-                <div class="bar-top">
-                  <span class="bar-label">${thoat(muc.category || muc.nhom || 'Khác')}</span>
-                  <span class="bar-value">${so(giaTri)}</span>
-                </div>
-                <div class="bar-track">
-                  <div class="bar-fill" data-muc="${phanTram}" style="--tre:${240 + chiSo * 70}ms"></div>
-                </div>
-              </div>`;
-          }).join('')}
-        </div>`;
-
-    return `
-      <section class="card hien-dan" style="--tre:240ms">
-        <div class="card-head">
-          <div>
-            <h2 class="card-title">Review bị gắn cờ</h2>
-            <p class="card-sub">Theo nhóm luật suy luận, không phải nhãn ground truth.</p>
-          </div>
-        </div>
-        <div class="card-body">${than}</div>
-      </section>`;
-  }
-
-  theChuoi(chuoi) {
-    const dangKetNoi = Boolean(chuoi.connected || chuoi.ket_noi);
-    const soBlock = chuoi.blockNumber ?? chuoi.so_block;
-    const chainId = chuoi.chainId ?? chuoi.chain_id;
-
-    return `
-      <section class="card hien-dan" style="--tre:300ms">
-        <div class="card-head">
-          <div>
-            <h2 class="card-title">Trạng thái blockchain</h2>
-            <p class="card-sub">Đọc qua ethers từ Node API.</p>
-          </div>
-        </div>
-        <div class="card-body">
-          <dl class="kv">
-            <div class="kv-row">
-              <dt>Kết nối</dt>
-              <dd>
-                <span class="badge ${dangKetNoi ? 'badge-ok' : 'badge-idle'}">
-                  <span class="dot"></span>${dangKetNoi ? 'Sổ hash nội bộ' : 'Chưa kết nối'}
-                </span>
-              </dd>
-            </div>
-            <div class="kv-row">
-              <dt>Chain ID</dt>
-              <dd class="num">${chainId ? thoat(chainId) : '—'}</dd>
-            </div>
-            <div class="kv-row">
-              <dt>Block hiện tại</dt>
-              <dd class="num">${soBlock !== undefined && soBlock !== null ? so(soBlock) : '—'}</dd>
-            </div>
-          </dl>
-          <div class="addr">
-            <div class="addr-head">
-              <span class="addr-label">Contract address</span>
-              ${chuoi.contractAddress
-                ? `<button class="icon-btn" data-hanh-dong="sao-chep" data-gia-tri="${thoat(chuoi.contractAddress)}" title="Sao chép địa chỉ">${bieuTuong('sao_chep', 14)}</button>`
-                : ''}
-            </div>
-            <div class="addr-row">
-              <code class="hash">${chuoi.contractAddress ? thoat(chuoi.contractAddress) : '—'}</code>
-            </div>
-          </div>
-        </div>
-      </section>`;
-  }
-
-  theBatch(ganDay) {
-    const dong = ganDay.length === 0
-      ? `<tr><td colspan="6">
-           <div class="state state-inline">
-             <span class="state-icon">${bieuTuong('trong', 16)}</span>
-             <p class="state-title">Chưa có batch</p>
-             <p class="state-text">Batch đầu tiên sẽ xuất hiện sau khi kết quả phân loại được đăng ký.</p>
-           </div>
-         </td></tr>`
-      : ganDay.map((lo) => `
-          <tr>
-            <td class="cell-strong">${thoat(lo.id)}</td>
-            <td><code class="hash">${rutGonHash(lo.merkle_root)}</code></td>
-            <td class="cell-num">${so(lo.review_count)}</td>
-            <td class="cell-muted">${thoat(lo.model_version || '—')}</td>
-            <td>
-              <span class="badge ${lo.on_chain ? 'badge-ok' : 'badge-idle'}">
-                <span class="dot"></span>${lo.on_chain ? 'Đã ghi sổ hash' : 'Local'}
-              </span>
-            </td>
-            <td class="cell-muted cell-num">${thoat(thoiDiem(lo.registered_at))}</td>
-          </tr>`).join('');
-
-    return `
-      <section class="card hien-dan" style="--tre:360ms">
-        <div class="card-head">
-          <div>
-            <h2 class="card-title">Batch gần đây</h2>
-            <p class="card-sub">Mỗi dòng tương ứng một giao dịch đăng ký.</p>
-          </div>
-          <a class="link" href="Ket_Qua_ML.html">Xem tất cả</a>
-        </div>
-        <div class="table-wrap">
-          <table class="table">
-            <thead>
-              <tr>
-                <th>Batch</th>
-                <th>Merkle root</th>
-                <th>Review</th>
-                <th>Model</th>
-                <th>Trạng thái</th>
-                <th>Thời điểm</th>
-              </tr>
-            </thead>
-            <tbody>${dong}</tbody>
-          </table>
-        </div>
-      </section>`;
+  modal({ title, rows = [], total = 0, offset = 0, limit = 10, loading = false, error = '', direction = 'next' }) {
+    const body = loading
+      ? `<div class="pagination-skeleton" aria-label="Đang tải dữ liệu">${Array.from({length:7},()=>'<div class="skeleton-row"><i></i><i></i><i></i></div>').join('')}</div>`
+      : error ? `<p class="state-text">${thoat(error)}</p>`
+      : rows.length ? `<div class="dashboard-modal-list" data-direction="${direction}">${rows.map((r,i) => `<article class="dashboard-modal-review" style="--row-delay:${Math.min(i,11)*32}ms"><div><strong>#${so(r.id)} · ${thoat(r.product_name || 'Sản phẩm')}</strong><span>${thoat(r.category || 'Khác')} · ${so(r.rating)}/5 · ${thoat(r.author || 'Tài khoản ẩn danh')}</span></div><p>${thoat(r.content || '')}</p><small>${thoat(r.ml_status || '')} · ${r.fake_probability == null ? 'Chưa có điểm' : Math.round(Number(r.fake_probability)*100)+'%'} · ${thoat(r.batch_id || 'Không có batch')} · ${thoat(thoiDiem(r.registered_at))}</small></article>`).join('')}</div>`
+      : '<p>Không có review phù hợp.</p>';
+    const root = document.getElementById('dashboard-modal-root');
+    if (!root) return;
+    const page = Math.floor(offset / limit) + 1;
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const pager = taoThanhPhanTrang({trang:page,tongTrang:totalPages,batDau:offset,tongKetQua:total,kichThuoc:limit,nhan:'kết quả',khoa:'dashboard-modal'});
+    root.innerHTML = `<div class="modal is-open" data-dashboard-modal><button class="modal-backdrop" data-modal-close aria-label="Đóng"></button><section class="modal-panel modal-panel--wide" role="dialog" aria-modal="true" aria-labelledby="dashboard-modal-title"><header class="modal-head"><div><h2 class="card-title" id="dashboard-modal-title">${thoat(title)}</h2></div><button class="icon-btn" data-modal-close aria-label="Đóng">${bieuTuong('dong',18)}</button></header><div class="modal-body">${body}</div>${pager}</section></div>`;
+    if (!loading) ganVienThuoc(root);
+    requestAnimationFrame(() => root.querySelector('.modal-panel')?.scrollIntoView({behavior:'smooth',block:'center',inline:'nearest'}));
+    if (loading) root.querySelector('.pagination-unified')?.classList.add('is-processing');
   }
 }

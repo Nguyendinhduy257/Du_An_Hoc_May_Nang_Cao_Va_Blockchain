@@ -9,6 +9,10 @@ export class NguonGocController {
     this.view = new NguonGocView();
     this.dangChon = '';
     this.daGanSuKien = false;
+    this.duLieu = [];
+    this.tuKhoa = '';
+    this.trang = 1;
+    this.huong = 'next';
   }
 
   async init() {
@@ -19,7 +23,9 @@ export class NguonGocController {
   async taiDanhSach() {
     try {
       const duLieu = await this.model.taiDanhSach();
-      this.view.render({ duLieu: Array.isArray(duLieu) ? duLieu : [] });
+      this.duLieu = Array.isArray(duLieu) ? duLieu : Array.isArray(duLieu?.events) ? duLieu.events : [];
+      this.trang = 1;
+      this.veDanhSach();
     } catch (loi) {
       this.view.render({ loi: loi.message });
     }
@@ -32,9 +38,25 @@ export class NguonGocController {
     this.daGanSuKien = true;
 
     app.addEventListener('click', (suKien) => this.xuLyClick(suKien));
+    app.addEventListener('submit', (suKien) => {
+      const form = suKien.target.closest('[data-page-jump-form]');
+      if (!form) return;
+      suKien.preventDefault();
+      const input = form.querySelector('[data-page-jump]');
+      const max = Number(input?.dataset.max) || 1;
+      const nextPage = Math.min(max, Math.max(1, Number(input?.value) || 1));
+      this.huong = nextPage >= this.trang ? 'next' : 'prev';
+      this.trang = nextPage;
+      this.veDanhSach();
+    });
     app.addEventListener('input', (suKien) => {
       if (!suKien.target.matches('[data-o-tim]')) return;
-      this.view.locBang(suKien.target.value);
+      this.tuKhoa = suKien.target.value;
+      this.trang = 1;
+      this.veDanhSach();
+      const oTim = app.querySelector('[data-o-tim]');
+      oTim?.focus();
+      oTim?.setSelectionRange(this.tuKhoa.length, this.tuKhoa.length);
     });
     app.addEventListener('keydown', (suKien) => {
       if (suKien.key !== 'Enter' && suKien.key !== ' ') return;
@@ -45,8 +67,12 @@ export class NguonGocController {
     });
   }
 
+  veDanhSach() {
+    this.view.render({ duLieu: this.duLieu, tuKhoa: this.tuKhoa, trang: this.trang, huong: this.huong });
+  }
+
   async xuLyClick(suKien) {
-    const phanTu = suKien.target.closest('[data-hanh-dong]');
+    const phanTu = suKien.target.closest('[data-hanh-dong], [data-trang]');
     if (!phanTu) return;
 
     switch (phanTu.dataset.hanhDong) {
@@ -66,6 +92,12 @@ export class NguonGocController {
         await this.taiDanhSach();
         break;
       default:
+        if (phanTu.hasAttribute('data-trang')) {
+          const nextPage = Number(phanTu.dataset.trang) || 1;
+          this.huong = nextPage >= this.trang ? 'next' : 'prev';
+          this.trang = nextPage;
+          this.veDanhSach();
+        }
         break;
     }
   }

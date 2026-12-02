@@ -77,12 +77,13 @@ export class BoSuuTapHashView {
         <div class="modal-panel">
           <div class="modal-head">
             <div>
-              <h2 class="card-title">Tạo collection</h2>
-              <p class="card-sub">Lớp tổ chức trên giao diện và PostgreSQL, không tạo stack riêng trên chain.</p>
+              <h2 class="card-title" id="tieuDeModalCollection">Tạo collection</h2>
+              <p class="card-sub" id="moTaModalCollection">Lớp tổ chức trên giao diện và PostgreSQL, không tạo stack riêng trên chain.</p>
             </div>
             <button class="icon-btn" data-hanh-dong="dong-tao" title="Đóng">${bieuTuong('dong', 16)}</button>
           </div>
-          <form class="modal-body" data-bieu-mau="tao" novalidate>
+          <form class="modal-body" data-bieu-mau="tao" data-che-do="tao" novalidate>
+            <input type="hidden" id="idCollectionSua" name="id" value="" />
             <div class="field">
               <label class="label" for="tenCollection">Tên collection</label>
               <input class="input" id="tenCollection" name="name" placeholder="Batch đối chiếu tháng 11" required />
@@ -98,7 +99,7 @@ export class BoSuuTapHashView {
             <p class="form-error" data-loi="tao" hidden></p>
             <div class="form-actions">
               <button type="button" class="btn" data-hanh-dong="dong-tao">Hủy</button>
-              <button type="submit" class="btn btn-primary">Tạo collection</button>
+              <button type="submit" class="btn btn-primary" id="nutLuuCollection">Tạo collection</button>
             </div>
           </form>
         </div>
@@ -113,10 +114,16 @@ export class BoSuuTapHashView {
                data-hanh-dong="mo-chi-tiet" data-id="${thoat(muc.id)}" data-ten="${thoat(muc.name)}">
         <div class="collection-head">
           <h3 class="collection-name">${thoat(muc.name)}</h3>
-          <button class="icon-btn is-danger" data-hanh-dong="xoa-bo-suu-tap"
-                  data-id="${thoat(muc.id)}" data-ten="${thoat(muc.name)}" title="Xóa collection">
-            ${bieuTuong('xoa', 15)}
-          </button>
+          <div style="display:flex;gap:6px;align-items:center">
+            <button class="icon-btn" data-hanh-dong="mo-sua-bo-suu-tap"
+                    data-id="${thoat(muc.id)}" title="Sửa collection">
+              ${bieuTuong('sua', 15)}
+            </button>
+            <button class="icon-btn is-danger" data-hanh-dong="xoa-bo-suu-tap"
+                    data-id="${thoat(muc.id)}" data-ten="${thoat(muc.name)}" title="Xóa collection">
+              ${bieuTuong('xoa', 15)}
+            </button>
+          </div>
         </div>
         <p class="collection-desc">${muc.description ? thoat(muc.description) : 'Không có mô tả.'}</p>
         <div class="collection-foot">
@@ -129,17 +136,44 @@ export class BoSuuTapHashView {
       </article>`;
   }
 
-  moFormTao() {
+  moFormTao(collection = null) {
     const modal = document.getElementById('modalTao');
-    if (!modal) return;
+    const form = modal?.querySelector('[data-bieu-mau="tao"]');
+    if (!modal || !form) return;
+    const sua = Boolean(collection?.id);
+    form.dataset.cheDo = sua ? 'sua' : 'tao';
+    form.querySelector('#idCollectionSua').value = sua ? String(collection.id) : '';
+    form.querySelector('#tenCollection').value = collection?.name || '';
+    form.querySelector('#mucDichCollection').value = collection?.purpose || '';
+    form.querySelector('#moTaCollection').value = collection?.description || '';
+    const tieuDe = document.getElementById('tieuDeModalCollection');
+    const moTa = document.getElementById('moTaModalCollection');
+    const nut = document.getElementById('nutLuuCollection');
+    if (tieuDe) tieuDe.textContent = sua ? 'Sửa collection' : 'Tạo collection';
+    if (moTa) moTa.textContent = sua
+      ? 'Cập nhật thông tin collection. Các thẻ hash bên trong không bị thay đổi.'
+      : 'Lớp tổ chức trên giao diện và PostgreSQL, không tạo stack riêng trên chain.';
+    if (nut) nut.textContent = sua ? 'Lưu thay đổi' : 'Tạo collection';
+    this.hienLoiForm('tao', '');
     modal.classList.add('is-open');
     document.getElementById('tenCollection')?.focus();
   }
 
   dongFormTao() {
     const modal = document.getElementById('modalTao');
+    const form = modal?.querySelector('[data-bieu-mau="tao"]');
     if (!modal) return;
     modal.classList.remove('is-open');
+    if (form) {
+      form.reset();
+      form.dataset.cheDo = 'tao';
+      const id = form.querySelector('#idCollectionSua');
+      if (id) id.value = '';
+    }
+    const tieuDe = document.getElementById('tieuDeModalCollection');
+    const nut = document.getElementById('nutLuuCollection');
+    if (tieuDe) tieuDe.textContent = 'Tạo collection';
+    if (nut) nut.textContent = 'Tạo collection';
   }
 
   moDrawer() {
@@ -229,8 +263,9 @@ export class BoSuuTapHashView {
           <div class="divider"></div>
 
           <section>
-            <div class="section-label"><span>Thêm thẻ hash</span></div>
-            <form data-bieu-mau="muc-luc" novalidate>
+            <div class="section-label"><span id="tieuDeFormMucLuc">Thêm thẻ hash</span></div>
+            <form data-bieu-mau="muc-luc" data-che-do="tao" novalidate>
+              <input type="hidden" id="idMucLucSua" name="id" value="" />
               <div class="field-grid">
                 <div class="field">
                   <label class="label" for="loaiMucLuc">Loại</label>
@@ -257,7 +292,8 @@ export class BoSuuTapHashView {
               </div>
               <p class="form-error" data-loi="muc-luc" hidden></p>
               <div class="form-actions">
-                <button type="submit" class="btn btn-primary">${bieuTuong('them', 14)} Thêm vào collection</button>
+                <button type="button" class="btn" id="nutHuySuaMucLuc" data-hanh-dong="huy-sua-muc-luc" hidden>Hủy sửa</button>
+                <button type="submit" class="btn btn-primary" id="nutLuuMucLuc">${bieuTuong('them', 14)} Thêm vào collection</button>
               </div>
             </form>
           </section>
@@ -268,15 +304,29 @@ export class BoSuuTapHashView {
   }
 
   theMucLuc(muc) {
+    const duLieu = encodeURIComponent(JSON.stringify({
+      id: muc.id,
+      kind: muc.kind || 'other',
+      ref_id: muc.ref_id || '',
+      title: muc.title || '',
+      hash_value: muc.hash_value || '',
+      note: muc.note || '',
+    }));
     return `
       <article class="entry">
         <div class="entry-top">
           <span class="chip chip-sm">${thoat(muc.kind || 'khác')}</span>
           <span class="entry-title">${thoat(muc.title || muc.ref_id)}</span>
-          <button class="icon-btn is-danger" data-hanh-dong="xoa-muc-luc"
-                  data-id="${thoat(muc.id)}" title="Xóa thẻ hash">
-            ${bieuTuong('xoa', 14)}
-          </button>
+          <div style="display:flex;gap:4px;align-items:center">
+            <button class="icon-btn" data-hanh-dong="sua-muc-luc"
+                    data-muc="${duLieu}" title="Sửa thẻ hash">
+              ${bieuTuong('sua', 14)}
+            </button>
+            <button class="icon-btn is-danger" data-hanh-dong="xoa-muc-luc"
+                    data-id="${thoat(muc.id)}" title="Xóa thẻ hash">
+              ${bieuTuong('xoa', 14)}
+            </button>
+          </div>
         </div>
         <p class="entry-ref">${thoat(muc.ref_id)}${muc.note ? ` · ${thoat(muc.note)}` : ''}</p>
         ${muc.hash_value
@@ -295,6 +345,43 @@ export class BoSuuTapHashView {
     if (tenBieuMau === 'tao') truongIds.push('tenCollection');
     if (tenBieuMau === 'muc-luc') truongIds.push('maThamChieu');
     hienLoiBieuMau(tenBieuMau, thongDiep, truongIds);
+  }
+
+  batSuaMucLuc(muc) {
+    const form = document.querySelector('[data-bieu-mau="muc-luc"]');
+    if (!form) return;
+    form.dataset.cheDo = 'sua';
+    form.querySelector('#idMucLucSua').value = String(muc.id || '');
+    form.querySelector('#loaiMucLuc').value = muc.kind || 'other';
+    form.querySelector('#maThamChieu').value = muc.ref_id || '';
+    form.querySelector('#tieuDeMucLuc').value = muc.title || '';
+    form.querySelector('#hashMucLuc').value = muc.hash_value || '';
+    form.querySelector('#ghiChuMucLuc').value = muc.note || '';
+    const tieuDe = document.getElementById('tieuDeFormMucLuc');
+    const nutLuu = document.getElementById('nutLuuMucLuc');
+    const nutHuy = document.getElementById('nutHuySuaMucLuc');
+    if (tieuDe) tieuDe.textContent = 'Sửa thẻ hash';
+    if (nutLuu) nutLuu.innerHTML = `${bieuTuong('sua', 14)} Lưu thay đổi`;
+    if (nutHuy) nutHuy.hidden = false;
+    this.hienLoiForm('muc-luc', '');
+    form.querySelector('#maThamChieu')?.focus();
+    form.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+
+  huySuaMucLuc() {
+    const form = document.querySelector('[data-bieu-mau="muc-luc"]');
+    if (!form) return;
+    form.reset();
+    form.dataset.cheDo = 'tao';
+    const id = form.querySelector('#idMucLucSua');
+    if (id) id.value = '';
+    const tieuDe = document.getElementById('tieuDeFormMucLuc');
+    const nutLuu = document.getElementById('nutLuuMucLuc');
+    const nutHuy = document.getElementById('nutHuySuaMucLuc');
+    if (tieuDe) tieuDe.textContent = 'Thêm thẻ hash';
+    if (nutLuu) nutLuu.innerHTML = `${bieuTuong('them', 14)} Thêm vào collection`;
+    if (nutHuy) nutHuy.hidden = true;
+    this.hienLoiForm('muc-luc', '');
   }
 
   datTrangThaiNut(nut, dangChay) {

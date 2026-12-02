@@ -51,8 +51,10 @@ export class BoSuuTapHashController {
 
     switch (phanTu.dataset.hanhDong) {
       case 'mo-tao':
-        this.view.hienLoiForm('tao', '');
-        this.view.moFormTao();
+        this.view.moFormTao(null);
+        break;
+      case 'mo-sua-bo-suu-tap':
+        this.moSuaCollection(phanTu.dataset.id);
         break;
       case 'dong-tao':
         this.view.dongFormTao();
@@ -67,6 +69,12 @@ export class BoSuuTapHashController {
         break;
       case 'xoa-bo-suu-tap':
         await this.xoaCollection(phanTu.dataset.id, phanTu.dataset.ten);
+        break;
+      case 'sua-muc-luc':
+        this.moSuaMucLuc(phanTu.dataset.muc);
+        break;
+      case 'huy-sua-muc-luc':
+        this.view.huySuaMucLuc();
         break;
       case 'xoa-muc-luc':
         await this.xoaMucLuc(phanTu.dataset.id);
@@ -88,14 +96,23 @@ export class BoSuuTapHashController {
     suKien.preventDefault();
 
     if (bieuMau.dataset.bieuMau === 'tao') {
-      await this.taoCollection(bieuMau);
+      await this.luuCollection(bieuMau);
     } else if (bieuMau.dataset.bieuMau === 'muc-luc') {
-      await this.themMucLuc(bieuMau);
+      await this.luuMucLuc(bieuMau);
     }
   }
 
-  async taoCollection(bieuMau) {
+  moSuaCollection(id) {
+    if (!id) return;
+    const collection = this.danhSach.find((muc) => String(muc.id) === String(id));
+    if (!collection) return;
+    this.view.moFormTao(collection);
+  }
+
+  async luuCollection(bieuMau) {
     const duLieu = new FormData(bieuMau);
+    const id = String(duLieu.get('id') || '').trim();
+    const cheDoSua = bieuMau.dataset.cheDo === 'sua' && id;
     const body = {
       name: String(duLieu.get('name') || '').trim(),
       purpose: String(duLieu.get('purpose') || '').trim() || null,
@@ -110,10 +127,18 @@ export class BoSuuTapHashController {
     const nut = bieuMau.querySelector('button[type="submit"]');
     this.view.datTrangThaiNut(nut, true);
     try {
-      await this.model.taoCollection(body);
+      if (cheDoSua) {
+        await this.model.suaCollection(id, body);
+      } else {
+        await this.model.taoCollection(body);
+      }
       bieuMau.reset();
       this.view.dongFormTao();
       await this.taiDanhSach();
+      if (this.dangChon && String(this.dangChon.id) === String(id)) {
+        this.dangChon = this.danhSach.find((muc) => String(muc.id) === String(id)) || this.dangChon;
+        await this.taiChiTiet();
+      }
     } catch (loi) {
       this.view.hienLoiForm('tao', loi.message);
     } finally {
@@ -157,9 +182,21 @@ export class BoSuuTapHashController {
     }
   }
 
-  async themMucLuc(bieuMau) {
+  moSuaMucLuc(chuoiMuc) {
+    if (!chuoiMuc) return;
+    try {
+      const muc = JSON.parse(decodeURIComponent(chuoiMuc));
+      this.view.batSuaMucLuc(muc);
+    } catch (_e) {
+      console.warn('Không đọc được dữ liệu thẻ hash để sửa.');
+    }
+  }
+
+  async luuMucLuc(bieuMau) {
     if (!this.dangChon) return;
     const duLieu = new FormData(bieuMau);
+    const id = String(duLieu.get('id') || '').trim();
+    const cheDoSua = bieuMau.dataset.cheDo === 'sua' && id;
     const body = {
       kind: String(duLieu.get('kind') || 'other'),
       ref_id: String(duLieu.get('ref_id') || '').trim(),
@@ -176,9 +213,12 @@ export class BoSuuTapHashController {
     const nut = bieuMau.querySelector('button[type="submit"]');
     this.view.datTrangThaiNut(nut, true);
     try {
-      await this.model.themMucLuc(this.dangChon.id, body);
-      bieuMau.reset();
-      this.view.hienLoiForm('muc-luc', '');
+      if (cheDoSua) {
+        await this.model.suaMucLuc(id, body);
+      } else {
+        await this.model.themMucLuc(this.dangChon.id, body);
+      }
+      this.view.huySuaMucLuc();
       this.canTaiLaiDanhSach = true;
       await this.taiChiTiet();
     } catch (loi) {

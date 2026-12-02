@@ -1,4 +1,4 @@
-const API='/api/marketplace';
+const uAPI='/api/marketplace';
 const state={user:null,products:[],orderTab:'orders',authMode:'login',toastTimer:null,toastHideTimer:null};
 const $=s=>document.querySelector(s);
 const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

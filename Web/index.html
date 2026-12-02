@@ -369,7 +369,9 @@
 
       <div class="editor-pager">
         <button type="button" class="page-button" id="editor-prev">&lsaquo; Trước</button>
+        <span class="page-window" id="editor-page-numbers"></span>
         <span class="page-label" id="editor-page-label"></span>
+        <form class="page-jump-form" id="editor-page-jump-form"><label for="editor-page-jump">Đến trang</label><input id="editor-page-jump" type="text" inputmode="numeric" pattern="[0-9]*" value="1"><span class="page-total"></span><button type="submit" class="page-button">Đi</button></form>
         <button type="button" class="page-button" id="editor-next">Sau &rsaquo;</button>
         <button type="button" class="page-button" id="editor-add">+ Thêm dòng</button>
       </div>
@@ -433,7 +435,9 @@
       <div class="pagination" id="pagination">
         <button type="button" class="page-button" id="page-first">&laquo; Đầu</button>
         <button type="button" class="page-button" id="page-prev">&lsaquo; Trước</button>
+        <span class="page-window" id="page-numbers"></span>
         <span class="page-label" id="page-label"></span>
+        <form class="page-jump-form" id="page-jump-form"><label for="page-jump">Đến trang</label><input id="page-jump" type="text" inputmode="numeric" pattern="[0-9]*" value="1"><span class="page-total"></span><button type="submit" class="page-button">Đi</button></form>
         <button type="button" class="page-button" id="page-next">Sau &rsaquo;</button>
         <button type="button" class="page-button" id="page-last">Cuối &raquo;</button>
       </div>

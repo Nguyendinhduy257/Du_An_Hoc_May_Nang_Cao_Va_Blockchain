@@ -32,6 +32,7 @@ async function gui(path, options = {}) {
 
 export const api = {
   tongQuan: () => gui('/overview'),
+  dashboardDetails: (params = {}) => gui(`/overview/details?${new URLSearchParams(params)}`),
   chuoi: () => gui('/chain'),
 
   boSuuTap: () => gui('/collections'),
@@ -40,6 +41,7 @@ export const api = {
   xoaBoSuuTap: (id) => gui(`/collections/${id}`, { method: 'DELETE' }),
   mucLuc: (id) => gui(`/collections/${id}/entries`),
   themMucLuc: (id, body) => gui(`/collections/${id}/entries`, { method: 'POST', body }),
+  suaMucLuc: (id, body) => gui(`/collections/entries/${id}`, { method: 'PATCH', body }),
   xoaMucLuc: (id) => gui(`/collections/entries/${id}`, { method: 'DELETE' }),
 
   tapDuLieu: () => gui('/dataset/list'),

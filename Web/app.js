@@ -3056,8 +3056,15 @@ function totalPageCount(rowCount) {
 }
 
 function paintPagination(totalPages) {
-  document.getElementById("page-label").textContent =
-    "Trang " + state.currentPage + " / " + totalPages;
+  const label = document.getElementById("page-label");
+  const pageWindow = document.getElementById("page-numbers");
+  const pageJump = document.getElementById("page-jump");
+  const jumpTotal = document.querySelector("#page-jump-form .page-total");
+  label.textContent = "Trang " + state.currentPage + " / " + totalPages;
+  pageJump.dataset.max = String(totalPages);
+  pageJump.value = String(state.currentPage);
+  jumpTotal.textContent = "/ " + totalPages;
+  renderPageNumbers(pageWindow, state.currentPage, totalPages, "reviews");
 
   const isFirstPage = state.currentPage <= 1;
   const isLastPage = state.currentPage >= totalPages;
@@ -3066,6 +3073,57 @@ function paintPagination(totalPages) {
   document.getElementById("page-prev").disabled = isFirstPage;
   document.getElementById("page-next").disabled = isLastPage;
   document.getElementById("page-last").disabled = isLastPage;
+  animatePagePill(pageWindow, "reviews");
+}
+
+const pagePillPositions = new Map();
+
+function renderPageNumbers(container, page, totalPages, key) {
+  if (!container) return;
+  const pages = [...new Set([1, page - 1, page, page + 1, totalPages].filter((value) => value >= 1 && value <= totalPages))].sort((a,b) => a-b);
+  let previous = 0;
+  const controls = [];
+  for (const value of pages) {
+    if (value - previous > 1) controls.push('<span class="page-ellipsis">…</span>');
+    controls.push(`<button type="button" class="page-number${value === page ? ' is-active' : ''}" data-page-target="${value}" aria-label="Trang ${value}" aria-current="${value === page ? 'page' : 'false'}">${value}</button>`);
+    previous = value;
+  }
+  container.dataset.pageKey = key;
+  container.innerHTML = `<span class="page-active-pill" aria-hidden="true"></span>${controls.join('')}`;
+}
+
+function animatePagePill(container, key) {
+  const active = container?.querySelector('.page-number.is-active');
+  const pill = container?.querySelector('.page-active-pill');
+  if (!active || !pill) return;
+  const prior = pagePillPositions.get(key);
+  const x = active.offsetLeft;
+  const width = active.offsetWidth;
+  if (prior && (prior.x !== x || prior.width !== width)) {
+    pill.style.width = prior.width + 'px';
+    pill.style.transform = `translateX(${prior.x}px)`;
+    pill.getBoundingClientRect();
+    requestAnimationFrame(() => {
+      pill.classList.add('is-ready');
+      pill.style.width = width + 'px';
+      pill.style.transform = `translateX(${x}px)`;
+    });
+    pill.addEventListener('transitionend', (event) => {
+      if (event.propertyName === 'transform') pill.classList.add('is-glow');
+    }, { once:true });
+  } else {
+    pill.style.width = width + 'px';
+    pill.style.transform = `translateX(${x}px)`;
+    pill.classList.add('is-ready');
+  }
+  pagePillPositions.set(key, { x, width });
+}
+
+function startPaginationTrack(container) {
+  if (!container) return;
+  container.classList.add('is-processing');
+  clearTimeout(container.paginationTimer);
+  container.paginationTimer = setTimeout(() => container.classList.remove('is-processing'), 420);
 }
 
 function renderTable() {
@@ -3088,7 +3146,15 @@ function renderTable() {
   const endIndex = Math.min(startIndex + state.pageSize, visibleRows.length);
 
   for (let i = startIndex; i < endIndex; i++) {
-    body.appendChild(makeReviewRow(visibleRows[i], i + 1));
+    const row = makeReviewRow(visibleRows[i], i + 1);
+    row.style.setProperty('--row-delay', `${Math.min(i - startIndex, 11) * 30}ms`);
+    body.appendChild(row);
+  }
+
+  const table = body.closest('table');
+  if (table) {
+    table.dataset.pageTransition = 'true';
+    table.dataset.direction = state.pageDirection || 'next';
   }
 
   updateTableHeader(visibleRows.length, startIndex, endIndex);
@@ -3345,7 +3411,13 @@ function renderEditor() {
     actionCell.appendChild(removeButton);
     row.appendChild(actionCell);
 
+    row.style.setProperty('--row-delay', `${Math.min(rowIndex - start, 11) * 30}ms`);
     body.appendChild(row);
+  }
+  const editorTable = body.closest('table');
+  if (editorTable) {
+    editorTable.dataset.pageTransition = 'true';
+    editorTable.dataset.direction = state.edit.pageDirection || 'next';
   }
 
   const textareas = body.querySelectorAll("textarea");
@@ -3357,6 +3429,12 @@ function renderEditor() {
     countText(edit.rows.length) + " dòng · " + edit.headers.length + " cột";
   document.getElementById("editor-page-label").textContent =
     "Trang " + edit.page + "/" + pageCount + " · " + edit.pageSize + " dòng/trang";
+  const editorJump = document.getElementById('editor-page-jump');
+  editorJump.dataset.max = String(pageCount);
+  editorJump.value = String(edit.page);
+  document.querySelector('#editor-page-jump-form .page-total').textContent = '/ ' + pageCount;
+  renderPageNumbers(document.getElementById('editor-page-numbers'), edit.page, pageCount, 'editor');
+  animatePagePill(document.getElementById('editor-page-numbers'), 'editor');
   document.getElementById("editor-prev").disabled = edit.page <= 1;
   document.getElementById("editor-next").disabled = edit.page >= pageCount;
   document.getElementById("editor-hint").textContent = textColumn >= 0
@@ -3479,14 +3557,21 @@ function bindEditor() {
     renderEditor();
   });
 
-  document.getElementById("editor-prev").addEventListener("click", function () {
-    state.edit.page = state.edit.page - 1;
+  const navigateEditor = (targetPage) => {
+    const total = Math.max(1, Math.ceil(state.edit.rows.length / state.edit.pageSize));
+    state.edit.pageDirection = targetPage >= state.edit.page ? 'next' : 'prev';
+    state.edit.page = Math.min(total, Math.max(1, targetPage));
     renderEditor();
+  };
+  document.getElementById("editor-prev").addEventListener("click", () => navigateEditor(state.edit.page - 1));
+  document.getElementById("editor-next").addEventListener("click", () => navigateEditor(state.edit.page + 1));
+  document.getElementById('editor-page-numbers').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-page-target]');
+    if (button) navigateEditor(Number(button.dataset.pageTarget));
   });
-
-  document.getElementById("editor-next").addEventListener("click", function () {
-    state.edit.page = state.edit.page + 1;
-    renderEditor();
+  document.getElementById('editor-page-jump-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    navigateEditor(Number(document.getElementById('editor-page-jump').value) || 1);
   });
 
   document.getElementById("editor-add").addEventListener("click", function () {
@@ -4173,24 +4258,36 @@ function bindTableSearch() {
    ============================================================ */
 
 function bindPagination() {
-  document.getElementById("page-first").addEventListener("click", function () {
-    state.currentPage = 1;
+  const navigate = (page) => {
+    const current = state.currentPage;
+    state.pageDirection = page >= current ? 'next' : 'prev';
+    state.currentPage = page;
     renderTable();
+  };
+  document.getElementById("page-first").addEventListener("click", function () {
+    navigate(1);
   });
 
   document.getElementById("page-prev").addEventListener("click", function () {
-    state.currentPage = state.currentPage - 1;
-    renderTable();
+    navigate(state.currentPage - 1);
   });
 
   document.getElementById("page-next").addEventListener("click", function () {
-    state.currentPage = state.currentPage + 1;
-    renderTable();
+    navigate(state.currentPage + 1);
   });
 
   document.getElementById("page-last").addEventListener("click", function () {
-    state.currentPage = totalPageCount(getVisibleRows().length);
-    renderTable();
+    navigate(totalPageCount(getVisibleRows().length));
+  });
+  document.getElementById('page-numbers').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-page-target]');
+    if (button) navigate(Number(button.dataset.pageTarget));
+  });
+  document.getElementById('page-jump-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const input = document.getElementById('page-jump');
+    const max = Number(input.dataset.max) || 1;
+    navigate(Math.min(max, Math.max(1, Number(input.value) || 1)));
   });
 }
 

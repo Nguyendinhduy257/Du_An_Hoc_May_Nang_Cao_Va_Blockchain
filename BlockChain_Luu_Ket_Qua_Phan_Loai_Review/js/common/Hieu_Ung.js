@@ -7,6 +7,8 @@ let quanSatHienDan = null;
 
 function layQuanSat() {
   if (quanSatHienDan || !('IntersectionObserver' in window)) return quanSatHienDan;
+
+  // Khởi tạo IntersectionObserver theo dõi phần tử hiện dần
   quanSatHienDan = new IntersectionObserver((mucTieu) => {
     mucTieu.forEach((muc) => {
       if (!muc.isIntersecting) return;
@@ -14,6 +16,7 @@ function layQuanSat() {
       quanSatHienDan.unobserve(muc.target);
     });
   }, { threshold: 0.05, rootMargin: '0px 0px -32px 0px' });
+
   return quanSatHienDan;
 }
 
@@ -27,7 +30,23 @@ function apDungHienDan(goc) {
   }
 
   const quanSat = layQuanSat();
-  danhSach.forEach((el) => quanSat.observe(el));
+
+  // Hiển thị ngay nếu không tạo được observer
+  if (!quanSat) {
+    danhSach.forEach((el) => el.classList.add('hien-roi'));
+    return;
+  }
+
+  danhSach.forEach((el) => {
+    quanSat.observe(el);
+    const hop = el.getBoundingClientRect();
+
+    // Bật hiển thị ngay nếu khối đang nằm trong khung nhìn
+    if (hop.top < window.innerHeight && hop.bottom > 0) {
+      el.classList.add('hien-roi');
+      quanSat.unobserve(el);
+    }
+  });
 }
 
 function demSo(el) {

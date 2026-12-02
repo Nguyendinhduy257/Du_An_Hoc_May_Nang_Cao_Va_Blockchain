@@ -91,6 +91,7 @@ API_SERVER_SCRIPT_PATH = BLOCKCHAIN_SOURCE_DIR / "api_server.py"
 START_PROJECT_SCRIPT_PATH = BLOCKCHAIN_SOURCE_DIR / "start_project.py"
 MARKETPLACE_RAW_CSV_PATH = RAW_CSV_PATH
 MARKETPLACE_TRAIN_CSV_PATH = TRAIN_CSV_PATH
+BLOCKCHAIN_SAMPLE_BATCH_DIR = PROJECT_ROOT / "DuLieuDemo" / "BlockChain" / "BatchMau"
 
 # --- Notebook minh hoạ -------------------------------------------------------
 # run_all.py cần biết file nào phải chạy lại. Notebook/ nằm ngoài MaNguon/ nên

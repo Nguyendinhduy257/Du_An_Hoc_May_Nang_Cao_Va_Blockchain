@@ -9,6 +9,7 @@ const DUONG_VE = {
   xac_minh: '<path d="M12 3 5 6v5.6c0 4.3 2.9 7.4 7 8.9 4.1-1.5 7-4.6 7-8.9V6l-7-3Z"/><path d="m9.4 12 1.9 1.9L15 10"/>',
   lam_moi: '<path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v6h-6"/>',
   them: '<path d="M12 5v14"/><path d="M5 12h14"/>',
+  sua: '<path d="M4 20h4l10.5-10.5a1.8 1.8 0 0 0 0-2.5L16 4.5a1.8 1.8 0 0 0-2.5 0L3 15v5Z"/><path d="M12.5 6 18 11.5"/>',
   xoa: '<path d="M4 7h16"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M6 7l1 12.1A2 2 0 0 0 9 21h6a2 2 0 0 0 2-1.9L18 7"/><path d="M9 7V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V7"/>',
   sao_chep: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M6.5 15H5.5A1.5 1.5 0 0 1 4 13.5v-8A1.5 1.5 0 0 1 5.5 4h8A1.5 1.5 0 0 1 15 5.5v1"/>',
   dong: '<path d="M6 6l12 12"/><path d="M18 6 6 18"/>',

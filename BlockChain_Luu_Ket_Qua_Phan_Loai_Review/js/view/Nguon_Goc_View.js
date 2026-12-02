@@ -3,6 +3,7 @@
 
 import { bieuTuong } from '../common/Bieu_Tuong.js';
 import { thoat, so, thoiDiem, rutGonHash } from '../common/Dinh_Dang.js';
+import { taoThanhPhanTrang, ganVienThuoc } from '../common/Phan_Trang.js';
 
 const TEN_HANH_DONG = {
   created: 'Tạo bản ghi',
@@ -35,7 +36,7 @@ function docChuoi(duLieu) {
 }
 
 export class NguonGocView {
-  render({ duLieu, loi }) {
+  render({ duLieu, loi, tuKhoa = '', trang = 1, huong = 'next' }) {
     const app = document.getElementById('app');
     if (!app) return;
 
@@ -47,7 +48,14 @@ export class NguonGocView {
       app.innerHTML = this.khungDangTai();
       return;
     }
-    app.innerHTML = this.khungDanhSach(duLieu);
+    app.innerHTML = this.khungDanhSach(duLieu, tuKhoa, trang);
+    ganVienThuoc(app);
+    const table = app.querySelector('[data-bang-nguon]');
+    if (table) {
+      table.dataset.pageTransition = 'true';
+      table.dataset.direction = huong;
+      table.querySelectorAll('tbody tr[data-hanh-dong]').forEach((row, index) => row.style.setProperty('--row-delay', `${Math.min(index, 11) * 30}ms`));
+    }
   }
 
   khungDangTai() {
@@ -77,17 +85,25 @@ export class NguonGocView {
       </div>`;
   }
 
-  khungDanhSach(danhSachGoc) {
+// Dựng khung danh sách có gắn phạm vi riêng cho trang Nguồn gốc
+  khungDanhSach(danhSachGoc, tuKhoa = '', trang = 1) {
     const danhSach = danhSachGoc.map(docSuKien);
+    const khoa = String(tuKhoa).trim().toLowerCase();
+    const daLoc = danhSach.filter((muc) => !khoa || `${muc.reviewId} ${muc.batchId}`.toLowerCase().includes(khoa));
+    const kichThuocTrang = 10;
+    const tongTrang = Math.max(1, Math.ceil(daLoc.length / kichThuocTrang));
+    const trangHienTai = Math.min(Math.max(1, Number(trang) || 1), tongTrang);
+    const batDau = (trangHienTai - 1) * kichThuocTrang;
+    const danhSachTrang = daLoc.slice(batDau, batDau + kichThuocTrang);
     const soReview = new Set(danhSach.map((muc) => muc.reviewId).filter(Boolean)).size;
     const soLo = new Set(danhSach.map((muc) => muc.batchId).filter(Boolean)).size;
 
     return `
-      <div class="stack">
+      <div class="stack" data-trang-nguon-goc>
         <div class="toolbar hien-dan" style="--tre:0ms">
           <p class="toolbar-meta">Mỗi review có một chuỗi sự kiện nối bằng hash; mở một dòng để xem cả chuỗi.</p>
           <div class="toolbar-tools">
-            <input class="input toolbar-search" data-o-tim type="search" placeholder="Tìm mã review hoặc lô" aria-label="Tìm sự kiện nguồn gốc" />
+            <input class="input toolbar-search" data-o-tim type="search" value="${thoat(tuKhoa)}" placeholder="Tìm mã review hoặc lô" aria-label="Tìm sự kiện nguồn gốc" />
             <button class="btn btn-sm" data-hanh-dong="thu-lai">${bieuTuong('lam_moi', 14)} Làm mới</button>
           </div>
         </div>
@@ -105,7 +121,7 @@ export class NguonGocView {
               <p class="card-sub">Mới nhất ở trên; bấm vào một dòng để xem chuỗi hash đầy đủ của review.</p>
             </div>
           </div>
-          ${danhSach.length === 0 ? this.khungTrong() : this.bangDanhSach(danhSach)}
+          ${danhSach.length === 0 ? this.khungTrong() : daLoc.length === 0 ? this.khungKhongKetQua() : `${this.bangDanhSach(danhSachTrang)}${this.phanTrang({ trangHienTai, tongTrang, batDau, tongKetQua: daLoc.length })}`}
         </section>
       </div>
 
@@ -128,6 +144,14 @@ export class NguonGocView {
         <p class="state-title">Chưa có sự kiện nguồn gốc</p>
         <p class="state-text">Chạy một batch phân loại để ghi sự kiện đầu tiên cho review.</p>
       </div>`;
+  }
+
+  khungKhongKetQua() {
+    return `<div class="state state-compact"><p class="state-title">Không tìm thấy sự kiện phù hợp</p><p class="state-text">Thử mã review hoặc mã lô khác.</p></div>`;
+  }
+
+  phanTrang({ trangHienTai, tongTrang, batDau, tongKetQua }) {
+    return taoThanhPhanTrang({ trang: trangHienTai, tongTrang, batDau, tongKetQua, kichThuoc: 10, nhan: 's\u1ef1 ki\u1ec7n', khoa: 'provenance' });
   }
 
   bangDanhSach(danhSach) {
@@ -159,28 +183,12 @@ export class NguonGocView {
       <tr data-hanh-dong="mo-nguon" data-id="${thoat(muc.reviewId)}"
           data-tim="${thoat(`${muc.reviewId} ${muc.batchId}`.toLowerCase())}" tabindex="0">
         <td><span class="cell-strong">${thoat(muc.reviewId || '—')}</span></td>
-        <td><span class="chip chip-sm">${thoat(muc.tenHanhDong)}</span></td>
+        <td><span class="chip chip-sm event-chip">${thoat(muc.tenHanhDong)}</span></td>
         <td class="cell-muted">${thoat(muc.batchId || '—')}</td>
         <td><code class="hash">${thoat(rutGonHash(muc.hash, 8, 6))}</code></td>
         <td class="cell-muted cell-num">${thoat(thoiDiem(muc.luc))}</td>
         <td>${bieuTuong('mo_lo', 14)}</td>
       </tr>`;
-  }
-
-  locBang(tuKhoa) {
-    const bang = document.querySelector('[data-bang-nguon]');
-    if (!bang) return;
-    const khoa = String(tuKhoa || '').trim().toLowerCase();
-
-    let khop = 0;
-    bang.querySelectorAll('tbody tr[data-hanh-dong]').forEach((dong) => {
-      const dung = !khoa || (dong.dataset.tim || '').includes(khoa);
-      dong.hidden = !dung;
-      if (dung) khop += 1;
-    });
-
-    const hangTrong = bang.querySelector('.hang-trong');
-    if (hangTrong) hangTrong.hidden = khop > 0;
   }
 
   renderChiTiet({ reviewId, chuoi, loi, dangTai }) {

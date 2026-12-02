@@ -91,15 +91,44 @@ CREATE TABLE IF NOT EXISTS marketplace_provenance (
 ALTER TABLE marketplace_provenance
     ADD COLUMN IF NOT EXISTS payload_text TEXT NOT NULL DEFAULT '';
 
+CREATE TABLE IF NOT EXISTS marketplace_prediction_batches (
+    id BIGSERIAL PRIMARY KEY,
+    batch_key TEXT NOT NULL UNIQUE,
+    source_file TEXT,
+    file_sha256 CHAR(64),
+    model_version TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT 'model' CHECK (source IN ('model', 'csv', 'legacy')),
+    review_count INTEGER NOT NULL DEFAULT 0 CHECK (review_count >= 0),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS marketplace_predictions (
     id BIGSERIAL PRIMARY KEY,
     review_id BIGINT NOT NULL REFERENCES marketplace_reviews(id) ON DELETE CASCADE,
+    batch_id BIGINT REFERENCES marketplace_prediction_batches(id) ON DELETE SET NULL,
     model_version TEXT NOT NULL DEFAULT 'baseline_lr_tfidf',
     predicted_label SMALLINT CHECK (predicted_label IN (0,1)),
     fake_probability NUMERIC(7,6),
     status TEXT NOT NULL DEFAULT 'processed',
     predicted_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE marketplace_predictions
+    ADD COLUMN IF NOT EXISTS batch_id BIGINT REFERENCES marketplace_prediction_batches(id) ON DELETE SET NULL;
+
+INSERT INTO marketplace_prediction_batches(batch_key,source_file,model_version,source,review_count)
+SELECT 'legacy-' || p.model_version,NULL,p.model_version,'legacy',count(*)
+FROM marketplace_predictions p
+WHERE p.batch_id IS NULL
+GROUP BY p.model_version
+ON CONFLICT(batch_key) DO NOTHING;
+
+UPDATE marketplace_predictions p
+SET batch_id=b.id
+FROM marketplace_prediction_batches b
+WHERE p.batch_id IS NULL AND b.batch_key='legacy-' || p.model_version;
+
+UPDATE marketplace_prediction_batches b
+SET review_count=(SELECT count(*) FROM marketplace_predictions p WHERE p.batch_id=b.id);
 
 CREATE TABLE IF NOT EXISTS marketplace_complaints (
     id BIGSERIAL PRIMARY KEY,
@@ -179,5 +208,6 @@ CREATE INDEX IF NOT EXISTS marketplace_reviews_active_idx ON marketplace_reviews
 CREATE INDEX IF NOT EXISTS marketplace_reviews_hash_idx ON marketplace_reviews(normalized_hash, registered_at);
 CREATE INDEX IF NOT EXISTS marketplace_review_events_time_idx ON marketplace_review_events(occurred_at DESC);
 CREATE INDEX IF NOT EXISTS marketplace_provenance_review_idx ON marketplace_provenance(review_id, recorded_at DESC);
+CREATE INDEX IF NOT EXISTS marketplace_predictions_batch_idx ON marketplace_predictions(batch_id, id);
 CREATE INDEX IF NOT EXISTS marketplace_notifications_unread_idx ON marketplace_notifications(is_read, created_at DESC);
 CREATE INDEX IF NOT EXISTS marketplace_orders_buyer_idx ON marketplace_orders(buyer_id, placed_at DESC);

@@ -23,6 +23,7 @@ from config import (
     MARKETPLACE_SCHEMA_PATH,
     MARKETPLACE_TRAIN_CSV_PATH,
     MODEL_PATH,
+    BLOCKCHAIN_SAMPLE_BATCH_DIR,
 )
 
 SCHEMA_PATH = MARKETPLACE_SCHEMA_PATH
@@ -39,6 +40,7 @@ SIMULATION_INTERVAL_SECONDS = 30
 ACTION_GAP_SECONDS = 5
 SIMULATED_REVIEW_LIMIT = 200
 SIMULATED_EVENT_RETENTION_DAYS = 30
+SIMULATED_PRICE_CAP = 2_000_000
 
 
 def _say(stage, message):
@@ -136,17 +138,21 @@ def _provenance(cursor, event_id, event_type, digest, review_id=None):
 
 def initialize(connection):
     """Create the dedicated schema and seed CSV reviews once, with visible boot stages."""
-    _say("DB 1/4", "Tạo/đối chiếu các bảng marketplace riêng")
+    _say("DB 1/5", "Tạo/đối chiếu các bảng marketplace riêng")
     sql = SCHEMA_PATH.read_text(encoding="utf-8")
     cursor = connection.cursor()
     try:
         for statement in db.split_sql_statements(sql):
             cursor.execute(statement)
+        cursor.execute(
+            "UPDATE marketplace_products SET price=%s,updated_at=now() WHERE is_simulated AND price>%s",
+            (SIMULATED_PRICE_CAP, SIMULATED_PRICE_CAP),
+        )
         connection.commit()
     finally:
         cursor.close()
 
-    _say("DB 2/4", "Tạo tài khoản demo và cấu hình giới hạn mô phỏng")
+    _say("DB 2/5", "Tạo tài khoản demo và cấu hình giới hạn mô phỏng")
     cursor = connection.cursor()
     try:
         samples = [
@@ -167,9 +173,11 @@ def initialize(connection):
     finally:
         cursor.close()
 
-    _say("DB 3/4", "Nạp review từ CSV gốc (chạy một lần, bỏ qua dòng đã có)")
+    _say("DB 3/5", "Nạp review từ CSV gốc (chạy một lần, bỏ qua dòng đã có)")
     _import_original_csv(connection)
-    _say("DB 4/4", "Hoàn tất khởi tạo dữ liệu sàn")
+    _say("DB 4/5", "Loading sample CSV batches and running model predictions")
+    _import_sample_batches(connection)
+    _say("DB 5/5", "Hoàn tất khởi tạo dữ liệu sàn")
 
 
 def _import_original_csv(connection):
@@ -178,7 +186,7 @@ def _import_original_csv(connection):
     cursor = connection.cursor()
     try:
         cursor.execute("""SELECT count(*),min(source_row),max(source_row)
-                          FROM marketplace_reviews WHERE source='csv'""")
+                          FROM marketplace_reviews WHERE source='csv' AND source_row < 1000000""")
         existing, first_source_row, last_source_row = cursor.fetchone()
         existing = int(existing)
         if existing:
@@ -201,7 +209,7 @@ def _import_original_csv(connection):
                 and last_source_row == source_row_count):
             cursor.execute("""SELECT count(*) FROM marketplace_reviews r
                               LEFT JOIN marketplace_provenance p ON p.review_id=r.id
-                              WHERE r.source='csv' AND p.id IS NULL""")
+                              WHERE r.source='csv' AND r.source_row < 1000000 AND p.id IS NULL""")
             if int(cursor.fetchone()[0]) == 0:
                 _say("CSV", f"Đã đồng bộ đủ {existing:,} review và provenance; bỏ qua ghi lại CSV")
                 connection.commit()
@@ -260,7 +268,7 @@ def _import_original_csv(connection):
         # rewritten as model predictions; the hash records exactly which row was loaded.
         cursor.execute("""SELECT r.id,r.source_row,r.normalized_hash FROM marketplace_reviews r
                        LEFT JOIN marketplace_provenance p ON p.review_id=r.id
-                       WHERE r.source='csv' AND p.id IS NULL""")
+                       WHERE r.source='csv' AND r.source_row < 1000000 AND p.id IS NULL""")
         provenance_rows = []
         for review_id, source_row, digest in cursor.fetchall():
             payload = f"csv|{source_row}|{digest}"
@@ -273,7 +281,7 @@ def _import_original_csv(connection):
         )
 
         # One-time import announcement for Admin.
-        cursor.execute("SELECT count(*) FROM marketplace_reviews WHERE source='csv'")
+        cursor.execute("SELECT count(*) FROM marketplace_reviews WHERE source='csv' AND source_row < 1000000")
         imported = int(cursor.fetchone()[0])
         newly_added = max(0, imported - existing)
         if newly_added:
@@ -286,6 +294,116 @@ def _import_original_csv(connection):
         raise
     finally:
         cursor.close()
+
+
+def _import_sample_batches(connection):
+    files = sorted(BLOCKCHAIN_SAMPLE_BATCH_DIR.glob("*.csv"))
+    if not files:
+        _say("BATCH CSV", f"No sample CSV files found in {BLOCKCHAIN_SAMPLE_BATCH_DIR}")
+        return
+    if MODEL_BUNDLE is None or PREDICTOR is None:
+        raise RuntimeError("The model must be loaded before sample batches are imported")
+
+    for file_index, path in enumerate(files):
+        file_hash = hashlib.sha256(path.read_bytes()).hexdigest()
+        batch_key = f"csv-{path.stem.lower()}-{file_hash[:10]}"
+        cursor = connection.cursor()
+        try:
+            cursor.execute("SELECT 1 FROM marketplace_prediction_batches WHERE batch_key=%s", (batch_key,))
+            exists = cursor.fetchone() is not None
+        finally:
+            cursor.close()
+        if exists:
+            _say("BATCH CSV", f"Skipped already loaded file {path.name}")
+            continue
+        with path.open("r", encoding="utf-8-sig", newline="") as handle:
+            reader = csv.DictReader(handle)
+            if not {"category", "text_"}.issubset(set(reader.fieldnames or [])):
+                raise ValueError(f"Sample batch {path.name} needs category and text_ columns")
+            rows = []
+            for row_index, row in enumerate(reader, 1):
+                text = " ".join(str(row.get("text_") or "").split())
+                if not text:
+                    continue
+                rating = 5
+                try:
+                    rating = max(1, min(5, round(float(row.get("rating") or 5))))
+                except (TypeError, ValueError):
+                    pass
+                rows.append((row_index, _category_label(row.get("category")), text, rating,
+                             str(row.get("label") or ""), PREDICTOR(MODEL_BUNDLE, text)))
+        if not rows:
+            raise ValueError(f"Sample batch {path.name} contains no valid review rows")
+
+        cursor = connection.cursor()
+        try:
+            cursor.execute(
+                """INSERT INTO marketplace_prediction_batches
+                   (batch_key,source_file,file_sha256,model_version,source,review_count)
+                   VALUES (%s,%s,%s,%s,'csv',%s)
+                   ON CONFLICT(batch_key) DO NOTHING RETURNING id""",
+                (batch_key, path.name, file_hash, MODEL_PATH.name, len(rows)),
+            )
+            batch = cursor.fetchone()
+            if not batch:
+                connection.rollback()
+                _say("BATCH CSV", f"Skipped already loaded file {path.name}")
+                continue
+            batch_id = int(batch[0])
+
+            cursor.execute("SELECT category,id FROM marketplace_products WHERE status='active'")
+            products = {str(category): int(product_id) for category, product_id in cursor.fetchall()}
+            image_files = sorted(MARKETPLACE_ASSETS_DIR.glob("product-*.png"))
+            categories = list(dict.fromkeys(row[1] for row in rows))
+            for index, category in enumerate(categories):
+                if category in products:
+                    continue
+                image = f"/marketplace/assets/{image_files[index % len(image_files)].name}" if image_files else "/marketplace/assets/no-image.png"
+                cursor.execute(
+                    """INSERT INTO marketplace_products(category,name,description,price,image_url,status)
+                       VALUES (%s,%s,%s,%s,%s,'active') RETURNING id""",
+                    (category, _product_title(category), "Sample product for review batch.",
+                     99_000 + index * 75_000, image),
+                )
+                products[category] = int(cursor.fetchone()[0])
+
+            for row_index, category, text, rating, source_label, prediction in rows:
+                digest = _hash_text(text)
+                status = "processed_suspected_fake" if prediction["label"] == 1 else "processed_real"
+                source_row = 1_000_000 + file_index * 100_000 + row_index
+                cursor.execute(
+                    """INSERT INTO marketplace_reviews
+                       (product_id,source,source_row,content,normalized_hash,rating,source_label,
+                        verification_status,ml_status,ml_probability,model_version)
+                       VALUES (%s,'csv',%s,%s,%s,%s,%s,'dataset_import',%s,%s,%s)
+                       RETURNING id""",
+                    (products[category], source_row, text, digest, rating, source_label,
+                     status, prediction["probability_fake_raw"], MODEL_PATH.name),
+                )
+                review_id = int(cursor.fetchone()[0])
+                cursor.execute(
+                    """INSERT INTO marketplace_predictions
+                       (review_id,batch_id,model_version,predicted_label,fake_probability)
+                       VALUES (%s,%s,%s,%s,%s)""",
+                    (review_id, batch_id, MODEL_PATH.name, prediction["label"],
+                     prediction["probability_fake_raw"]),
+                )
+                event_id = _event(
+                    cursor, "review_ml_processed",
+                    {"batch_id": batch_key, "source_file": path.name, "prediction": status},
+                    review_id=review_id, product_id=products[category], new_status=status,
+                )
+                _provenance(cursor, event_id, "review_ml_processed", digest, review_id)
+
+            _notify(cursor, "csv_batch_imported", "Sample review batch classified",
+                    f"{path.name}: {len(rows)} review predictions stored in PostgreSQL.", "batch", batch_id)
+            connection.commit()
+            _say("BATCH CSV", f"Imported {path.name}: {len(rows)} reviews as {batch_key}")
+        except Exception:
+            connection.rollback()
+            raise
+        finally:
+            cursor.close()
 
 
 def start_workers():
@@ -486,7 +604,7 @@ def _sim_update_product(product_id):
     if not product_id:
         return
     def work(conn, cur):
-        cur.execute("UPDATE marketplace_products SET price=round((price * 1.03)::numeric,2), updated_at=now() WHERE id=%s AND status='active' RETURNING name,price", (product_id,))
+        cur.execute("UPDATE marketplace_products SET price=LEAST(round((price * 1.03)::numeric,2),%s), updated_at=now() WHERE id=%s AND status='active' AND price<%s RETURNING name,price", (SIMULATED_PRICE_CAP, product_id, SIMULATED_PRICE_CAP))
         row = cur.fetchone()
         if row:
             _event(cur, "product_updated", {"name": row[0], "new_price": float(row[1])}, product_id=product_id, old_status="active", new_status="updated")
@@ -544,6 +662,20 @@ def _sim_deliver_order(order_id):
     _with_cursor(work)
 
 
+def _daily_prediction_batch(cursor, family):
+    batch_key = f"{family}-{datetime.now(timezone.utc):%Y%m%d}"
+    cursor.execute(
+        """INSERT INTO marketplace_prediction_batches
+           (batch_key,model_version,source,review_count)
+           VALUES (%s,%s,'model',1)
+           ON CONFLICT(batch_key) DO UPDATE
+           SET review_count=marketplace_prediction_batches.review_count+1
+           RETURNING id""",
+        (batch_key, MODEL_PATH.name),
+    )
+    return int(cursor.fetchone()[0]), batch_key
+
+
 def _sample_training_review():
     if not MARKETPLACE_TRAIN_CSV_PATH.is_file():
         raise FileNotFoundError(f"Thiếu tập huấn luyện: {MARKETPLACE_TRAIN_CSV_PATH}")
@@ -581,10 +713,11 @@ def _sim_publish_review(user_id, item_id, product_id):
         digest = _hash_text(text)
         cur.execute("INSERT INTO marketplace_reviews(product_id,user_id,order_item_id,source,content,normalized_hash,rating,source_label,verification_status,ml_status,ml_probability,model_version) VALUES (%s,%s,%s,'simulation',%s,%s,%s,%s,'verified_purchase',%s,%s,%s) RETURNING id", (product_id,user_id,item_id,text,digest,rating,str(label or "không có nhãn"),ml_status,prediction["probability_fake_raw"],MODEL_PATH.name))
         review_id = int(cur.fetchone()[0])
-        cur.execute("INSERT INTO marketplace_predictions(review_id,predicted_label,fake_probability,model_version) VALUES (%s,%s,%s,%s)", (review_id,prediction["label"],prediction["probability_fake_raw"],MODEL_PATH.name))
+        batch_id, batch_key = _daily_prediction_batch(cur, "simulation")
+        cur.execute("INSERT INTO marketplace_predictions(review_id,batch_id,predicted_label,fake_probability,model_version) VALUES (%s,%s,%s,%s,%s)", (review_id,batch_id,prediction["label"],prediction["probability_fake_raw"],MODEL_PATH.name))
         event_id = _event(cur, "review_registered", {"review_id": review_id, "hash": digest, "verification": "verified_purchase"}, review_id=review_id, product_id=product_id, actor_id=user_id, new_status="registered")
         _provenance(cur, event_id, "review_registered", digest, review_id)
-        prediction_event = _event(cur, "review_ml_processed", {"prediction": ml_status, "probability_fake": prediction["probability_fake"]}, review_id=review_id, product_id=product_id, actor_id=user_id, old_status="not_processed", new_status=ml_status)
+        prediction_event = _event(cur, "review_ml_processed", {"batch_id": batch_key, "prediction": ml_status, "probability_fake": prediction["probability_fake"]}, review_id=review_id, product_id=product_id, actor_id=user_id, old_status="not_processed", new_status=ml_status)
         _provenance(cur, prediction_event, "review_ml_processed", digest, review_id)
         _notify(cur, "review_created", "Review mới được đăng ký", "Khách đã nhận hàng và gửi review từ tập huấn luyện.", "review", review_id)
     _with_cursor(work)
@@ -935,10 +1068,11 @@ def _post_api(handler, connection, path, data, user):
             cur.execute("""INSERT INTO marketplace_reviews(product_id,user_id,order_item_id,source,content,normalized_hash,rating,verification_status,ml_status,ml_probability,model_version)
                          VALUES (%s,%s,%s,'user',%s,%s,%s,'verified_purchase',%s,%s,%s) RETURNING id""",(order[0],user["id"],item_id,text,digest,rating,status,prediction["probability_fake_raw"],MODEL_PATH.name))
             review_id=int(cur.fetchone()[0])
-            cur.execute("INSERT INTO marketplace_predictions(review_id,predicted_label,fake_probability,model_version) VALUES (%s,%s,%s,%s)",(review_id,prediction["label"],prediction["probability_fake_raw"],MODEL_PATH.name))
+            batch_id,batch_key=_daily_prediction_batch(cur,"user")
+            cur.execute("INSERT INTO marketplace_predictions(review_id,batch_id,predicted_label,fake_probability,model_version) VALUES (%s,%s,%s,%s,%s)",(review_id,batch_id,prediction["label"],prediction["probability_fake_raw"],MODEL_PATH.name))
             event_id=_event(cur,"review_registered",{"review_id":review_id,"hash":digest,"verification":"verified_purchase"},review_id=review_id,product_id=order[0],actor_id=user["id"],new_status="registered")
             _provenance(cur,event_id,"review_registered",digest,review_id)
-            prediction_event=_event(cur,"review_ml_processed",{"prediction":status,"probability_fake":prediction["probability_fake"]},review_id=review_id,product_id=order[0],actor_id=user["id"],old_status="not_processed",new_status=status)
+            prediction_event=_event(cur,"review_ml_processed",{"batch_id":batch_key,"prediction":status,"probability_fake":prediction["probability_fake"]},review_id=review_id,product_id=order[0],actor_id=user["id"],old_status="not_processed",new_status=status)
             _provenance(cur,prediction_event,"review_ml_processed",digest,review_id)
             _notify(cur,"review_created","Review mới đã được xử lý",f"Review #{review_id} được ML đánh giá {'cần Admin xem xét' if prediction['label'] else 'có vẻ đáng tin'}.","review",review_id)
             connection.commit(); return {"review_id":review_id,"ml_status":status,"fake_probability":prediction["probability_fake"],"verification_status":"verified_purchase"},201,None
