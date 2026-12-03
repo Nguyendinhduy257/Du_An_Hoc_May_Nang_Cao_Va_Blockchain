@@ -25,6 +25,7 @@ from config import (
     MODEL_PATH,
     BLOCKCHAIN_SAMPLE_BATCH_DIR,
 )
+from marketplace_catalog import CATALOG as TECH_CATALOG, pick_price, image_url as catalog_image_url, get_random_catalog_item
 
 SCHEMA_PATH = MARKETPLACE_SCHEMA_PATH
 SESSION_COOKIE = "marketplace_session"
@@ -75,6 +76,9 @@ def _hash_text(text):
     return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
 
 
+TECH_CATALOG_NAMES = [item["name"] for item in TECH_CATALOG]
+
+
 def _category_label(raw):
     value = re.sub(r"_\d+$", "", str(raw or "")).replace("_", " ").strip()
     return value.title() if value else "Sản phẩm tổng hợp"
@@ -96,6 +100,85 @@ def _product_title(category):
         "kindle store": "Sách điện tử tuyển chọn",
     }
     return names.get(normalized, f"Sản phẩm {category}")
+
+
+def _tech_catalog_id_map(cursor):
+    cursor.execute(
+        "SELECT id, name FROM marketplace_products WHERE name = ANY(%s)",
+        (TECH_CATALOG_NAMES,),
+    )
+    return {str(name): int(pid) for pid, name in cursor.fetchall()}
+
+
+def _ensure_tech_catalog(cursor, connection):
+    """Tạo/đồng bộ 50 sản phẩm công nghệ cho storefront và mô phỏng."""
+    existing = _tech_catalog_id_map(cursor)
+    for item in TECH_CATALOG:
+        if item["name"] in existing:
+            cursor.execute(
+                """UPDATE marketplace_products
+                   SET category=%s, description=%s, image_url=%s, status='active',
+                       is_simulated=FALSE, updated_at=now(), deleted_at=NULL
+                   WHERE id=%s""",
+                (item["category"], item["desc"], catalog_image_url(item["img"]), existing[item["name"]]),
+            )
+            continue
+        cursor.execute(
+            """INSERT INTO marketplace_products(category,name,description,price,image_url,status,is_simulated)
+               VALUES (%s,%s,%s,%s,%s,'active',FALSE) RETURNING id""",
+            (
+                item["category"],
+                item["name"],
+                item["desc"],
+                pick_price(*item["price"]),
+                catalog_image_url(item["img"]),
+            ),
+        )
+        existing[item["name"]] = int(cursor.fetchone()[0])
+    # Ẩn sản phẩm mô phỏng/cũ không thuộc danh mục 50 sản phẩm công nghệ
+    cursor.execute(
+        """UPDATE marketplace_products
+           SET status='hidden', updated_at=now()
+           WHERE status='active' AND name <> ALL(%s)""",
+        (TECH_CATALOG_NAMES,),
+    )
+    connection.commit()
+    return existing
+
+
+def _pick_tech_product_id(existing_map, seed_value):
+    names = sorted(existing_map)
+    if not names:
+        return None
+    idx = int(hashlib.sha256(str(seed_value).encode("utf-8")).hexdigest(), 16) % len(names)
+    return existing_map[names[idx]]
+
+
+def _sync_existing_review_products(cursor, tech_map):
+    cursor.execute(
+        """SELECT id, source_row, product_id
+           FROM marketplace_reviews
+           WHERE source='csv' AND source_row < 1000000 AND product_id IS NOT NULL"""
+    )
+    updates = []
+    for review_id, source_row, current_product_id in cursor.fetchall():
+        product_id = _pick_tech_product_id(tech_map, source_row or review_id)
+        if current_product_id != product_id:
+            updates.append((review_id, product_id))
+
+    batch_size = 1000
+    for offset in range(0, len(updates), batch_size):
+        batch = updates[offset:offset + batch_size]
+        values = ",".join(["(%s::bigint,%s::bigint)"] * len(batch))
+        parameters = [value for row in batch for value in row]
+        cursor.execute(
+            f"""UPDATE marketplace_reviews AS review
+                SET product_id = mapping.product_id
+                FROM (VALUES {values}) AS mapping(review_id, product_id)
+                WHERE review.id = mapping.review_id
+                  AND review.product_id IS DISTINCT FROM mapping.product_id""",
+            parameters,
+        )
 
 
 def _notify(cursor, event_type, title, message, entity_type=None, entity_id=None):
@@ -185,6 +268,11 @@ def _import_original_csv(connection):
         raise FileNotFoundError(f"Không tìm thấy CSV nguồn: {MARKETPLACE_RAW_CSV_PATH}")
     cursor = connection.cursor()
     try:
+        _say("CSV", "Đảm bảo danh mục 50 sản phẩm công nghệ cho sàn")
+        tech_map = _ensure_tech_catalog(cursor, connection)
+        if not tech_map:
+            raise RuntimeError("Không tạo được danh mục sản phẩm công nghệ")
+
         cursor.execute("""SELECT count(*),min(source_row),max(source_row)
                           FROM marketplace_reviews WHERE source='csv' AND source_row < 1000000""")
         existing, first_source_row, last_source_row = cursor.fetchone()
@@ -192,47 +280,30 @@ def _import_original_csv(connection):
         if existing:
             _say("CSV", f"Đã có {existing:,} review CSV; đối chiếu các dòng còn thiếu")
 
-        categories = {}
+        source_row_count = 0
         with MARKETPLACE_RAW_CSV_PATH.open("r", encoding="utf-8-sig", newline="") as handle:
             reader = csv.DictReader(handle)
             if not {"text_", "category"}.issubset(set(reader.fieldnames or [])):
                 raise ValueError("CSV nguồn cần có các cột category và text_")
-            for row in reader:
-                category = _category_label(row.get("category"))
-                categories.setdefault(category, []).append(row)
+            for _ in reader:
+                source_row_count += 1
 
-        if not categories:
-            raise ValueError("CSV nguồn không có dòng review để nạp")
-
-        source_row_count = sum(len(rows) for rows in categories.values())
-        if (existing == source_row_count and first_source_row == 1
-                and last_source_row == source_row_count):
+        if existing == source_row_count and first_source_row == 1 and last_source_row == source_row_count:
             cursor.execute("""SELECT count(*) FROM marketplace_reviews r
                               LEFT JOIN marketplace_provenance p ON p.review_id=r.id
                               WHERE r.source='csv' AND r.source_row < 1000000 AND p.id IS NULL""")
             if int(cursor.fetchone()[0]) == 0:
                 _say("CSV", f"Đã đồng bộ đủ {existing:,} review và provenance; bỏ qua ghi lại CSV")
+                _sync_existing_review_products(cursor, tech_map)
+                # Hide legacy category products
+                cursor.execute(
+                    "UPDATE marketplace_products SET status='hidden', updated_at=now() "
+                    "WHERE is_simulated=FALSE AND status='active' AND name <> ALL(%s) AND description LIKE %s",
+                    (list(TECH_CATALOG_NAMES), "%danh mục trong bộ dữ liệu review%"),
+                )
                 connection.commit()
                 return
 
-        image_files = sorted(MARKETPLACE_ASSETS_DIR.glob("product-*.png"))
-        cursor.execute("SELECT category,id FROM marketplace_products WHERE status='active'")
-        products = {str(category): int(product_id) for category, product_id in cursor.fetchall()}
-        for index, category in enumerate(categories):
-            if category in products:
-                continue
-            image = f"/marketplace/assets/{image_files[index % len(image_files)].name}" if image_files else "/marketplace/assets/no-image.png"
-            cursor.execute(
-                """INSERT INTO marketplace_products(category,name,description,price,image_url,status)
-                   VALUES (%s,%s,%s,%s,%s,'active') RETURNING id""",
-                (category, _product_title(category),
-                 "Sản phẩm minh họa được nhóm từ danh mục trong bộ dữ liệu review.",
-                 round(89_000 + (index * 73_500) % 1_700_000, 0), image),
-            )
-            products[category] = int(cursor.fetchone()[0])
-
-        # Dataset-origin entries are retained as supplied. Source labels remain separate
-        # from live model predictions so a ground-truth label is never presented as ML output.
         insert = """INSERT INTO marketplace_reviews
             (product_id,source,source_row,content,normalized_hash,rating,source_label,
              verification_status,ml_status)
@@ -251,8 +322,8 @@ def _import_original_csv(connection):
                     rating = max(1, min(5, round(float(row.get("rating") or 5))))
                 except (TypeError, ValueError):
                     pass
-                category = _category_label(row.get("category"))
-                batch.append((products.get(category), row_index, text, _hash_text(text),
+                pid = _pick_tech_product_id(tech_map, row_index)
+                batch.append((pid, row_index, text, _hash_text(text),
                               rating, str(row.get("label") or "OR/CG")))
                 if len(batch) >= 1000:
                     cursor.executemany(insert, batch)
@@ -264,8 +335,6 @@ def _import_original_csv(connection):
             cursor.executemany(insert, batch)
             connection.commit()
 
-        # Give each imported row a reproducible content record. CSV labels are not
-        # rewritten as model predictions; the hash records exactly which row was loaded.
         cursor.execute("""SELECT r.id,r.source_row,r.normalized_hash FROM marketplace_reviews r
                        LEFT JOIN marketplace_provenance p ON p.review_id=r.id
                        WHERE r.source='csv' AND r.source_row < 1000000 AND p.id IS NULL""")
@@ -280,13 +349,18 @@ def _import_original_csv(connection):
             provenance_rows,
         )
 
-        # One-time import announcement for Admin.
         cursor.execute("SELECT count(*) FROM marketplace_reviews WHERE source='csv' AND source_row < 1000000")
         imported = int(cursor.fetchone()[0])
         newly_added = max(0, imported - existing)
         if newly_added:
             _notify(cursor, "csv_import", "Đã đồng bộ dữ liệu review",
                     f"Đã nạp thêm {newly_added:,} review từ CSV gốc.", "import", None)
+        # Hide legacy category products
+        cursor.execute(
+            "UPDATE marketplace_products SET status='hidden', updated_at=now() "
+            "WHERE is_simulated=FALSE AND status='active' AND name <> ALL(%s)",
+            (list(TECH_CATALOG_NAMES),),
+        )
         connection.commit()
         _say("CSV", f"Tổng {imported:,} review CSV sau đối chiếu {row_index:,} dòng nguồn")
     except Exception:
@@ -573,29 +647,26 @@ def _sim_add_user():
 
 def _sim_add_product():
     def work(conn, cur):
-        cur.execute("SELECT max_simulated_products FROM marketplace_simulation_state WHERE singleton_id=1")
-        cap = int(cur.fetchone()[0])
-        cur.execute("SELECT count(*) FROM marketplace_products WHERE is_simulated AND status='active'")
-        if int(cur.fetchone()[0]) >= cap:
-            cur.execute("SELECT id FROM marketplace_products WHERE is_simulated AND status='active' ORDER BY created_at LIMIT 1")
-            row = cur.fetchone()
-            if not row:
-                return None
-            _say("SIM", "Đạt giới hạn sản phẩm đang hoạt động; tiếp tục dùng sản phẩm mô phỏng hiện có")
-            return int(row[0])
-        idx = random.randint(1, 8)
-        cur.execute("SELECT count(*) FROM marketplace_products WHERE is_simulated")
-        total_simulated = int(cur.fetchone()[0])
-        if total_simulated >= 40:
-            cur.execute("SELECT id FROM marketplace_products WHERE is_simulated AND status='active' ORDER BY created_at LIMIT 1")
-            row = cur.fetchone()
-            _say("SIM", "Đạt giới hạn 40 sản phẩm mô phỏng; tái sử dụng sản phẩm đang hoạt động")
-            return int(row[0]) if row else None
-        cur.execute("INSERT INTO marketplace_products(category,name,description,price,image_url,is_simulated) VALUES (%s,%s,%s,%s,%s,TRUE) RETURNING id",
-                    ("Hàng hóa mô phỏng", f"Sản phẩm mới #{secrets.token_hex(2).upper()}", "Mặt hàng tạo tự động cho chu trình trình diễn.", round(random.uniform(99_000, 1_299_000), 0), f"/marketplace/assets/product-{idx}.png"))
+        item = get_random_catalog_item()
+        cur.execute("SELECT id, status FROM marketplace_products WHERE name=%s", (item["name"],))
+        row = cur.fetchone()
+        if row:
+            pid, status = int(row[0]), str(row[1])
+            if status != "active":
+                cur.execute(
+                    "UPDATE marketplace_products SET status='active', deleted_at=NULL, updated_at=now(), "
+                    "category=%s, description=%s, image_url=%s, is_simulated=FALSE WHERE id=%s",
+                    (item["category"], item["desc"], catalog_image_url(item["img"]), pid),
+                )
+            return pid
+        cur.execute(
+            """INSERT INTO marketplace_products(category,name,description,price,image_url,status,is_simulated)
+               VALUES (%s,%s,%s,%s,%s,'active',FALSE) RETURNING id""",
+            (item["category"], item["name"], item["desc"], pick_price(*item["price"]), catalog_image_url(item["img"])),
+        )
         product_id = int(cur.fetchone()[0])
-        _event(cur, "product_created", {"name": f"Sản phẩm mô phỏng #{product_id}", "category": "Hàng hóa mô phỏng"}, product_id=product_id, new_status="active")
-        _notify(cur, "product_created", "Sản phẩm mới được thêm", "Một mặt hàng mô phỏng vừa được tạo.", "product", product_id)
+        _event(cur, "product_created", {"name": item["name"], "category": item["category"]}, product_id=product_id, new_status="active")
+        _notify(cur, "product_created", "Sản phẩm mới được thêm", f"{item['name']} vừa được thêm vào sàn.", "product", product_id)
         return product_id
     return _with_cursor(work)
 
@@ -815,7 +886,17 @@ def handle_request(handler, method):
             _json(handler, 404, {"error": "Không tìm thấy tài nguyên marketplace"})
             return True
         suffix = requested.suffix.lower()
-        content_types = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "application/javascript; charset=utf-8", ".png": "image/png", ".svg": "image/svg+xml"}
+        content_types = {
+            ".html": "text/html; charset=utf-8",
+            ".css": "text/css; charset=utf-8",
+            ".js": "application/javascript; charset=utf-8",
+            ".png": "image/png",
+            ".jpg": "image/jpeg",
+            ".jpeg": "image/jpeg",
+            ".webp": "image/webp",
+            ".svg": "image/svg+xml",
+            ".ico": "image/x-icon",
+        }
         content = requested.read_bytes()
         handler.send_response(200)
         handler.send_header("Content-Type", content_types.get(suffix, "application/octet-stream"))

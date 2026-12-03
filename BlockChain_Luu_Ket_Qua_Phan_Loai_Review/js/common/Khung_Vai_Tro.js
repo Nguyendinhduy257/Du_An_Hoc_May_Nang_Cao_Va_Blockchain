@@ -1,6 +1,5 @@
-// Khung giao diện dùng chung cho 9 trang theo vai trò.
-// Cấu trúc giống hệt Khung_Giao_Dien.js (sidebar + topbar + main),
-// chỉ khác nội dung điều hướng theo vai trò và nút quay lại ứng dụng chính.
+// Khung giao diện dùng chung cho trang theo vai trò.
+// Hỗ trợ sidebar thu gọn giống Khung_Giao_Dien.
 
 import { bieuTuong } from './Bieu_Tuong.js';
 
@@ -41,13 +40,22 @@ const MUC = {
   ],
 };
 
+function damBaoFlaticon() {
+  if (document.querySelector('link[data-uicons-br]')) return;
+  const l = document.createElement('link');
+  l.rel = 'stylesheet';
+  l.href = 'https://cdn-uicons.flaticon.com/2.6.0/uicons-bold-rounded/css/uicons-bold-rounded.css';
+  l.dataset.uiconsBr = '1';
+  document.head.appendChild(l);
+}
+
 function thanhDieuHuong(vaiTro, active) {
   return MUC[vaiTro].map((muc) => {
     const dangMo = muc.khoa === active;
     return `
-      <a class="nav-link${dangMo ? ' is-active' : ''}" href="${muc.href}"${dangMo ? ' aria-current="page"' : ''}>
+      <a class="nav-link${dangMo ? ' is-active' : ''}" href="${muc.href}"${dangMo ? ' aria-current="page"' : ''} data-tip="${muc.nhan}">
         ${bieuTuong(muc.icon, 18, 'nav-icon')}
-        <span>${muc.nhan}</span>
+        <span class="nav-text">${muc.nhan}</span>
       </a>`;
   }).join('');
 }
@@ -58,24 +66,53 @@ function boChuyenVaiTro(vaiTroHienTai) {
        title="${thongTin.moTa}">${thongTin.ten}</a>`).join('');
 }
 
+function capNhatNutThuGon(body) {
+  const nut = body.querySelector('[data-thu-gon-sidebar]');
+  const icon = nut?.querySelector('.sidebar-toggle-icon');
+  if (!icon) return;
+  const collapsed = body.classList.contains('sidebar-collapsed');
+  icon.className = 'fi fi-br-angle-left sidebar-toggle-icon' + (collapsed ? ' is-rotated' : '');
+  nut.setAttribute('aria-label', collapsed ? 'Mở rộng menu' : 'Thu gọn menu');
+  nut.setAttribute('title', collapsed ? 'Mở rộng menu' : 'Thu gọn menu');
+}
+
+function ganSidebar() {
+  const body = document.body;
+  const nut = body.querySelector('[data-thu-gon-sidebar]');
+  const key = 'trustreview_sidebar_collapsed';
+  if (localStorage.getItem(key) === '1') body.classList.add('sidebar-collapsed');
+  capNhatNutThuGon(body);
+  nut?.addEventListener('click', () => {
+    body.classList.toggle('sidebar-collapsed');
+    localStorage.setItem(key, body.classList.contains('sidebar-collapsed') ? '1' : '0');
+    capNhatNutThuGon(body);
+  });
+}
+
 export function dungKhungVaiTro({ vaiTro, active, tieuDe, moTa }) {
+  damBaoFlaticon();
   const thongTin = VAI_TRO[vaiTro];
 
   document.body.innerHTML = `
     <aside class="sidebar">
-      <a class="brand" href="../../Trang_Chinh.html">
-        <span class="brand-mark">TR</span>
-        <span>
-          <span class="brand-name">TrustReview</span>
-          <span class="brand-sub">Integrity console</span>
-        </span>
-      </a>
+      <div class="brand-row">
+        <a class="brand" href="../../Trang_Chinh.html">
+          <span class="brand-mark">TR</span>
+          <span class="brand-text">
+            <span class="brand-name">TrustReview</span>
+            <span class="brand-sub">Integrity console</span>
+          </span>
+        </a>
+      </div>
+      <button type="button" class="sidebar-edge-toggle" data-thu-gon-sidebar aria-label="Thu gọn menu" title="Thu gọn menu">
+        <i class="fi fi-br-angle-left sidebar-toggle-icon"></i>
+      </button>
       <nav class="nav" aria-label="Điều hướng vai trò">
         <p class="nav-label">Khu vực ${thongTin.ten}</p>
         ${thanhDieuHuong(vaiTro, active)}
       </nav>
       <div class="sidebar-foot">
-        <a class="role-back" href="../../Trang_Chinh.html">${bieuTuong('lien_ket', 12)} Ứng dụng chính</a>
+        <a class="role-back" href="../../Trang_Chinh.html" data-tip="Ứng dụng chính">${bieuTuong('lien_ket', 12)} <span class="nav-text">Ứng dụng chính</span></a>
         <p>Dữ liệu: DuLieuDemo · mô hình thật</p>
       </div>
     </aside>
@@ -95,6 +132,7 @@ export function dungKhungVaiTro({ vaiTro, active, tieuDe, moTa }) {
   `;
 
   document.title = `${tieuDe} · ${thongTin.ten} · TrustReview`;
+  ganSidebar();
 }
 
 function khungCho() {

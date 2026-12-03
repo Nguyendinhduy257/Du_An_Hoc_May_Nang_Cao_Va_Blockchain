@@ -12,6 +12,8 @@ const DUONG_VE = {
   sua: '<path d="M4 20h4l10.5-10.5a1.8 1.8 0 0 0 0-2.5L16 4.5a1.8 1.8 0 0 0-2.5 0L3 15v5Z"/><path d="M12.5 6 18 11.5"/>',
   xoa: '<path d="M4 7h16"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M6 7l1 12.1A2 2 0 0 0 9 21h6a2 2 0 0 0 2-1.9L18 7"/><path d="M9 7V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V7"/>',
   sao_chep: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M6.5 15H5.5A1.5 1.5 0 0 1 4 13.5v-8A1.5 1.5 0 0 1 5.5 4h8A1.5 1.5 0 0 1 15 5.5v1"/>',
+  menu: '<path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/>',
+  chevron_phai: '<path d="m9 6 6 6-6 6"/>',
   dong: '<path d="M6 6l12 12"/><path d="M18 6 6 18"/>',
   trong: '<path d="M3.5 12h4.5l1.5 3h5l1.5-3h4.5"/><path d="M5.5 4.5h13l2.5 7V17a2 2 0 0 1-2 2h-14a2 2 0 0 1-2-2v-5.5l2.5-7Z"/>',
   canh_bao: '<path d="M12 4.5 3 20h18L12 4.5Z"/><path d="M12 10.5V14"/><path d="M12 17.2h.01"/>',

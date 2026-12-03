@@ -81,7 +81,7 @@ def save_splits(train_reviews, val_reviews, test_reviews):
     save_text_with_warning(VAL_CSV_PATH, val_reviews.to_csv(index=False))
     save_text_with_warning(TEST_CSV_PATH, test_reviews.to_csv(index=False))
 
-
+# in kết quả trích xuất 3 file train/val/test, số lượng dòng và số lượng nhãn 0/1 thành công
 def print_summary(train_reviews, val_reviews, test_reviews):
     print("=== CHIA DỮ LIỆU ===")
     for name, split in (
