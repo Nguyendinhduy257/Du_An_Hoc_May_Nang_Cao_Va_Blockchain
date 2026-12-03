@@ -89,8 +89,11 @@ export class BoSuuTapHashView {
               <input class="input" id="tenCollection" name="name" placeholder="Batch đối chiếu tháng 11" required />
             </div>
             <div class="field">
-              <label class="label" for="mucDichCollection">Mục đích</label>
-              <input class="input" id="mucDichCollection" name="purpose" placeholder="Lưu trữ, kiểm chứng, đối chiếu" />
+              <label class="label" for="mucDichCollection">Loại bộ sưu tập (kind)</label>
+                <select class="select" id="mucDichCollection" name="purpose">
+                  <option value="">Chưa phân loại</option>
+                  ${LOAI_MUC_LUC.map((loai) => `<option value="${loai}">${loai}</option>`).join('')}
+                </select>
             </div>
             <div class="field">
               <label class="label" for="moTaCollection">Mô tả</label>
@@ -266,34 +269,41 @@ export class BoSuuTapHashView {
             <div class="section-label"><span id="tieuDeFormMucLuc">Thêm thẻ hash</span></div>
             <form data-bieu-mau="muc-luc" data-che-do="tao" novalidate>
               <input type="hidden" id="idMucLucSua" name="id" value="" />
+              <input type="hidden" id="loaiMucLuc" name="kind" value="batch" />
+              <input type="hidden" id="maThamChieu" name="ref_id" value="" />
+              <input type="hidden" id="hashMucLuc" name="hash_value" value="" />
               <div class="field-grid">
-                <div class="field">
-                  <label class="label" for="loaiMucLuc">Loại</label>
-                  <select class="select" id="loaiMucLuc" name="kind">
-                    ${LOAI_MUC_LUC.map((loai) => `<option value="${loai}">${loai}</option>`).join('')}
-                  </select>
-                </div>
-                <div class="field">
-                  <label class="label" for="maThamChieu">Mã tham chiếu</label>
-                  <input class="input" id="maThamChieu" name="ref_id" placeholder="batch-demo-001" required />
-                </div>
                 <div class="field field-span-2">
+                  <label class="label">Dữ liệu có sẵn</label>
+                  <div class="nguon-box" style="border:1px solid var(--line,#e5e7eb);border-radius:10px;padding:10px;background:var(--bg,#fff)">
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+                      <select class="select" id="locKindNguon" data-chon-loai style="max-width:220px">
+                        ${LOAI_MUC_LUC.map((loai) => `<option value="${loai}">${loai}</option>`).join('')}
+                      </select>
+                      <button class="btn btn-sm" type="button" data-hanh-dong="chon-tat-ca-nguon">Chọn tất cả</button>
+                      <button class="btn btn-sm" type="button" data-hanh-dong="bo-chon-nguon">Bỏ chọn</button>
+                      <button class="btn btn-sm btn-primary" type="button" data-hanh-dong="them-nguon-da-chon">Thêm đã chọn</button>
+                      <button class="btn btn-sm" type="button" data-hanh-dong="them-tat-ca-nguon">Thêm tất cả</button>
+                    </div>
+                    <div id="nguonMucLucList" data-nguon-muc-luc-list style="max-height:220px;overflow:auto;display:grid;gap:6px;padding-right:2px">
+                      <div class="field-hint" style="font-size:12px;color:var(--muted,#6b7280)">Chọn loại để tải dữ liệu.</div>
+                    </div>
+                    <p id="nguonMucLucMeta" class="field-hint" style="margin:8px 0 0;font-size:12px;color:var(--muted,#6b7280)">Hash được tạo tự động. Batch sẽ gồm thẻ batch + review của lô.</p>
+                  </div>
+                </div>
+                <div class="field field-span-2" data-khi-sua hidden>
                   <label class="label" for="tieuDeMucLuc">Tiêu đề</label>
                   <input class="input" id="tieuDeMucLuc" name="title" placeholder="Tên ngắn để nhận diện" />
                 </div>
-                <div class="field field-span-2">
-                  <label class="label" for="hashMucLuc">Hash value <span style="font-weight:400;color:var(--muted,#6b7280)">(tự tạo nếu để trống)</span></label>
-                  <input class="input input-mono" id="hashMucLuc" name="hash_value" placeholder="Để trống để hệ thống tự tạo mã SHA-256" />
-                </div>
-                <div class="field field-span-2">
+                <div class="field field-span-2" data-khi-sua hidden>
                   <label class="label" for="ghiChuMucLuc">Ghi chú</label>
                   <input class="input" id="ghiChuMucLuc" name="note" placeholder="Không bắt buộc" />
                 </div>
               </div>
               <p class="form-error" data-loi="muc-luc" hidden></p>
-              <div class="form-actions">
-                <button type="button" class="btn" id="nutHuySuaMucLuc" data-hanh-dong="huy-sua-muc-luc" hidden>Hủy sửa</button>
-                <button type="submit" class="btn btn-primary" id="nutLuuMucLuc">${bieuTuong('them', 14)} Thêm vào collection</button>
+              <div class="form-actions" data-khi-sua hidden>
+                <button type="button" class="btn" id="nutHuySuaMucLuc" data-hanh-dong="huy-sua-muc-luc">Hủy sửa</button>
+                <button type="submit" class="btn btn-primary" id="nutLuuMucLuc">${bieuTuong('luu', 14)} Lưu thay đổi</button>
               </div>
             </form>
           </section>
@@ -313,7 +323,7 @@ export class BoSuuTapHashView {
       note: muc.note || '',
     }));
     return `
-      <article class="entry">
+      <article class="entry" data-hanh-dong="xem-muc-luc" data-muc="${duLieu}" style="cursor:pointer">
         <div class="entry-top">
           <span class="chip chip-sm">${thoat(muc.kind || 'khác')}</span>
           <span class="entry-title">${thoat(muc.title || muc.ref_id)}</span>
@@ -335,6 +345,9 @@ export class BoSuuTapHashView {
                <button class="icon-btn" data-hanh-dong="sao-chep" data-gia-tri="${thoat(muc.hash_value)}" title="Sao chép hash">
                  ${bieuTuong('sao_chep', 13)}
                </button>
+               <a class="icon-btn" href="Xac_Minh.html?hash=${encodeURIComponent(muc.hash_value)}" data-hanh-dong="mo-xac-minh-hash" data-hash="${thoat(muc.hash_value)}" title="Xác minh hash này" style="text-decoration:none">
+                 ${bieuTuong('xac_minh', 13)}
+               </a>
              </div>`
           : ''}
       </article>`;
@@ -357,14 +370,13 @@ export class BoSuuTapHashView {
     form.querySelector('#tieuDeMucLuc').value = muc.title || '';
     form.querySelector('#hashMucLuc').value = muc.hash_value || '';
     form.querySelector('#ghiChuMucLuc').value = muc.note || '';
+    form.querySelectorAll('[data-khi-sua]').forEach((el) => { el.hidden = false; });
+    const box = form.querySelector('.nguon-box')?.closest('.field');
+    if (box) box.hidden = true;
     const tieuDe = document.getElementById('tieuDeFormMucLuc');
-    const nutLuu = document.getElementById('nutLuuMucLuc');
-    const nutHuy = document.getElementById('nutHuySuaMucLuc');
     if (tieuDe) tieuDe.textContent = 'Sửa thẻ hash';
-    if (nutLuu) nutLuu.innerHTML = `${bieuTuong('sua', 14)} Lưu thay đổi`;
-    if (nutHuy) nutHuy.hidden = false;
     this.hienLoiForm('muc-luc', '');
-    form.querySelector('#maThamChieu')?.focus();
+    form.querySelector('#tieuDeMucLuc')?.focus();
     form.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
 
@@ -373,19 +385,134 @@ export class BoSuuTapHashView {
     if (!form) return;
     form.reset();
     form.dataset.cheDo = 'tao';
+    form.querySelectorAll('[data-khi-sua]').forEach((el) => { el.hidden = true; });
+    const box = form.querySelector('.nguon-box')?.closest('.field');
+    if (box) box.hidden = false;
     const id = form.querySelector('#idMucLucSua');
     if (id) id.value = '';
+    const loai = form.querySelector('#loaiMucLuc');
+    if (loai) loai.value = document.getElementById('locKindNguon')?.value || 'batch';
     const tieuDe = document.getElementById('tieuDeFormMucLuc');
-    const nutLuu = document.getElementById('nutLuuMucLuc');
-    const nutHuy = document.getElementById('nutHuySuaMucLuc');
     if (tieuDe) tieuDe.textContent = 'Thêm thẻ hash';
-    if (nutLuu) nutLuu.innerHTML = `${bieuTuong('them', 14)} Thêm vào collection`;
-    if (nutHuy) nutHuy.hidden = true;
+    this.datNguonMucLuc([], {});
+    this.anNutBulk();
     this.hienLoiForm('muc-luc', '');
   }
 
   datTrangThaiNut(nut, dangChay) {
     if (!nut) return;
     nut.disabled = dangChay;
+  }
+
+  datNguonMucLuc(items, { dangTai = false, loi = '' } = {}) {
+    this._nguonMucLuc = Array.isArray(items) ? items : [];
+    const list = document.getElementById('nguonMucLucList');
+    const meta = document.getElementById('nguonMucLucMeta');
+    if (!list) return;
+    if (dangTai) {
+      list.innerHTML = '<div class="field-hint" style="font-size:12px;color:var(--muted,#6b7280)">Đang tải dữ liệu...</div>';
+      if (meta) meta.textContent = 'Đang tải dữ liệu có sẵn...';
+      return;
+    }
+    if (loi) {
+      list.innerHTML = `<div class="field-hint" style="font-size:12px;color:#b91c1c">${thoat(loi)}</div>`;
+      if (meta) meta.textContent = 'Không tải được dữ liệu.';
+      return;
+    }
+    if (!this._nguonMucLuc.length) {
+      list.innerHTML = '<div class="field-hint" style="font-size:12px;color:var(--muted,#6b7280)">Không còn mục mới (đã thêm hết hoặc không có dữ liệu).</div>';
+      if (meta) meta.textContent = 'Không có mục mới để thêm.';
+      return;
+    }
+    list.innerHTML = this._nguonMucLuc.map((item, idx) => {
+      const label = thoat(item.label || item.ref_id || `Mục ${idx + 1}`);
+      const sub = thoat(item.ref_id || '');
+      const kind = thoat(item.kind || '');
+      const extra = item.kind === 'batch' && Array.isArray(item.reviews) ? ` • ${item.reviews.length} review` : '';
+      return `
+        <label style="display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border:1px solid var(--line,#e5e7eb);border-radius:8px;background:#fff;cursor:pointer">
+          <input type="checkbox" data-nguon-check value="${idx}" style="margin-top:3px">
+          <span style="min-width:0;display:grid;gap:2px">
+            <span style="font-size:13px;line-height:1.35">${label}</span>
+            <span style="font-size:11px;color:var(--muted,#6b7280);word-break:break-word">${kind} • ${sub}${extra}</span>
+          </span>
+        </label>`;
+    }).join('');
+    if (meta) meta.textContent = `${this._nguonMucLuc.length} mục có sẵn. Chọn nhiều mục rồi bấm "Thêm đã chọn", hoặc bấm "Thêm tất cả".`;
+  }
+
+  layNguonMucLuc(idx) {
+    const i = Number(idx);
+    if (!Number.isInteger(i) || i < 0) return null;
+    return (this._nguonMucLuc || [])[i] || null;
+  }
+
+  layNguonDaChon() {
+    return Array.from(document.querySelectorAll('[data-nguon-check]:checked'))
+      .map((el) => this.layNguonMucLuc(el.value))
+      .filter(Boolean);
+  }
+
+  chonTatCaNguon(chon = true) {
+    document.querySelectorAll('[data-nguon-check]').forEach((el) => { el.checked = Boolean(chon); });
+  }
+
+  datTrangThaiNutNguon(dang, nhanThemDaChon, nhanThemTatCa) {
+    const nutChon = document.querySelector('[data-hanh-dong="them-nguon-da-chon"]');
+    const nutTatCa = document.querySelector('[data-hanh-dong="them-tat-ca-nguon"]');
+    if (nutChon) { nutChon.disabled = Boolean(dang); if (nhanThemDaChon) nutChon.textContent = nhanThemDaChon; }
+    if (nutTatCa) { nutTatCa.disabled = Boolean(dang); if (nhanThemTatCa) nutTatCa.textContent = nhanThemTatCa; }
+  }
+
+  hienNutBulk() {}
+  anNutBulk() {}
+  datTrangThaiNutBulk() {}
+
+  hienChiTietMucLuc(muc) {
+    if (!muc) return;
+    const cu = document.getElementById('modal-chi-tiet-hash');
+    if (cu) cu.remove();
+    const hash = String(muc.hash_value || '').trim();
+    const hopLe = /^[a-f0-9]{64}$/i.test(hash);
+    const modal = document.createElement('div');
+    modal.id = 'modal-chi-tiet-hash';
+    modal.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.35);display:flex;align-items:center;justify-content:center;z-index:1200;padding:16px';
+    modal.innerHTML = `
+      <div style="background:#fff;max-width:720px;width:100%;border-radius:14px;border:1px solid #e5e7eb;box-shadow:0 20px 60px rgba(0,0,0,.15);overflow:hidden">
+        <div style="display:flex;justify-content:space-between;gap:12px;padding:16px 18px;border-bottom:1px solid #e5e7eb">
+          <div>
+            <div style="font-weight:700;font-size:18px">Chi tiết thẻ hash</div>
+            <div style="font-size:12px;color:#6b7280">Xác minh nguồn gốc và tính toàn vẹn dữ liệu</div>
+          </div>
+          <button class="btn btn-sm" data-dong-modal-hash>Đóng</button>
+        </div>
+        <div style="padding:18px;display:grid;gap:10px;font-size:14px">
+          <div><b>Loại (kind):</b> ${thoat(muc.kind || '—')}</div>
+          <div><b>Mã tham chiếu:</b> ${thoat(muc.ref_id || '—')}</div>
+          <div><b>Tiêu đề:</b> ${thoat(muc.title || '—')}</div>
+          <div><b>Ghi chú:</b> ${thoat(muc.note || '—')}</div>
+          <div><b>Tạo lúc:</b> ${thoat(ngay(muc.created_at))}</div>
+          <div><b>Trạng thái toàn vẹn:</b> <span style="font-weight:600;color:${hopLe ? '#047857' : '#b91c1c'}">${hopLe ? 'Hash hợp lệ (SHA-256)' : 'Cảnh báo: hash thiếu hoặc không đúng định dạng SHA-256'}</span></div>
+          <div>
+          <div>
+            <div style="display:flex;gap:8px;align-items:center;justify-content:space-between;margin-bottom:4px">
+              <div style="font-weight:600">Hash value</div>
+              <div style="display:flex;gap:6px">
+                ${hash ? `<button class="btn btn-sm" data-copy-hash="${thoat(hash)}">Sao chép</button>
+                <a class="btn btn-sm" href="Xac_Minh.html?hash=${encodeURIComponent(hash)}" style="text-decoration:none">Xác minh hash</a>` : ''}
+              </div>
+            </div>
+            <code class="hash" style="display:block;white-space:break-spaces;word-break:break-all;padding:10px;background:#f8fafc;border:1px solid #e5e7eb;border-radius:8px">${thoat(hash || '-')}</code>
+          </div>
+        </div>
+      </div>`;
+    modal.addEventListener('click', async (e) => {
+      if (e.target === modal || e.target.closest('[data-dong-modal-hash]')) { modal.remove(); return; }
+      const copyBtn = e.target.closest('[data-copy-hash]');
+      if (copyBtn) {
+        try { await navigator.clipboard.writeText(copyBtn.dataset.copyHash || ''); copyBtn.textContent = 'Đã chép'; setTimeout(() => { copyBtn.textContent = 'Sao chép'; }, 1200); } catch (_e) {}
+      }
+    });
+    document.body.appendChild(modal);
   }
 }

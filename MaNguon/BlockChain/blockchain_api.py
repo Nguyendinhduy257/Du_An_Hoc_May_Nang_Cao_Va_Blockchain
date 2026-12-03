@@ -1,20 +1,55 @@
 """PostgreSQL-backed API for the provenance and blockchain review UI."""
 
+import csv
 import hashlib
+import io
 import json
+import re
+import time
+import uuid
 from datetime import datetime, timezone
-from urllib.parse import parse_qs, unquote, urlsplit
+from decimal import Decimal, InvalidOperation
+from email.parser import BytesParser
+from email.policy import default
+from itertools import zip_longest
+from pathlib import Path
+from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 import db
-from config import RAW_CSV_PATH
+from config import DATASET_INTEGRITY_DIR, MAX_DATASET_UPLOAD_BYTES, RAW_CSV_PATH
 
 TAMPER_BACKUP = {}
+DATASET_DIFF_PAGE_SIZE = 25
+DATASET_DIFF_MAX_PAGE_SIZE = 50
+DATASET_DIFF_VALUE_LIMIT = 400
+_NUMERIC_TEXT_RE = re.compile(r"^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$")
+
+
+class DatasetUploadTooLarge(ValueError):
+    """Dataset upload exceeded the configured request size."""
+
+
+def _decode_csv_bytes(file_bytes):
+    if file_bytes.startswith((b"\x00\x00\xfe\xff", b"\xff\xfe\x00\x00")):
+        return file_bytes.decode("utf-32")
+    if file_bytes.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return file_bytes.decode("utf-16")
+    try:
+        return file_bytes.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        try:
+            return file_bytes.decode("cp1252")
+        except UnicodeDecodeError as error:
+            raise ValueError(
+                "CSV không đọc được. Hãy lưu file bằng UTF-8 hoặc Windows-1252."
+            ) from error
 
 
 def _reply(handler, status, payload):
     body = json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8")
     handler.send_response(status)
     handler.send_header("Content-Type", "application/json; charset=utf-8")
+    handler.send_header("Cache-Control", "no-store")
     handler.send_header("Content-Length", str(len(body)))
     handler.end_headers()
     handler.wfile.write(body)
@@ -27,6 +62,898 @@ def _body(handler):
     if not isinstance(value, dict):
         raise ValueError("Dữ liệu gửi lên cần là JSON object")
     return value
+
+
+def _read_dataset_upload(handler):
+    content_type = handler.headers.get("Content-Type", "")
+    if handler.headers.get_content_type() != "multipart/form-data":
+        raise ValueError("Chỉ chấp nhận tải lên file CSV.")
+
+    length = int(handler.headers.get("Content-Length", "0") or 0)
+    if length <= 0:
+        raise ValueError("Chưa nhận được file CSV.")
+    if length > MAX_DATASET_UPLOAD_BYTES + 1_000_000:
+        raise DatasetUploadTooLarge(
+            f"File CSV vượt giới hạn {MAX_DATASET_UPLOAD_BYTES // (1024 * 1024)} MB."
+        )
+
+    raw = handler.rfile.read(length)
+    if len(raw) != length:
+        raise ValueError("Dữ liệu tải lên không đầy đủ.")
+    try:
+        message = BytesParser(policy=default).parsebytes(
+            f"MIME-Version: 1.0\r\nContent-Type: {content_type}\r\n\r\n".encode("ascii") + raw
+        )
+    except (UnicodeEncodeError, ValueError) as error:
+        raise ValueError("Không đọc được nội dung form tải CSV.") from error
+    if not message.is_multipart():
+        raise ValueError("Form tải CSV không đúng định dạng.")
+
+    fields = {}
+    file_name = ""
+    file_bytes = None
+    for part in message.iter_parts():
+        if part.get_content_disposition() != "form-data":
+            continue
+        name = part.get_param("name", header="content-disposition")
+        payload = part.get_payload(decode=True) or b""
+        if name == "file":
+            if file_bytes is not None:
+                raise ValueError("Chỉ tải lên một file CSV mỗi lần.")
+            file_name = str(part.get_filename() or "")
+            file_bytes = payload
+        elif name:
+            try:
+                fields[name] = payload.decode(part.get_content_charset() or "utf-8").strip()
+            except (LookupError, UnicodeDecodeError) as error:
+                raise ValueError(f"Trường “{name}” cần dùng mã hóa UTF-8 hợp lệ.") from error
+
+    if file_bytes is None or not file_name:
+        raise ValueError("Hãy chọn một file CSV.")
+    if len(file_bytes) > MAX_DATASET_UPLOAD_BYTES:
+        raise DatasetUploadTooLarge(
+            f"File CSV vượt giới hạn {MAX_DATASET_UPLOAD_BYTES // (1024 * 1024)} MB."
+        )
+    file_name = Path(file_name.replace("\\", "/")).name
+    file_name = "".join(char for char in file_name if ord(char) >= 32 and ord(char) != 127)[:240]
+    if Path(file_name).suffix.lower() != ".csv":
+        raise ValueError("Chỉ chấp nhận file có đuôi .csv.")
+
+    try:
+        reader = csv.reader(io.StringIO(_decode_csv_bytes(file_bytes), newline=""), strict=True)
+        header = next(reader, None)
+        if not header or not any(column.strip() for column in header):
+            raise ValueError("CSV cần có hàng tiêu đề.")
+        row_count = sum(1 for _ in reader)
+    except (UnicodeDecodeError, csv.Error) as error:
+        raise ValueError(f"CSV không đọc được: {error}") from error
+
+    return {
+        "file_name": file_name,
+        "file_bytes": file_bytes,
+        "row_count": row_count,
+        "version": fields.get("version", ""),
+        "note": fields.get("note", "") or None,
+    }
+
+
+def _ensure_dataset_integrity(cursor):
+    cursor.execute("""
+        ALTER TABLE blockchain_datasets
+        ADD COLUMN IF NOT EXISTS parent_dataset_id BIGINT REFERENCES blockchain_datasets(id) ON DELETE SET NULL
+    """)
+    cursor.execute("""
+        ALTER TABLE blockchain_datasets
+        ADD COLUMN IF NOT EXISTS parent_root TEXT
+    """)
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS blockchain_dataset_integrity (
+            dataset_id BIGINT PRIMARY KEY REFERENCES blockchain_datasets(id) ON DELETE CASCADE,
+            original_filename TEXT NOT NULL,
+            original_relpath TEXT NOT NULL,
+            copy_relpath TEXT NOT NULL,
+            expected_sha256 CHAR(64) NOT NULL,
+            integrity_status TEXT NOT NULL DEFAULT 'intact',
+            last_scanned_at TIMESTAMPTZ,
+            last_changed_at TIMESTAMPTZ
+        )
+    """)
+
+
+def _dataset_file_path(relative_path):
+    base = DATASET_INTEGRITY_DIR.resolve()
+    path = (base / relative_path).resolve()
+    if not path.is_relative_to(base):
+        raise ValueError("Đường dẫn file dataset không hợp lệ.")
+    return path
+
+
+def _write_dataset_file(relative_path, content):
+    path = _dataset_file_path(relative_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
+    try:
+        temporary.write_bytes(content)
+        for attempt in range(4):
+            try:
+                temporary.replace(path)
+                break
+            except OSError as error:
+                if getattr(error, "winerror", None) not in (5, 32, 33) or attempt == 3:
+                    raise
+                time.sleep(0.05 * (2 ** attempt))
+    except Exception:
+        temporary.unlink(missing_ok=True)
+        raise
+    return path
+
+
+def _sha256_file(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as file:
+        for chunk in iter(lambda: file.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _register_dataset_csv(cursor, data):
+    _ensure_dataset_integrity(cursor)
+    file_bytes = data["file_bytes"]
+    digest = hashlib.sha256(file_bytes).hexdigest()
+    file_name = data["file_name"]
+    version = str(data.get("version") or "").strip()[:120]
+    if not version:
+        version = (
+            f"{Path(file_name).stem[:80]}-"
+            f"{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')}"
+        )
+    note = str(data.get("note") or "").strip()[:1000] or None
+    cursor.execute("SELECT 1 FROM blockchain_datasets WHERE version=%s", (version,))
+    if cursor.fetchone():
+        raise ValueError(f"Phiên bản “{version}” đã tồn tại.")
+
+    cursor.execute(
+        """INSERT INTO blockchain_datasets(version,root,row_count,note)
+           VALUES (%s,%s,%s,%s) RETURNING id""",
+        (version, digest, data["row_count"], note),
+    )
+    dataset_id = int(cursor.fetchone()[0])
+    original_relpath = f"originals/{dataset_id}.csv"
+    copy_relpath = f"copies/{dataset_id}.csv"
+    try:
+        _write_dataset_file(original_relpath, file_bytes)
+        _write_dataset_file(copy_relpath, file_bytes)
+        cursor.execute(
+            """INSERT INTO blockchain_dataset_integrity
+               (dataset_id,original_filename,original_relpath,copy_relpath,expected_sha256,integrity_status,last_scanned_at)
+               VALUES (%s,%s,%s,%s,%s,'intact',now())""",
+            (dataset_id, file_name, original_relpath, copy_relpath, digest),
+        )
+    except Exception:
+        _dataset_file_path(original_relpath).unlink(missing_ok=True)
+        _dataset_file_path(copy_relpath).unlink(missing_ok=True)
+        raise
+    return dict(
+        id=dataset_id,
+        version=version,
+        root=digest,
+        row_count=data["row_count"],
+        original_filename=file_name,
+        integrity_status="intact",
+        registered=True,
+    ), 201
+
+
+def _replace_dataset_copy(cursor, dataset_id, data):
+    _ensure_dataset_integrity(cursor)
+    cursor.execute(
+        """SELECT copy_relpath, original_relpath FROM blockchain_dataset_integrity
+           WHERE dataset_id=%s FOR UPDATE""",
+        (dataset_id,),
+    )
+    row = cursor.fetchone()
+    if not row:
+        raise ValueError("Dataset này chưa có bản copy để thay thế.")
+    copy_relpath, original_relpath = row
+    _write_dataset_file(copy_relpath, data["file_bytes"])
+
+    encoding_warning = ""
+    try:
+        uploaded_text = _decode_csv_bytes(data["file_bytes"])
+        copy_q = len(re.findall(r"\?{3,}", uploaded_text))
+        orig_q = 0
+        orig_path = _dataset_file_path(original_relpath)
+        if orig_path.is_file():
+            orig_q = len(re.findall(r"\?{3,}", _decode_csv_bytes(orig_path.read_bytes())))
+        if copy_q > orig_q:
+            encoding_warning = (
+                "Cảnh báo: File vừa nạp xuất hiện chuỗi '???' mới — có thể Excel đã lưu sai bảng mã. "
+                "Khi lưu từ Excel, hãy chọn 'CSV UTF-8 (Comma delimited) (*.csv)' để giữ nguyên tiếng Việt và ngoại ngữ."
+            )
+    except Exception:
+        encoding_warning = ""
+
+    return dict(
+        updated=True,
+        dataset_id=dataset_id,
+        file_name=data["file_name"],
+        encoding_warning=encoding_warning,
+    )
+
+
+def _serve_dataset_download(handler, cursor, path):
+    match = re.fullmatch(r"/dataset/(\d+)/(original|copy)", path)
+    if not match:
+        return False
+    dataset_id, kind = int(match.group(1)), match.group(2)
+    _ensure_dataset_integrity(cursor)
+    cursor.execute(
+        """SELECT original_filename,original_relpath,copy_relpath
+           FROM blockchain_dataset_integrity WHERE dataset_id=%s FOR UPDATE""",
+        (dataset_id,),
+    )
+    row = cursor.fetchone()
+    if not row:
+        _reply(handler, 404, {"error": "Không tìm thấy file dataset."})
+        return True
+
+    original_name, original_relpath, copy_relpath = row
+    relative_path = original_relpath if kind == "original" else copy_relpath
+    file_path = _dataset_file_path(relative_path)
+    if not file_path.is_file():
+        _reply(handler, 404, {"error": "File dataset không còn trên hệ thống."})
+        return True
+    download_name = (
+        original_name if kind == "original"
+        else f"{Path(original_name).stem}.copy.csv"
+    )
+    content = file_path.read_bytes()
+    handler.send_response(200)
+    handler.send_header("Content-Type", "text/csv; charset=utf-8")
+    handler.send_header(
+        "Content-Disposition",
+        f"attachment; filename*=UTF-8''{quote(download_name)}",
+    )
+    handler.send_header("Content-Length", str(len(content)))
+    handler.end_headers()
+    handler.wfile.write(content)
+    return True
+
+
+def _scan_dataset_integrity(cursor, dataset_id=None):
+    _ensure_dataset_integrity(cursor)
+    where = "WHERE i.dataset_id=%s" if dataset_id is not None else ""
+    params = (dataset_id,) if dataset_id is not None else ()
+    cursor.execute(
+        f"""SELECT i.dataset_id,d.version,i.original_filename,i.original_relpath,
+                   i.copy_relpath,i.expected_sha256,i.integrity_status
+            FROM blockchain_dataset_integrity i
+            JOIN blockchain_datasets d ON d.id=i.dataset_id
+            {where} ORDER BY i.dataset_id FOR UPDATE OF i""",
+        params,
+    )
+    rows = cursor.fetchall()
+    results = []
+    notifications = 0
+    for row in rows:
+        current_id, version, file_name, original_relpath, copy_relpath, expected, old_status = row
+        expected = str(expected or "").strip()
+        original_path = _dataset_file_path(original_relpath)
+        copy_path = _dataset_file_path(copy_relpath)
+        original_exists = original_path.is_file()
+        copy_exists = copy_path.is_file()
+        original_hash = _sha256_file(original_path) if original_exists else None
+        copy_hash = _sha256_file(copy_path) if copy_exists else None
+
+        if not original_exists and not copy_exists:
+            status = "missing_both"
+        elif not original_exists:
+            status = "missing_original"
+        elif not copy_exists:
+            status = "missing_copy"
+        elif original_hash != expected and copy_hash != expected:
+            status = "both_modified"
+        elif original_hash != expected:
+            status = "original_modified"
+        elif copy_hash != expected:
+            status = "copy_modified"
+        else:
+            status = "intact"
+
+        if status != old_status and status != "intact":
+            _add_notification(
+                cursor,
+                "urgent",
+                "Phát hiện thay đổi dataset",
+                f"Dataset “{version}” ({file_name}) không còn khớp SHA-256 đã đăng ký. "
+                f"Trạng thái kiểm tra: {status}.",
+                source="dataset-integrity",
+                ref_kind="dataset",
+                ref_id=str(current_id),
+            )
+            notifications += 1
+
+        if status != old_status and status != "intact":
+            cursor.execute(
+                """UPDATE blockchain_dataset_integrity
+                   SET integrity_status=%s,last_scanned_at=now(),last_changed_at=now()
+                   WHERE dataset_id=%s""",
+                (status, current_id),
+            )
+        else:
+            cursor.execute(
+                """UPDATE blockchain_dataset_integrity
+                   SET integrity_status=%s,last_scanned_at=now()
+                   WHERE dataset_id=%s""",
+                (status, current_id),
+            )
+        results.append(
+            dict(
+                dataset_id=int(current_id),
+                version=version,
+                integrity_status=status,
+                expected_sha256=str(expected).strip(),
+                original_sha256=original_hash,
+                copy_sha256=copy_hash,
+            )
+        )
+    return dict(checked=len(results), changed=sum(item["integrity_status"] != "intact" for item in results),
+                notifications=notifications, datasets=results)
+
+
+def _read_dataset_csv(path):
+    if path.stat().st_size > MAX_DATASET_UPLOAD_BYTES:
+        raise ValueError("File dataset vượt giới hạn cho phép để tạo bản đối chiếu.")
+    content = _decode_csv_bytes(path.read_bytes())
+    stream = io.StringIO(content, newline="")
+    reader = csv.reader(stream, strict=True)
+    header = next(reader, None)
+    if not header:
+        raise ValueError("Không thể đối chiếu CSV không có hàng tiêu đề.")
+    return header, reader
+
+
+def _diff_value(value):
+    if value is None:
+        return dict(value=None, truncated=False)
+    if len(value) <= DATASET_DIFF_VALUE_LIMIT:
+        return dict(value=value, truncated=False)
+    return dict(value=value[:DATASET_DIFF_VALUE_LIMIT], truncated=True)
+
+
+def _parse_equivalent_decimal(value):
+    if value is None:
+        return None
+    text = str(value).strip()
+    if not text or not _NUMERIC_TEXT_RE.fullmatch(text):
+        return None
+    unsigned = text.lstrip("+-")
+    int_part = unsigned.split(".", 1)[0]
+    if len(int_part) > 1 and int_part.startswith("0"):
+        return None
+    try:
+        return Decimal(text)
+    except InvalidOperation:
+        return None
+
+
+def _is_equivalent_number(original_value, copy_value):
+    if original_value is None or copy_value is None or original_value == copy_value:
+        return False
+    orig_dec = _parse_equivalent_decimal(original_value)
+    copy_dec = _parse_equivalent_decimal(copy_value)
+    return orig_dec is not None and copy_dec is not None and orig_dec == copy_dec
+
+
+def _suggest_next_version(cursor, current_version):
+    base = re.sub(r"-rev\d+$", "", str(current_version or "dataset").strip())[:108] or "dataset"
+    rev = 2
+    while True:
+        candidate = f"{base}-rev{rev}"[:120]
+        cursor.execute("SELECT 1 FROM blockchain_datasets WHERE version=%s", (candidate,))
+        if not cursor.fetchone():
+            return candidate
+        rev += 1
+
+
+def _resolve_dataset_notifications(cursor, dataset_id, notification_id, action, note):
+    _ensure_notifications(cursor)
+    if notification_id is not None and str(notification_id).strip().isdigit():
+        cursor.execute(
+            """UPDATE blockchain_notifications
+               SET is_read=TRUE, resolved_at=now(), resolution_action=%s, resolution_note=%s
+               WHERE id=%s""",
+            (action, note, int(notification_id)),
+        )
+    cursor.execute(
+        """UPDATE blockchain_notifications
+           SET is_read=TRUE, resolved_at=now(), resolution_action=%s, resolution_note=%s
+           WHERE source='dataset-integrity' AND ref_kind='dataset' AND ref_id=%s AND resolved_at IS NULL""",
+        (action, note, str(dataset_id)),
+    )
+
+
+def _restore_dataset_copy(cursor, dataset_id, data):
+    _ensure_dataset_integrity(cursor)
+    cursor.execute(
+        """SELECT d.version,i.original_relpath,i.copy_relpath,i.expected_sha256
+           FROM blockchain_dataset_integrity i
+           JOIN blockchain_datasets d ON d.id=i.dataset_id
+           WHERE i.dataset_id=%s FOR UPDATE OF i""",
+        (dataset_id,),
+    )
+    row = cursor.fetchone()
+    if not row:
+        return dict(error="Không tìm thấy dataset có bản gốc đã đăng ký."), 404
+
+    version, original_relpath, copy_relpath, expected = row
+    expected = str(expected or "").strip()
+    original_path = _dataset_file_path(original_relpath)
+    if not original_path.is_file():
+        raise ValueError("Không tìm thấy file bản gốc trên hệ thống để khôi phục.")
+    if _sha256_file(original_path) != expected:
+        raise ValueError("File bản gốc không khớp SHA-256 đã đăng ký, không thể tự khôi phục bản copy.")
+
+    _write_dataset_file(copy_relpath, original_path.read_bytes())
+    cursor.execute(
+        """UPDATE blockchain_dataset_integrity
+           SET integrity_status='intact',last_scanned_at=now()
+           WHERE dataset_id=%s""",
+        (dataset_id,),
+    )
+    note = f"Đã khôi phục bản copy của phiên bản “{version}” về đúng bản gốc."
+    _resolve_dataset_notifications(
+        cursor,
+        dataset_id,
+        data.get("notification_id"),
+        "restored_original",
+        note,
+    )
+    return dict(
+        ok=True,
+        action="restore",
+        dataset_id=dataset_id,
+        version=version,
+        integrity_status="intact",
+        notification_resolved=True,
+        message=note,
+    )
+
+
+def _promote_dataset_version(cursor, dataset_id, data):
+    _ensure_dataset_integrity(cursor)
+    cursor.execute(
+        """SELECT d.version,d.note,i.original_filename,i.original_relpath,i.copy_relpath,i.expected_sha256
+           FROM blockchain_dataset_integrity i
+           JOIN blockchain_datasets d ON d.id=i.dataset_id
+           WHERE i.dataset_id=%s FOR UPDATE OF i""",
+        (dataset_id,),
+    )
+    row = cursor.fetchone()
+    if not row:
+        return dict(error="Không tìm thấy dataset có bản gốc đã đăng ký."), 404
+
+    old_version, _old_note, file_name, original_relpath, copy_relpath, expected = row
+    expected = str(expected or "").strip()
+    original_path = _dataset_file_path(original_relpath)
+    copy_path = _dataset_file_path(copy_relpath)
+    if not original_path.is_file() or not copy_path.is_file():
+        raise ValueError("Không đủ cả bản gốc và bản copy để tạo phiên bản gốc mới.")
+
+    original_headers, original_reader = _read_dataset_csv(original_path)
+    copy_headers, copy_reader = _read_dataset_csv(copy_path)
+    original_rows = list(original_reader)
+    copy_rows = list(copy_reader)
+
+    mode = str(data.get("mode") or "selected").strip().lower()
+    if mode not in ("all", "selected"):
+        raise ValueError("Chế độ chọn thay đổi không hợp lệ.")
+    include_format_only = bool(data.get("include_format_only", False))
+    include_header = bool(data.get("include_header", True))
+
+    selected_rows = set()
+    for item in (data.get("selected_rows") or []):
+        val = int(item)
+        if val >= 1:
+            selected_rows.add(val)
+
+    exclude_rows = set()
+    for item in (data.get("exclude_rows") or []):
+        val = int(item)
+        if val >= 1:
+            exclude_rows.add(val)
+
+    merged_rows = []
+    promoted_rows_count = 0
+    skipped_any_diff = False
+    total_pairs = max(len(copy_rows), len(original_rows))
+    for row_number in range(1, total_pairs + 1):
+        copy_row = copy_rows[row_number - 1] if row_number - 1 < len(copy_rows) else None
+        orig_row = original_rows[row_number - 1] if row_number - 1 < len(original_rows) else None
+
+        copy_values = copy_row or []
+        orig_values = orig_row or []
+        has_diff = False
+        has_semantic_diff = False
+        if copy_row is None or orig_row is None:
+            has_diff = True
+            has_semantic_diff = True
+        else:
+            for col_idx in range(max(len(copy_values), len(orig_values))):
+                c_val = copy_values[col_idx] if col_idx < len(copy_values) else None
+                o_val = orig_values[col_idx] if col_idx < len(orig_values) else None
+                if c_val != o_val:
+                    has_diff = True
+                    if not _is_equivalent_number(o_val, c_val):
+                        has_semantic_diff = True
+
+        if mode == "all":
+            eligible = has_diff if include_format_only else has_semantic_diff
+            choose_copy = eligible and (row_number not in exclude_rows)
+        else:
+            choose_copy = row_number in selected_rows
+
+        if has_diff and not choose_copy:
+            skipped_any_diff = True
+
+        if choose_copy:
+            promoted_rows_count += 1
+            if copy_row is not None:
+                merged_rows.append(copy_row)
+        else:
+            if orig_row is not None:
+                merged_rows.append(orig_row)
+
+    header_changed = copy_headers != original_headers
+    use_copy_header = bool(header_changed and include_header)
+    merged_headers = copy_headers if use_copy_header else original_headers
+
+    if promoted_rows_count == 0 and not use_copy_header:
+        raise ValueError("Hãy chọn ít nhất một dòng thay đổi để giữ làm bản gốc mới.")
+
+    full_copy_promoted = (
+        mode == "all"
+        and not skipped_any_diff
+        and (not header_changed or use_copy_header)
+    )
+    if full_copy_promoted:
+        new_bytes = copy_path.read_bytes()
+    else:
+        buf = io.StringIO(newline="")
+        writer = csv.writer(buf, lineterminator="\n")
+        writer.writerow(merged_headers)
+        writer.writerows(merged_rows)
+        new_bytes = buf.getvalue().encode("utf-8")
+
+    new_digest = hashlib.sha256(new_bytes).hexdigest()
+    if new_digest == expected:
+        raise ValueError("Nội dung sau khi chọn giống hệt bản gốc hiện tại, không tạo bản gốc mới.")
+
+    requested_version = str(data.get("version") or "").strip()[:120]
+    if requested_version:
+        cursor.execute("SELECT 1 FROM blockchain_datasets WHERE version=%s", (requested_version,))
+        if cursor.fetchone():
+            raise ValueError(f"Phiên bản “{requested_version}” đã tồn tại.")
+        new_version = requested_version
+    else:
+        new_version = _suggest_next_version(cursor, old_version)
+
+    user_note = str(data.get("note") or "").strip()[:800]
+    lineage_note = f"Kế thừa từ {old_version} (chấp nhận {promoted_rows_count} dòng thay đổi)."
+    final_note = f"{user_note} · {lineage_note}" if user_note else lineage_note
+
+    cursor.execute(
+        """INSERT INTO blockchain_datasets(version,root,row_count,note,parent_dataset_id,parent_root)
+           VALUES (%s,%s,%s,%s,%s,%s) RETURNING id""",
+        (new_version, new_digest, len(merged_rows), final_note[:1000], dataset_id, expected),
+    )
+    new_id = int(cursor.fetchone()[0])
+    new_original_relpath = f"originals/{new_id}.csv"
+    new_copy_relpath = f"copies/{new_id}.csv"
+    try:
+        _write_dataset_file(new_original_relpath, new_bytes)
+        _write_dataset_file(new_copy_relpath, new_bytes)
+        cursor.execute(
+            """INSERT INTO blockchain_dataset_integrity
+               (dataset_id,original_filename,original_relpath,copy_relpath,expected_sha256,integrity_status,last_scanned_at)
+               VALUES (%s,%s,%s,%s,%s,'intact',now())""",
+            (new_id, file_name, new_original_relpath, new_copy_relpath, new_digest),
+        )
+    except Exception:
+        _dataset_file_path(new_original_relpath).unlink(missing_ok=True)
+        _dataset_file_path(new_copy_relpath).unlink(missing_ok=True)
+        raise
+
+    # Preserve old original immutable file & expected_sha256; reset its working copy back to original
+    # so the old version stops re-triggering background alerts.
+    if original_path.is_file() and _sha256_file(original_path) == expected:
+        _write_dataset_file(copy_relpath, original_path.read_bytes())
+        cursor.execute(
+            """UPDATE blockchain_dataset_integrity
+               SET integrity_status='intact',last_scanned_at=now()
+               WHERE dataset_id=%s""",
+            (dataset_id,),
+        )
+
+    resolve_note = (
+        f"Đã giữ {promoted_rows_count} dòng thay đổi để tạo bản gốc mới “{new_version}” "
+        f"(giữ nguyên bản gốc cũ “{old_version}”)."
+    )
+    _resolve_dataset_notifications(
+        cursor,
+        dataset_id,
+        data.get("notification_id"),
+        "promoted_new_version",
+        resolve_note,
+    )
+    return dict(
+        ok=True,
+        action="promote",
+        old_dataset_id=dataset_id,
+        old_version=old_version,
+        new_dataset_id=new_id,
+        new_version=new_version,
+        new_root=new_digest,
+        row_count=len(merged_rows),
+        promoted_rows=promoted_rows_count,
+        notification_resolved=True,
+        message=resolve_note,
+    ), 201
+
+
+def _dataset_diff(cursor, dataset_id, query):
+    _ensure_dataset_integrity(cursor)
+    cursor.execute(
+        """SELECT d.version,i.original_filename,i.original_relpath,i.copy_relpath,
+                  i.expected_sha256,i.integrity_status
+           FROM blockchain_dataset_integrity i
+           JOIN blockchain_datasets d ON d.id=i.dataset_id
+           WHERE i.dataset_id=%s FOR UPDATE OF i""",
+        (dataset_id,),
+    )
+    row = cursor.fetchone()
+    if not row:
+        return dict(error="Không tìm thấy dataset có bản gốc đã đăng ký."), 404
+
+    version, file_name, original_relpath, copy_relpath, expected, _stored_status = row
+    expected = str(expected or "").strip()
+    original_path = _dataset_file_path(original_relpath)
+    copy_path = _dataset_file_path(copy_relpath)
+    original_exists = original_path.is_file()
+    copy_exists = copy_path.is_file()
+    original_hash = _sha256_file(original_path) if original_exists else None
+    copy_hash = _sha256_file(copy_path) if copy_exists else None
+
+    if not original_exists and not copy_exists:
+        status = "missing_both"
+    elif not original_exists:
+        status = "missing_original"
+    elif not copy_exists:
+        status = "missing_copy"
+    elif original_hash != expected and copy_hash != expected:
+        status = "both_modified"
+    elif original_hash != expected:
+        status = "original_modified"
+    elif copy_hash != expected:
+        status = "copy_modified"
+    else:
+        status = "intact"
+
+    include_format_only = str(query.get("include_format_only", ["0"])[0]).strip().lower() in (
+        "1", "true", "yes"
+    )
+
+    result = dict(
+        dataset_id=dataset_id,
+        version=version,
+        suggested_version=_suggest_next_version(cursor, version),
+        file_name=file_name,
+        integrity_status=status,
+        expected_sha256=str(expected).strip(),
+        original_sha256=original_hash,
+        copy_sha256=copy_hash,
+        original_exists=original_exists,
+        copy_exists=copy_exists,
+        original_rows=None,
+        copy_rows=None,
+        original_headers=[],
+        copy_headers=[],
+        header_changes=[],
+        changed_rows=[],
+        changed_rows_total=0,
+        changed_cells_total=0,
+        total_diff_rows=0,
+        semantic_changed_rows_total=0,
+        format_only_rows_total=0,
+        format_only_cells_total=0,
+        include_format_only=include_format_only,
+        offset=0,
+        limit=DATASET_DIFF_PAGE_SIZE,
+        has_more=False,
+    )
+    if not original_exists or not copy_exists:
+        return result
+
+    try:
+        original_headers, original_reader = _read_dataset_csv(original_path)
+        copy_headers, copy_reader = _read_dataset_csv(copy_path)
+        offset = max(0, int(query.get("offset", [0])[0]))
+        limit = max(
+            1,
+            min(
+                DATASET_DIFF_MAX_PAGE_SIZE,
+                int(query.get("limit", [DATASET_DIFF_PAGE_SIZE])[0]),
+            ),
+        )
+    except (csv.Error, UnicodeDecodeError) as error:
+        raise ValueError(f"Không thể đọc CSV để đối chiếu: {error}") from error
+
+    header_changes = []
+    for column_index in range(max(len(copy_headers), len(original_headers))):
+        copy_name = copy_headers[column_index] if column_index < len(copy_headers) else None
+        original_name = original_headers[column_index] if column_index < len(original_headers) else None
+        if copy_name != original_name:
+            header_changes.append(
+                dict(
+                    column=column_index + 1,
+                    copy_value=_diff_value(copy_name),
+                    original_value=_diff_value(original_name),
+                )
+            )
+
+    changed_rows = []
+    changed_rows_total = 0
+    changed_cells_total = len(header_changes)
+    total_diff_rows = 0
+    semantic_changed_rows_total = 0
+    format_only_rows_total = 0
+    format_only_cells_total = 0
+    copy_rows = 0
+    original_rows = 0
+    for row_number, (copy_row, original_row) in enumerate(
+        zip_longest(copy_reader, original_reader), start=1
+    ):
+        if copy_row is not None:
+            copy_rows += 1
+        if original_row is not None:
+            original_rows += 1
+        copy_values = copy_row or []
+        original_values = original_row or []
+        all_fields = []
+        for column_index in range(max(len(copy_values), len(original_values))):
+            copy_value = copy_values[column_index] if column_index < len(copy_values) else None
+            original_value = (
+                original_values[column_index] if column_index < len(original_values) else None
+            )
+            if copy_value != original_value:
+                copy_name = copy_headers[column_index] if column_index < len(copy_headers) else None
+                original_name = (
+                    original_headers[column_index]
+                    if column_index < len(original_headers)
+                    else None
+                )
+                is_format_only = (
+                    copy_row is not None
+                    and original_row is not None
+                    and _is_equivalent_number(original_value, copy_value)
+                )
+                all_fields.append(
+                    dict(
+                        column=column_index + 1,
+                        name=copy_name or original_name or f"Cột {column_index + 1}",
+                        copy_value=_diff_value(copy_value),
+                        original_value=_diff_value(original_value),
+                        format_only=is_format_only,
+                    )
+                )
+        if not all_fields:
+            continue
+
+        total_diff_rows += 1
+        semantic_fields = [field for field in all_fields if not field["format_only"]]
+        row_format_only = len(semantic_fields) == 0
+        if row_format_only:
+            format_only_rows_total += 1
+            format_only_cells_total += len(all_fields)
+        else:
+            semantic_changed_rows_total += 1
+            format_only_cells_total += len(all_fields) - len(semantic_fields)
+
+        visible_fields = all_fields if include_format_only else semantic_fields
+        if not visible_fields:
+            continue
+
+        changed_index = changed_rows_total
+        changed_rows_total += 1
+        changed_cells_total += len(visible_fields)
+        if offset <= changed_index < offset + limit:
+            changed_rows.append(
+                dict(
+                    row=row_number,
+                    kind="added" if copy_row is not None and original_row is None
+                    else "removed" if copy_row is None and original_row is not None
+                    else "changed",
+                    format_only=row_format_only,
+                    fields=visible_fields,
+                )
+            )
+
+    result.update(
+        original_rows=original_rows,
+        copy_rows=copy_rows,
+        original_headers=original_headers,
+        copy_headers=copy_headers,
+        header_changes=header_changes,
+        changed_rows=changed_rows,
+        changed_rows_total=changed_rows_total,
+        changed_cells_total=changed_cells_total,
+        total_diff_rows=total_diff_rows,
+        semantic_changed_rows_total=semantic_changed_rows_total,
+        format_only_rows_total=format_only_rows_total,
+        format_only_cells_total=format_only_cells_total,
+        include_format_only=include_format_only,
+        offset=offset,
+        limit=limit,
+        has_more=offset + len(changed_rows) < changed_rows_total,
+    )
+    return result
+
+
+def scan_dataset_integrity():
+    connection = db.connect()
+    try:
+        result = _scan_dataset_integrity(connection.cursor())
+        connection.commit()
+        return result
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+
+
+def seed_source_dataset_copy(connection):
+    if not RAW_CSV_PATH.is_file():
+        return False
+    content = RAW_CSV_PATH.read_bytes()
+    digest = hashlib.sha256(content).hexdigest()
+    version = f"source-csv-{digest[:12]}"
+    cursor = connection.cursor()
+    try:
+        _ensure_dataset_integrity(cursor)
+        cursor.execute("SELECT id FROM blockchain_datasets WHERE version=%s", (version,))
+        dataset = cursor.fetchone()
+        if not dataset:
+            return False
+        dataset_id = int(dataset[0])
+        cursor.execute(
+            "SELECT 1 FROM blockchain_dataset_integrity WHERE dataset_id=%s",
+            (dataset_id,),
+        )
+        if cursor.fetchone():
+            return False
+        original_relpath = f"originals/{dataset_id}.csv"
+        copy_relpath = f"copies/{dataset_id}.csv"
+        try:
+            _write_dataset_file(original_relpath, content)
+            _write_dataset_file(copy_relpath, content)
+            cursor.execute(
+                """INSERT INTO blockchain_dataset_integrity
+                   (dataset_id,original_filename,original_relpath,copy_relpath,expected_sha256,integrity_status,last_scanned_at)
+                   VALUES (%s,%s,%s,%s,%s,'intact',now())""",
+                (dataset_id, RAW_CSV_PATH.name, original_relpath, copy_relpath, digest),
+            )
+        except Exception:
+            _dataset_file_path(original_relpath).unlink(missing_ok=True)
+            _dataset_file_path(copy_relpath).unlink(missing_ok=True)
+            raise
+        connection.commit()
+        return True
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        cursor.close()
 
 
 def _merkle_root(leaves):
@@ -160,7 +1087,135 @@ def seed_source_dataset(connection):
         cursor.close()
 
 
+DEFAULT_HASH_COLLECTIONS = [
+    {
+        "name": "Bộ sưu tập Dataset",
+        "purpose": "dataset",
+        "description": "Lưu hash liên quan đến tập dữ liệu, phiên bản dataset, file CSV đã đăng ký.",
+    },
+    {
+        "name": "Bộ sưu tập Kết quả ML / Batch",
+        "purpose": "batch",
+        "description": "Lưu hash cho lô phân loại, kết quả chạy mô hình, Merkle root của batch.",
+    },
+    {
+        "name": "Bộ sưu tập Review & Provenance",
+        "purpose": "review",
+        "description": "Lưu hash bằng chứng review, bản ghi provenance, nội dung review đã chuẩn hóa.",
+    },
+    {
+        "name": "Bộ sưu tập Kiểm toán & Xác minh",
+        "purpose": "proof",
+        "description": "Lưu hash proof, kết quả xác minh, snapshot kiểm toán và đối chiếu.",
+    },
+    {
+        "name": "Bộ sưu tập Khác",
+        "purpose": "other",
+        "description": "Lưu hash chưa thuộc nhóm chính hoặc cần phân loại thủ công.",
+    },
+]
+
+
+def _ensure_default_hash_collections(cursor):
+    for item in DEFAULT_HASH_COLLECTIONS:
+        cursor.execute("SELECT id FROM blockchain_collections WHERE name=%s LIMIT 1", (item["name"],))
+        if cursor.fetchone():
+            continue
+        cursor.execute(
+            """INSERT INTO blockchain_collections(name,purpose,description)
+               VALUES (%s,%s,%s)""",
+            (item["name"], item["purpose"], item["description"]),
+        )
+
+
+def _resolve_collection_by_kind(cursor, kind):
+    kind = str(kind or "other").strip().lower() or "other"
+    _ensure_default_hash_collections(cursor)
+    cursor.execute(
+        "SELECT id FROM blockchain_collections WHERE lower(coalesce(purpose,''))=%s ORDER BY id ASC LIMIT 1",
+        (kind,),
+    )
+    row = cursor.fetchone()
+    if row:
+        return int(row[0]), kind
+    fallback = "other" if kind != "other" else "proof"
+    cursor.execute(
+        "SELECT id FROM blockchain_collections WHERE lower(coalesce(purpose,''))=%s ORDER BY id ASC LIMIT 1",
+        (fallback,),
+    )
+    row = cursor.fetchone()
+    if row:
+        return int(row[0]), kind
+    cursor.execute("SELECT id FROM blockchain_collections ORDER BY id ASC LIMIT 1")
+    row = cursor.fetchone()
+    if not row:
+        raise ValueError("Không tìm thấy bộ sưu tập hash")
+    return int(row[0]), kind
+
+
+def _ensure_notifications(cursor):
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS blockchain_notifications (
+            id BIGSERIAL PRIMARY KEY,
+            level TEXT NOT NULL DEFAULT 'info',
+            title TEXT NOT NULL,
+            message TEXT NOT NULL,
+            source TEXT,
+            ref_kind TEXT,
+            ref_id TEXT,
+            is_read BOOLEAN NOT NULL DEFAULT FALSE,
+            resolved_at TIMESTAMPTZ,
+            resolution_action TEXT,
+            resolution_note TEXT,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+    """)
+    cursor.execute("ALTER TABLE blockchain_notifications ADD COLUMN IF NOT EXISTS resolved_at TIMESTAMPTZ")
+    cursor.execute("ALTER TABLE blockchain_notifications ADD COLUMN IF NOT EXISTS resolution_action TEXT")
+    cursor.execute("ALTER TABLE blockchain_notifications ADD COLUMN IF NOT EXISTS resolution_note TEXT")
+
+
+def _add_notification(cursor, level, title, message, source=None, ref_kind=None, ref_id=None):
+    _ensure_notifications(cursor)
+    cursor.execute(
+        """INSERT INTO blockchain_notifications(level,title,message,source,ref_kind,ref_id)
+           VALUES (%s,%s,%s,%s,%s,%s) RETURNING id""",
+        (str(level or 'info')[:20], str(title or '')[:200], str(message or ''), source, ref_kind, ref_id),
+    )
+    row = cursor.fetchone()
+    return int(row[0]) if row else None
+
+
 def _dispatch(cursor, method, path, query, data):
+    if method == "GET" and path == "/notifications":
+        _ensure_notifications(cursor)
+        limit = max(1, min(200, int(query.get("limit", [100])[0])))
+        include_resolved = str(query.get("include_resolved", ["0"])[0]).strip().lower() in ("1", "true", "yes")
+        where = "" if include_resolved else "WHERE resolved_at IS NULL"
+        cursor.execute(
+            f"""SELECT id,level,title,message,source,ref_kind,ref_id,is_read,created_at,
+                       resolved_at,resolution_action,resolution_note
+                FROM blockchain_notifications {where}
+                ORDER BY created_at DESC, id DESC LIMIT %s""",
+            (limit,),
+        )
+        rows = [dict(id=int(r[0]), level=r[1], title=r[2], message=r[3], source=r[4],
+                     ref_kind=r[5], ref_id=r[6], is_read=bool(r[7]), created_at=r[8],
+                     resolved_at=r[9], resolution_action=r[10], resolution_note=r[11])
+                for r in cursor.fetchall()]
+        cursor.execute("SELECT count(*) FROM blockchain_notifications WHERE is_read=FALSE AND resolved_at IS NULL")
+        unread = int(cursor.fetchone()[0])
+        return dict(items=rows, unread=unread)
+
+    if method == "POST" and path == "/notifications/read":
+        _ensure_notifications(cursor)
+        nid = data.get("id")
+        if nid:
+            cursor.execute("UPDATE blockchain_notifications SET is_read=TRUE WHERE id=%s", (int(nid),))
+        else:
+            cursor.execute("UPDATE blockchain_notifications SET is_read=TRUE WHERE is_read=FALSE")
+        return dict(ok=True)
+
     if method == "GET" and path == "/overview":
         cursor.execute("""SELECT (SELECT count(*) FROM marketplace_prediction_batches),
                                  (SELECT count(*) FROM marketplace_predictions)""")
@@ -259,12 +1314,22 @@ def _dispatch(cursor, method, path, query, data):
     if method == "GET" and path == "/chain":
         events = _events(cursor, limit=500)
         valid, checked = _verify_registry(cursor)
+        if not valid:
+            _ensure_notifications(cursor)
+            cursor.execute("""SELECT id FROM blockchain_notifications
+                              WHERE level='urgent' AND source='chain-verify' AND is_read=FALSE
+                                AND created_at > now() - interval '1 hour' LIMIT 1""")
+            if not cursor.fetchone():
+                _add_notification(cursor, 'urgent', 'Cảnh báo toàn vẹn chuỗi hash',
+                    f'Phát hiện sai lệch khi kiểm tra chuỗi hash/provenance. Đã kiểm tra {checked} bản ghi.',
+                    source='chain-verify', ref_kind='chain', ref_id='registry')
         return dict(connected=False, registry_valid=valid, chain_id="PostgreSQL",
                     blockNumber=checked, contractAddress=None, verified_records=checked,
                     note="Chưa cấu hình Ethereum/Hardhat; dữ liệu hiện được kiểm chứng bằng hash-chain trong PostgreSQL.",
                     events=list(reversed(events)))
 
     if method == "GET" and path == "/collections":
+        _ensure_default_hash_collections(cursor)
         cursor.execute("""SELECT c.id,c.name,c.purpose,c.description,c.created_at,
                           count(e.id),coalesce(max(e.created_at),c.created_at)
                           FROM blockchain_collections c LEFT JOIN blockchain_collection_entries e
@@ -322,13 +1387,65 @@ def _dispatch(cursor, method, path, query, data):
                 sort_keys=True,
             )
             digest = hashlib.sha256(seed.encode("utf-8")).hexdigest()
+        if str(parts[1]).lower() in ("auto", "by-kind"):
+            collection_id, kind = _resolve_collection_by_kind(cursor, kind)
+        else:
+            collection_id = int(parts[1])
         cursor.execute("""INSERT INTO blockchain_collection_entries(collection_id,kind,ref_id,title,hash_value,note)
                           SELECT id,%s,%s,%s,%s,%s FROM blockchain_collections WHERE id=%s RETURNING id""",
-                       (kind, ref_id, title, digest, note, int(parts[1])))
+                       (kind, ref_id, title, digest, note, collection_id))
         row=cursor.fetchone()
         if not row:
             return dict(error="Không tìm thấy collection"),404
-        return dict(id=int(row[0]),created=True,hash_value=digest),201
+        return dict(id=int(row[0]),created=True,hash_value=digest,collection_id=collection_id,kind=kind),201
+    if len(parts) == 4 and parts[0] == "collections" and parts[1] in ("auto", "by-kind") and parts[2] == "entries" and parts[3] == "bulk" and method == "POST":
+        items = data.get("items")
+        if not isinstance(items, list) or not items:
+            raise ValueError("Danh sách items là bắt buộc")
+        created, skipped, errors = 0, 0, []
+        for raw in items[:500]:
+            if not isinstance(raw, dict):
+                skipped += 1
+                continue
+            ref_id = str(raw.get("ref_id", "")).strip()
+            if not ref_id:
+                skipped += 1
+                continue
+            kind = str(raw.get("kind") or "other").strip() or "other"
+            title = raw.get("title")
+            note = raw.get("note")
+            digest = str(raw.get("hash_value", "")).strip()
+            if not digest:
+                seed = json.dumps(
+                    {
+                        "kind": kind,
+                        "ref_id": ref_id,
+                        "title": str(title or "").strip(),
+                        "note": str(note or "").strip(),
+                        "created_at": datetime.now(timezone.utc).isoformat(),
+                    },
+                    ensure_ascii=False,
+                    sort_keys=True,
+                )
+                digest = hashlib.sha256(seed.encode("utf-8")).hexdigest()
+            collection_id, kind = _resolve_collection_by_kind(cursor, kind)
+            try:
+                cursor.execute(
+                    """INSERT INTO blockchain_collection_entries(collection_id,kind,ref_id,title,hash_value,note)
+                       SELECT id,%s,%s,%s,%s,%s FROM blockchain_collections WHERE id=%s
+                       ON CONFLICT (collection_id, kind, ref_id) DO NOTHING
+                       RETURNING id""",
+                    (kind, ref_id, title, digest, note, collection_id),
+                )
+                row = cursor.fetchone()
+                if row:
+                    created += 1
+                else:
+                    skipped += 1
+            except Exception as exc:
+                errors.append(str(exc))
+        return dict(created=created, skipped=skipped, errors=errors[:20], total=len(items)), 201
+
     if len(parts) == 3 and parts[:2] == ["collections", "entries"] and method == "PATCH":
         entry_id = int(parts[2])
         ref_id = str(data.get("ref_id", "")).strip()
@@ -354,11 +1471,18 @@ def _dispatch(cursor, method, path, query, data):
         cursor.execute(
             """UPDATE blockchain_collection_entries
                SET kind=%s, ref_id=%s, title=%s, hash_value=%s, note=%s
-               WHERE id=%s RETURNING id""",
+               WHERE id=%s RETURNING id, collection_id""",
             (kind, ref_id, title, digest, note, entry_id),
         )
-        if not cursor.fetchone():
+        row = cursor.fetchone()
+        if not row:
             return dict(error="Không tìm thấy hash entry"), 404
+        _add_notification(
+            cursor, "urgent",
+            "Thẻ hash đã bị chỉnh sửa",
+            f"Thẻ hash #{entry_id} (kind={kind}, ref_id={ref_id}) đã được chỉnh sửa. Cần kiểm tra nguồn gốc và tính toàn vẹn.",
+            source="hash-collection", ref_kind=kind, ref_id=ref_id,
+        )
         return dict(updated=True, hash_value=digest)
 
     if len(parts) == 3 and parts[:2] == ["collections", "entries"] and method == "DELETE":
@@ -368,17 +1492,52 @@ def _dispatch(cursor, method, path, query, data):
         return dict(deleted=True)
 
     if method == "GET" and path == "/dataset/list":
-        cursor.execute("SELECT id,version,root,row_count,on_chain,note,registered_at FROM blockchain_datasets ORDER BY registered_at DESC")
-        return [dict(id=int(r[0]),version=r[1],root=r[2],row_count=int(r[3]),on_chain=bool(r[4]),note=r[5],registered_at=r[6])
+        _ensure_dataset_integrity(cursor)
+        cursor.execute("""SELECT d.id,d.version,d.root,d.row_count,d.on_chain,d.note,d.registered_at,
+                                 i.original_filename,i.integrity_status,i.last_scanned_at,
+                                 d.parent_dataset_id,p.version
+                          FROM blockchain_datasets d
+                          LEFT JOIN blockchain_dataset_integrity i ON i.dataset_id=d.id
+                          LEFT JOIN blockchain_datasets p ON p.id=d.parent_dataset_id
+                          ORDER BY d.registered_at DESC""")
+        return [dict(id=int(r[0]),version=r[1],root=r[2],row_count=int(r[3]),on_chain=bool(r[4]),
+                     note=r[5],registered_at=r[6],original_filename=r[7],
+                     integrity_status=r[8] or "unmanaged",last_scanned_at=r[9],
+                     parent_dataset_id=int(r[10]) if r[10] is not None else None,
+                     parent_version=r[11])
                 for r in cursor.fetchall()]
+    diff_match = re.fullmatch(r"/dataset/(\d+)/diff", path)
+    if method == "GET" and diff_match:
+        dataset_id = int(diff_match.group(1))
+        if dataset_id < 1:
+            raise ValueError("Mã dataset không hợp lệ.")
+        return _dataset_diff(cursor, dataset_id, query)
+    restore_match = re.fullmatch(r"/dataset/(\d+)/restore", path)
+    if method == "POST" and restore_match:
+        dataset_id = int(restore_match.group(1))
+        if dataset_id < 1:
+            raise ValueError("Mã dataset không hợp lệ.")
+        return _restore_dataset_copy(cursor, dataset_id, data)
+    promote_match = re.fullmatch(r"/dataset/(\d+)/promote", path)
+    if method == "POST" and promote_match:
+        dataset_id = int(promote_match.group(1))
+        if dataset_id < 1:
+            raise ValueError("Mã dataset không hợp lệ.")
+        return _promote_dataset_version(cursor, dataset_id, data)
     if method == "POST" and path == "/dataset/register":
-        version=str(data.get("version", "")).strip()[:120]; root=str(data.get("root", "")).strip()
-        if not version or not root:
-            raise ValueError("Phiên bản và root hash là bắt buộc")
-        cursor.execute("""INSERT INTO blockchain_datasets(version,root,row_count,note)
-                          VALUES (%s,%s,%s,%s) RETURNING id""",
-                       (version,root,max(0,int(data.get("row_count") or 0)),data.get("note")))
-        return dict(id=int(cursor.fetchone()[0]),registered=True,on_chain=False),201
+        return _register_dataset_csv(cursor, data)
+    if method == "POST" and len(parts) == 3 and parts[:1] == ["dataset"] and parts[2] == "copy":
+        dataset_id = int(parts[1])
+        if dataset_id < 1:
+            raise ValueError("Mã dataset không hợp lệ.")
+        return _replace_dataset_copy(cursor, dataset_id, data)
+    if method == "POST" and path == "/dataset/scan":
+        dataset_id = data.get("dataset_id")
+        if dataset_id is not None:
+            dataset_id = int(dataset_id)
+            if dataset_id < 1:
+                raise ValueError("Mã dataset không hợp lệ.")
+        return _scan_dataset_integrity(cursor, dataset_id)
 
     if method == "GET" and path == "/results/list":
         return _results(cursor)
@@ -390,6 +1549,64 @@ def _dispatch(cursor, method, path, query, data):
         return _events(cursor, limit=500)
     if method == "GET" and len(parts) == 2 and parts[0] == "provenance":
         return _events(cursor, review_id=int(parts[1]), limit=500)
+
+    if method == "GET" and path == "/verify/hash":
+        raw = str(query.get("value", [""])[0] or query.get("hash", [""])[0] or "").strip().lower()
+        if not raw:
+            return dict(error="Thiếu hash value"), 400
+        matches = []
+
+        cursor.execute("""SELECT e.id,e.collection_id,e.kind,e.ref_id,e.title,e.hash_value,e.created_at,c.name
+                          FROM blockchain_collection_entries e
+                          JOIN blockchain_collections c ON c.id=e.collection_id
+                          WHERE lower(e.hash_value)=%s ORDER BY e.id DESC LIMIT 50""", (raw,))
+        for r in cursor.fetchall():
+            matches.append(dict(source="collection_entry", entry_id=int(r[0]), collection_id=int(r[1]),
+                                collection_name=r[7], kind=r[2], ref_id=r[3], title=r[4],
+                                hash_value=r[5], created_at=r[6]))
+
+        cursor.execute("""SELECT id,version,root,row_count,note,registered_at
+                          FROM blockchain_datasets WHERE lower(root)=%s ORDER BY id DESC LIMIT 20""", (raw,))
+        for r in cursor.fetchall():
+            matches.append(dict(source="dataset", dataset_id=int(r[0]), version=r[1], root=r[2],
+                                row_count=r[3], note=r[4], created_at=r[5]))
+
+        cursor.execute("""SELECT r.id,r.normalized_hash,r.content
+                          FROM marketplace_reviews r
+                          WHERE lower(r.normalized_hash)=%s AND r.removed_at IS NULL LIMIT 20""", (raw,))
+        review_rows = cursor.fetchall()
+        for r in review_rows:
+            rid = int(r[0])
+            cursor.execute("""SELECT b.batch_key,b.model_version,b.source_file
+                              FROM marketplace_predictions p
+                              JOIN marketplace_prediction_batches b ON b.id=p.batch_id
+                              WHERE p.review_id=%s ORDER BY p.id DESC""", (rid,))
+            batches = [dict(batch_id=br[0], model_version=br[1], source_file=br[2]) for br in cursor.fetchall()]
+            matches.append(dict(source="review", review_id=rid, hash_value=str(r[1]).strip(),
+                                content=(r[2] or "")[:200], batches=batches))
+
+        # batch merkle roots (computed)
+        cursor.execute("""SELECT b.id,b.batch_key,b.model_version,b.source_file,b.created_at
+                          FROM marketplace_prediction_batches b ORDER BY b.created_at DESC""")
+        for b in cursor.fetchall():
+            cursor.execute("""SELECT r.normalized_hash FROM marketplace_predictions p
+                              JOIN marketplace_reviews r ON r.id=p.review_id
+                              WHERE p.batch_id=%s AND r.removed_at IS NULL ORDER BY p.id""", (int(b[0]),))
+            leaves = [str(x[0]).strip() for x in cursor.fetchall() if x[0]]
+            root = _merkle_root(leaves)
+            if root is not None and root.lower() == raw:
+                matches.append(dict(source="batch_merkle_root", batch_id=b[1], model_version=b[2],
+                                    source_file=b[3], merkle_root=root, review_count=len(leaves), created_at=b[4]))
+
+        cursor.execute("""SELECT id,review_id,content_hash,previous_record_hash,record_hash,event_type,payload_text,recorded_at
+                          FROM marketplace_provenance
+                          WHERE lower(content_hash)=%s OR lower(record_hash)=%s OR lower(COALESCE(previous_record_hash,''))=%s
+                          ORDER BY id DESC LIMIT 20""", (raw, raw, raw))
+        for r in cursor.fetchall():
+            matches.append(dict(source="provenance", event_id=int(r[0]), review_id=r[1], hash=r[2],
+                                prev_hash=r[3], event_hash=r[4], action=r[5], created_at=r[7]))
+
+        return dict(hash=raw, count=len(matches), matches=matches)
 
     if method == "GET" and len(parts) == 3 and parts[0] == "verify":
         batch_id = parts[1]
@@ -527,8 +1744,20 @@ def handle_request(handler, method):
     path=parsed.path[len(prefix):]
     connection=None
     try:
+        upload_route = (
+            method == "POST"
+            and (
+                path == "/dataset/register"
+                or re.fullmatch(r"/dataset/\d+/copy", path) is not None
+            )
+        )
+        data = _read_dataset_upload(handler) if upload_route else (
+            _body(handler) if method in ("POST", "PATCH", "PUT") else {}
+        )
         connection=db.connect(); cursor=connection.cursor()
-        data=_body(handler) if method in ("POST","PATCH","PUT") else {}
+        if method == "GET" and _serve_dataset_download(handler, cursor, path):
+            connection.commit()
+            return True
         result=_dispatch(cursor,method,path,parse_qs(parsed.query),data)
         status=200
         if isinstance(result,tuple): result,status=result
@@ -538,6 +1767,9 @@ def handle_request(handler, method):
             _reply(handler,404,{"error":"Không tìm thấy API blockchain"})
         else:
             _reply(handler,status,result)
+    except DatasetUploadTooLarge as error:
+        if connection: connection.rollback()
+        _reply(handler,413,{"error":str(error)})
     except (ValueError,TypeError,json.JSONDecodeError) as error:
         if connection: connection.rollback()
         _reply(handler,400,{"error":str(error)})

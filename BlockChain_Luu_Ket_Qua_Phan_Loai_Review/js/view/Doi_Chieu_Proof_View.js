@@ -188,6 +188,7 @@ export class DoiChieuProofView {
             <div class="entry-hash">
               <code class="hash">${thoat(hash)}</code>
               <button class="icon-btn" data-hanh-dong="sao-chep" data-gia-tri="${thoat(hash)}" title="Sao chép hash">${bieuTuong('sao_chep', 13)}</button>
+              <a class="icon-btn" href="${location.pathname.includes('/roles/') ? '../../Xac_Minh.html' : 'Xac_Minh.html'}?hash=${encodeURIComponent(hash)}" title="Xác minh hash" style="text-decoration:none">${bieuTuong('xac_minh', 13)}</a>
             </div>
           </li>
         </ol>

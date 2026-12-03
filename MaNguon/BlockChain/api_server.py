@@ -15,9 +15,9 @@ chưa cài được. http.server luôn có sẵn, không thêm gói nào vào re
 
 Server phục vụ luôn web vì trang gọi API bằng fetch(): mở bằng file:// thì
 fetch bị chặn (CORS), còn cùng địa chỉ http://127.0.0.1:8000 thì không lệch
-nguồn gốc. File CSV nhận dưới dạng chuỗi trong JSON thay vì multipart vì
-phân tích multipart bằng thư viện chuẩn rất dài và dễ lỗi; demo nội bộ chỉ
-cần trình duyệt đọc file rồi gửi JSON.
+nguồn gốc. File CSV phân tích review nhận dưới dạng chuỗi trong JSON vì trang chỉ cần gửi
+nội dung để dự đoán. Endpoint đăng ký Dataset riêng nhận multipart/form-data,
+lưu bản gốc và bản copy làm việc vào thư mục dữ liệu cục bộ.
 """
 
 import _bootstrap
@@ -41,6 +41,7 @@ from config import (
     API_PORT,
     BLOCKCHAIN_UI_DIR,
     CALIBRATION_EPSILON,
+    DATASET_INTEGRITY_SCAN_INTERVAL_SECONDS,
     DEMO_DATA_DIR,
     MAX_INPUT_CHARS,
     MAX_UPLOAD_ROWS,
@@ -78,6 +79,8 @@ MODEL_RUN_ID = None
 # thay vì sleep thường để Ctrl+C tắt ngay, không phải đợi hết một chu kỳ.
 CLEANUP_STOP_EVENT = threading.Event()
 CLEANUP_THREAD = None
+DATASET_SCAN_STOP_EVENT = threading.Event()
+DATASET_SCAN_THREAD = None
 
 
 def load_model():
@@ -758,6 +761,24 @@ def cleanup_loop():
         cleanup_old_uploads()
 
 
+def dataset_integrity_loop():
+    while not DATASET_SCAN_STOP_EVENT.is_set():
+        try:
+            result = blockchain_api.scan_dataset_integrity()
+            if result["changed"]:
+                print(
+                    f"[DATASET INTEGRITY] Quét {result['checked']} dataset; "
+                    f"phát hiện {result['changed']} trạng thái sai lệch."
+                )
+        except Exception as error:
+            print(
+                f"[DATASET INTEGRITY ERROR] {type(error).__name__}: {error}",
+                flush=True,
+            )
+        if DATASET_SCAN_STOP_EVENT.wait(DATASET_INTEGRITY_SCAN_INTERVAL_SECONDS):
+            break
+
+
 def prepare_database():
     """
     Chuẩn bị DB cho API và trả về model_run_id mới nhất.
@@ -786,7 +807,7 @@ def prepare_database():
 
 
 def main():
-    global MODEL_BUNDLE, MODEL_RUN_ID, CLEANUP_THREAD
+    global MODEL_BUNDLE, MODEL_RUN_ID, CLEANUP_THREAD, DATASET_SCAN_THREAD
     MODEL_BUNDLE = load_model()
     MODEL_RUN_ID = prepare_database()
 
@@ -797,6 +818,7 @@ def main():
             try:
                 marketplace.initialize(connection)
                 blockchain_api.seed_source_dataset(connection)
+                blockchain_api.seed_source_dataset_copy(connection)
             except Exception as error:
                 print(f"[BOOT:MARKETPLACE ERROR] Layer=DB/CSV/IMPORT · {type(error).__name__}: {error}", flush=True)
                 raise
@@ -811,6 +833,12 @@ def main():
             target=cleanup_loop, name="upload-cleanup", daemon=True
         )
         CLEANUP_THREAD.start()
+
+    DATASET_SCAN_STOP_EVENT.clear()
+    DATASET_SCAN_THREAD = threading.Thread(
+        target=dataset_integrity_loop, name="dataset-integrity-scan", daemon=True
+    )
+    DATASET_SCAN_THREAD.start()
 
     server = ThreadingHTTPServer((API_HOST, API_PORT), RequestHandler)
 
@@ -841,9 +869,12 @@ def main():
         print("\nĐã dừng server.")
     finally:
         CLEANUP_STOP_EVENT.set()
+        DATASET_SCAN_STOP_EVENT.set()
         marketplace.stop_workers()
         if CLEANUP_THREAD is not None:
             CLEANUP_THREAD.join(timeout=2)
+        if DATASET_SCAN_THREAD is not None:
+            DATASET_SCAN_THREAD.join(timeout=2)
         server.server_close()
 
 

@@ -12,6 +12,7 @@ import { TapDuLieuController } from './controller/Tap_Du_Lieu_Controller.js';
 import { KetQuaMLController } from './controller/Ket_Qua_ML_Controller.js';
 import { NguonGocController } from './controller/Nguon_Goc_Controller.js';
 import { XacMinhController } from './controller/Xac_Minh_Controller.js';
+import { ThongBaoController } from './controller/Thong_Bao_Controller.js';
 
 const TRANG = {
   'trang-chinh': {
@@ -27,7 +28,7 @@ const TRANG = {
   'tap-du-lieu': {
     Controller: TapDuLieuController,
     tieuDe: 'Dataset',
-    moTa: 'Phiên bản dataset đã đăng ký và root đối chiếu trong sổ hash nội bộ.',
+    moTa: 'Đăng ký CSV, tạo bản copy làm việc và quét tính toàn vẹn bằng SHA-256.',
   },
   'ket-qua': {
     Controller: KetQuaMLController,
@@ -44,6 +45,11 @@ const TRANG = {
     tieuDe: 'Xác minh',
     moTa: 'Đối chiếu Merkle proof trong mô phỏng blockchain nội bộ.',
   },
+  'thong-bao': {
+    Controller: ThongBaoController,
+    tieuDe: 'Thông báo',
+    moTa: 'Lịch sử thông báo, cảnh báo toàn vẹn và xác minh hệ thống.',
+  }
 };
 
 const khoa = document.body.getAttribute('data-page') || 'trang-chinh';

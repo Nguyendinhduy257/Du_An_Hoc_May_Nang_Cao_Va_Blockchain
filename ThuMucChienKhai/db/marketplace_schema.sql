@@ -200,7 +200,20 @@ CREATE TABLE IF NOT EXISTS blockchain_datasets (
     row_count BIGINT NOT NULL DEFAULT 0,
     on_chain BOOLEAN NOT NULL DEFAULT FALSE,
     note TEXT,
+    parent_dataset_id BIGINT REFERENCES blockchain_datasets(id) ON DELETE SET NULL,
+    parent_root TEXT,
     registered_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS blockchain_dataset_integrity (
+    dataset_id BIGINT PRIMARY KEY REFERENCES blockchain_datasets(id) ON DELETE CASCADE,
+    original_filename TEXT NOT NULL,
+    original_relpath TEXT NOT NULL,
+    copy_relpath TEXT NOT NULL,
+    expected_sha256 CHAR(64) NOT NULL,
+    integrity_status TEXT NOT NULL DEFAULT 'intact',
+    last_scanned_at TIMESTAMPTZ,
+    last_changed_at TIMESTAMPTZ
 );
 
 CREATE INDEX IF NOT EXISTS marketplace_products_active_idx ON marketplace_products(status, category);

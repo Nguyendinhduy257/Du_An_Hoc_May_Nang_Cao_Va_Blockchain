@@ -9,8 +9,16 @@ export class XacMinhModel {
     return api.loKetQua();
   }
 
+  async taiDanhSachDataset() {
+    return api.tapDuLieu();
+  }
+
   async xacMinh(batchId, reviewId) {
     return api.xacMinh(batchId, reviewId);
+  }
+
+  async timKiemHash(hash) {
+    return api.timKiemHash(hash);
   }
 
   async taiTamperStatus() {

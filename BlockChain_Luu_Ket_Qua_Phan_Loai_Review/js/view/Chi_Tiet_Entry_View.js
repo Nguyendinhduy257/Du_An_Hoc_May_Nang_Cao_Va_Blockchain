@@ -229,6 +229,7 @@ export class ChiTietEntryView {
         <div class="entry-hash">
           <code class="hash">${thoat(hash)}</code>
           <button class="icon-btn" data-hanh-dong="sao-chep" data-gia-tri="${thoat(hash)}" title="Sao chép hash">${bieuTuong('sao_chep', 13)}</button>
+          <a class="icon-btn" href="${location.pathname.includes('/roles/') ? '../../Xac_Minh.html' : 'Xac_Minh.html'}?hash=${encodeURIComponent(hash)}" title="Xác minh hash" style="text-decoration:none">${bieuTuong('xac_minh', 13)}</a>
         </div>
         <p class="faint" style="margin-top:6px;font-size:11.5px">
           Băm nội dung sau chữ thường hoá và gộp khoảng trắng — cùng quy tắc với <code>normalize_text</code>.

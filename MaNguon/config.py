@@ -29,6 +29,7 @@ DEMO_DATA_DIR = PROJECT_ROOT / "DuLieuDemo"
 MODELS_DIR = PROJECT_ROOT / "MoHinh"
 BACKUP_DIR = PROJECT_ROOT / "SaoLuu"
 DEPLOY_DIR = PROJECT_ROOT / "ThuMucChienKhai"
+DATASET_INTEGRITY_DIR = Path.home() / ".trustreview" / "dataset_integrity"
 
 # --- Đường dẫn dữ liệu -------------------------------------------------------
 RAW_CSV_PATH = RAW_DATA_DIR / "fake reviews dataset.csv"
@@ -287,6 +288,11 @@ BOT_MAX_WORDS = 25
 # thực tế; nút thắt thật sự là bước dịch (đã có hạn riêng), con số này chỉ để
 # chặn file khổng lồ làm tốn RAM.
 MAX_UPLOAD_ROWS = 1000
+
+# Dataset versions keep an immutable baseline and a separate working copy.
+# Store user files outside the repository so they are not accidentally committed.
+MAX_DATASET_UPLOAD_BYTES = 64 * 1024 * 1024
+DATASET_INTEGRITY_SCAN_INTERVAL_SECONDS = 300
 
 # Thời gian tối đa (giây) cho bước dịch cả file. 1.000 dòng × khoảng 0,4
 # giây/dòng là gần 400 giây, nên 300 giây là mức cân bằng giữa "dịch được phần

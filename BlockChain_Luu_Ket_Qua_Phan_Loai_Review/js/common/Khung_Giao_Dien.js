@@ -2,7 +2,7 @@
 // Sidebar hỗ trợ thu gọn, droplist vai trò, và flyout khi thu gọn.
 
 import { bieuTuong } from './Bieu_Tuong.js';
-import { API_BASE } from './Goi_API.js';
+import { API_BASE, api } from './Goi_API.js';
 
 const DIEU_HUONG = [
   { khoa: 'trang-chinh', nhan: 'Tổng quan', href: 'Trang_Chinh.html', icon: 'tong_quan' },
@@ -11,6 +11,7 @@ const DIEU_HUONG = [
   { khoa: 'ket-qua', nhan: 'ML Results', href: 'Ket_Qua_ML.html', icon: 'ket_qua' },
   { khoa: 'nguon-goc', nhan: 'Provenance', href: 'Nguon_Goc.html', icon: 'nguon_goc' },
   { khoa: 'xac-minh', nhan: 'Xác minh', href: 'Xac_Minh.html', icon: 'xac_minh' },
+  { khoa: 'thong-bao', nhan: 'Thông báo', href: 'Thong_Bao.html', icon: 'chuong' },
 ];
 
 const VAI_TRO_NHOM = [
@@ -203,12 +204,35 @@ export function dungKhung({ active, tieuDe, moTa }) {
               </div>
             </div>
           </div>
+          <div class="notification-center" data-notification-center>
+            <button type="button" class="btn btn-sm notification-trigger" data-notification-toggle
+                    aria-expanded="false" aria-controls="notification-preview" aria-label="Thông báo"
+                    title="Mở bản xem trước thông báo">
+              <span class="notification-bell" data-notification-bell aria-hidden="true">${bieuTuong('chuong', 14)}</span>
+              <span>Thông báo</span>
+              <span class="notification-count" data-thong-bao-badge hidden>0</span>
+            </button>
+            <section class="notification-preview" id="notification-preview" data-notification-preview
+                     aria-label="Thông báo mới nhất" hidden>
+              <div class="notification-preview__head">
+                <div>
+                  <h2>Thông báo mới</h2>
+                  <p data-notification-preview-count>Chưa có thông báo chưa đọc</p>
+                </div>
+                <button type="button" class="notification-preview__close" data-notification-close
+                        aria-label="Đóng bản xem trước">&times;</button>
+              </div>
+              <div class="notification-preview__list" data-notification-preview-list></div>
+              <a class="notification-preview__all" href="Thong_Bao.html">Xem tất cả thông báo</a>
+            </section>
+          </div>
           <button class="btn btn-sm" data-tai-lai>
             ${bieuTuong('lam_moi', 14)}
             <span>Làm mới</span>
           </button>
         </div>
       </header>
+      <div class="notification-toast-region" data-notification-toast-region></div>
       <main class="page" id="app"></main>
     </div>
   `;
@@ -217,6 +241,226 @@ export function dungKhung({ active, tieuDe, moTa }) {
   document.body.querySelector('[data-tai-lai]').addEventListener('click', () => location.reload());
   ganSidebar();
   khoiTaoTrangThaiKetNoi();
+  khoiTaoThongBao();
+}
+
+function dinhDangLucThongBao(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return new Intl.DateTimeFormat('vi-VN', {
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date);
+}
+
+function taoMucXemTruoc(thongBao) {
+  const item = document.createElement('a');
+  const level = String(thongBao.level || 'info').toLowerCase();
+  const urgent = ['urgent', 'critical', 'error'].includes(level);
+  item.className = `notification-preview__item${thongBao.is_read ? '' : ' is-unread'}${urgent ? ' is-urgent' : ''}`;
+  item.href = 'Thong_Bao.html';
+
+  const meta = document.createElement('span');
+  meta.className = 'notification-preview__meta';
+  meta.textContent = urgent ? 'Khẩn cấp' : level === 'warning' ? 'Cảnh báo' : 'Thông tin';
+  const time = document.createElement('time');
+  time.className = 'notification-preview__time';
+  time.textContent = dinhDangLucThongBao(thongBao.created_at);
+
+  const title = document.createElement('strong');
+  title.className = 'notification-preview__title';
+  title.textContent = thongBao.title || 'Thông báo';
+  const message = document.createElement('span');
+  message.className = 'notification-preview__message';
+  message.textContent = thongBao.message || '';
+
+  const heading = document.createElement('span');
+  heading.className = 'notification-preview__item-head';
+  heading.append(meta, time);
+  item.append(heading, title, message);
+  return item;
+}
+
+function khoiTaoThongBao() {
+  const center = document.querySelector('[data-notification-center]');
+  const trigger = center?.querySelector('[data-notification-toggle]');
+  const badge = center?.querySelector('[data-thong-bao-badge]');
+  const bell = center?.querySelector('[data-notification-bell]');
+  const preview = center?.querySelector('[data-notification-preview]');
+  const previewCount = center?.querySelector('[data-notification-preview-count]');
+  const previewList = center?.querySelector('[data-notification-preview-list]');
+  const toastRegion = document.querySelector('[data-notification-toast-region]');
+  if (!center || !trigger || !badge || !bell || !preview || !previewList || !toastRegion) return;
+
+  let hasSnapshot = false;
+  let isLoading = false;
+  let pendingRefresh = false;
+  let prevUnread = null;
+  let knownIds = new Set();
+  let toastTimer = null;
+
+  const setPreviewOpen = (open) => {
+    preview.hidden = !open;
+    trigger.setAttribute('aria-expanded', open ? 'true' : 'false');
+  };
+  const pulseBell = () => {
+    bell.classList.remove('is-pulsing');
+    requestAnimationFrame(() => bell.classList.add('is-pulsing'));
+    bell.addEventListener('animationend', () => bell.classList.remove('is-pulsing'), { once: true });
+  };
+  const bumpBadge = () => {
+    badge.classList.remove('is-bumping');
+    void badge.offsetWidth;
+    badge.classList.add('is-bumping');
+    badge.addEventListener('animationend', () => badge.classList.remove('is-bumping'), { once: true });
+  };
+  const showToast = (thongBao, total) => {
+    if (toastTimer) clearTimeout(toastTimer);
+    toastRegion.replaceChildren();
+
+    const toast = document.createElement('section');
+    toast.className = 'notification-toast';
+    toast.setAttribute('role', 'alert');
+    toast.setAttribute('aria-atomic', 'true');
+
+    const header = document.createElement('div');
+    header.className = 'notification-toast__head';
+    const title = document.createElement('strong');
+    title.textContent = total > 1 ? `${total} cảnh báo quan trọng mới` : (thongBao.title || 'Cảnh báo hệ thống');
+    const time = document.createElement('time');
+    time.textContent = dinhDangLucThongBao(thongBao.created_at);
+    header.append(title, time);
+
+    const message = document.createElement('p');
+    message.textContent = thongBao.message || 'Có sự kiện quan trọng cần kiểm tra.';
+    const actions = document.createElement('div');
+    actions.className = 'notification-toast__actions';
+    const link = document.createElement('a');
+    link.href = 'Thong_Bao.html';
+    link.textContent = 'Xem thông báo';
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'notification-toast__close';
+    close.setAttribute('aria-label', 'Đóng thông báo nổi');
+    close.textContent = 'Đóng';
+    actions.append(link, close);
+    toast.append(header, message, actions);
+    toastRegion.append(toast);
+
+    const dismiss = () => {
+      toast.classList.add('is-leaving');
+      window.setTimeout(() => toast.remove(), 180);
+    };
+    const startTimer = () => {
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = window.setTimeout(dismiss, 8000);
+    };
+    close.addEventListener('click', () => {
+      if (toastTimer) clearTimeout(toastTimer);
+      toast.remove();
+    });
+    toast.addEventListener('pointerenter', () => {
+      if (toastTimer) clearTimeout(toastTimer);
+    });
+    toast.addEventListener('pointerleave', startTimer);
+    toast.addEventListener('focusin', () => {
+      if (toastTimer) clearTimeout(toastTimer);
+    });
+    toast.addEventListener('focusout', (event) => {
+      if (!toast.contains(event.relatedTarget)) startTimer();
+    });
+    startTimer();
+  };
+  const renderPreview = (items, unread) => {
+    previewCount.textContent = unread
+      ? `${new Intl.NumberFormat('vi-VN').format(unread)} chưa đọc`
+      : 'Tất cả đã đọc';
+    previewList.replaceChildren();
+    if (!items.length) {
+      const empty = document.createElement('p');
+      empty.className = 'notification-preview__empty';
+      empty.textContent = 'Chưa có thông báo.';
+      previewList.append(empty);
+      return;
+    }
+    items.slice(0, 3).forEach((item) => previewList.append(taoMucXemTruoc(item)));
+  };
+  const capNhat = async () => {
+    if (isLoading) {
+      pendingRefresh = true;
+      return;
+    }
+    isLoading = true;
+    try {
+      const data = await api.thongBao();
+      const items = Array.isArray(data?.items) ? data.items : [];
+      const unread = Math.max(0, Number(data?.unread) || 0);
+      const formattedCount = new Intl.NumberFormat('vi-VN').format(unread);
+      badge.hidden = unread === 0;
+      badge.textContent = formattedCount;
+      badge.setAttribute('aria-label', `${formattedCount} thông báo chưa đọc`);
+      trigger.setAttribute('aria-label', unread
+        ? `Thông báo, ${formattedCount} chưa đọc`
+        : 'Thông báo');
+      renderPreview(items, unread);
+
+      const newItems = hasSnapshot
+        ? items.filter((item) => !item.is_read && !knownIds.has(String(item.id)))
+        : [];
+      const countIncreased = prevUnread !== null && unread > prevUnread;
+      if (newItems.length || countIncreased) {
+        pulseBell();
+        if (unread > 0) bumpBadge();
+        const important = newItems.filter((item) =>
+          ['urgent', 'critical', 'error'].includes(String(item.level || '').toLowerCase()));
+        if (important.length) showToast(important[0], important.length);
+      }
+
+      prevUnread = unread;
+      knownIds = new Set(items.map((item) => String(item.id)));
+      hasSnapshot = true;
+    } catch (error) {
+      console.error('Không thể cập nhật thông báo:', error);
+      if (!preview.hidden) {
+        previewList.replaceChildren();
+        const message = document.createElement('p');
+        message.className = 'notification-preview__empty is-error';
+        message.textContent = 'Không tải được thông báo. Hãy thử lại sau.';
+        previewList.append(message);
+      }
+    } finally {
+      isLoading = false;
+      if (pendingRefresh) {
+        pendingRefresh = false;
+        capNhat();
+      }
+    }
+  };
+
+  trigger.addEventListener('click', () => setPreviewOpen(preview.hidden));
+  center.querySelector('[data-notification-close]')?.addEventListener('click', () => {
+    setPreviewOpen(false);
+    trigger.focus();
+  });
+  document.addEventListener('click', (event) => {
+    if (!center.contains(event.target)) setPreviewOpen(false);
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !preview.hidden) {
+      setPreviewOpen(false);
+      trigger.focus();
+    }
+  });
+
+  capNhat();
+  window.addEventListener('thong-bao-cap-nhat', capNhat);
+  window.addEventListener('focus', capNhat);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) capNhat();
+  });
+  window.setInterval(capNhat, 5000);
 }
 
 function khoiTaoTrangThaiKetNoi() {

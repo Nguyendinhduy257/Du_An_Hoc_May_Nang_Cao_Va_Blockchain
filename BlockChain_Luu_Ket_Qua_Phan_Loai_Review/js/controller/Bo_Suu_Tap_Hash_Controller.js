@@ -36,6 +36,7 @@ export class BoSuuTapHashController {
 
     app.addEventListener('click', (suKien) => this.xuLyClick(suKien));
     app.addEventListener('submit', (suKien) => this.xuLySubmit(suKien));
+    app.addEventListener('change', (suKien) => this.xuLyChange(suKien));
     app.addEventListener('keydown', (suKien) => {
       if (suKien.key !== 'Enter' && suKien.key !== ' ') return;
       const the = suKien.target.closest('[data-hanh-dong="mo-chi-tiet"]');
@@ -73,14 +74,36 @@ export class BoSuuTapHashController {
       case 'sua-muc-luc':
         this.moSuaMucLuc(phanTu.dataset.muc);
         break;
+      case 'xem-muc-luc':
+        this.xemMucLuc(phanTu.dataset.muc);
+        break;
       case 'huy-sua-muc-luc':
         this.view.huySuaMucLuc();
+        this.taiNguonMucLuc(document.getElementById('loaiMucLuc')?.value || 'batch');
         break;
       case 'xoa-muc-luc':
         await this.xoaMucLuc(phanTu.dataset.id);
         break;
       case 'sao-chep':
         await this.saoChep(phanTu);
+        break;
+      case 'mo-xac-minh-hash':
+        // anchor href handles navigation
+        break;
+      case 'them-bulk-lo':
+        await this.themBulkTuLo();
+        break;
+      case 'chon-tat-ca-nguon':
+        this.view.chonTatCaNguon(true);
+        break;
+      case 'bo-chon-nguon':
+        this.view.chonTatCaNguon(false);
+        break;
+      case 'them-nguon-da-chon':
+        await this.themNguonDaChon();
+        break;
+      case 'them-tat-ca-nguon':
+        await this.themTatCaNguon();
         break;
       case 'thu-lai':
         await this.taiDanhSach();
@@ -155,6 +178,7 @@ export class BoSuuTapHashController {
     try {
       const mucLuc = await this.model.taiMucLuc(id);
       this.view.renderChiTiet({ collection, mucLuc: Array.isArray(mucLuc) ? mucLuc : [] });
+      this.taiNguonMucLuc(document.getElementById('loaiMucLuc')?.value || 'batch');
     } catch (loi) {
       this.view.renderChiTiet({ collection, loi: loi.message });
     }
@@ -187,9 +211,145 @@ export class BoSuuTapHashController {
     try {
       const muc = JSON.parse(decodeURIComponent(chuoiMuc));
       this.view.batSuaMucLuc(muc);
+      this.taiNguonMucLuc(muc.kind || document.getElementById('loaiMucLuc')?.value || 'batch');
     } catch (_e) {
       console.warn('Không đọc được dữ liệu thẻ hash để sửa.');
     }
+  }
+
+  xemMucLuc(chuoiMuc) {
+    if (!chuoiMuc) return;
+    try {
+      const muc = JSON.parse(decodeURIComponent(chuoiMuc));
+      this.view.hienChiTietMucLuc(muc);
+      const hash = String(muc.hash_value || '').trim();
+      if (!/^[a-f0-9]{64}$/i.test(hash)) {
+        window.dispatchEvent(new CustomEvent('thong-bao-cap-nhat'));
+      }
+    } catch (_e) {
+      console.warn('Không đọc được dữ liệu thẻ hash.');
+    }
+  }
+
+  xuLyChange(suKien) {
+    if (suKien.target.matches('[data-chon-loai]')) {
+      this.taiNguonMucLuc(suKien.target.value || 'other');
+    }
+  }
+
+  async taiRefDaCo() {
+    const collections = Array.isArray(this.danhSach) ? this.danhSach : [];
+    if (!collections.length) return new Set();
+    const entries = await Promise.all(collections.map((c) => this.model.taiMucLuc(c.id).catch(() => [])));
+    const set = new Set();
+    entries.flat().forEach((e) => {
+      const k = String(e?.kind || '').trim();
+      const r = String(e?.ref_id || '').trim();
+      if (k && r) set.add(`${k}::${r}`);
+    });
+    return set;
+  }
+
+  async taiNguonMucLuc(kind) {
+    const token = (this._nguonToken || 0) + 1;
+    this._nguonToken = token;
+    this.view.anNutBulk();
+    this.view.datNguonMucLuc([], { dangTai: true });
+    try {
+      const [items, daCo] = await Promise.all([
+        this.model.taiNguonTheoLoai(kind),
+        this.taiRefDaCo().catch(() => new Set()),
+      ]);
+      if (token !== this._nguonToken) return;
+      const loc = (Array.isArray(items) ? items : []).filter((item) => {
+        const k = String(item?.kind || kind || '').trim();
+        const r = String(item?.ref_id || '').trim();
+        if (!(k && r)) return false;
+        return !daCo.has(`${k}::${r}`);
+      });
+      this.view.datNguonMucLuc(loc);
+    } catch (_e) {
+      if (token !== this._nguonToken) return;
+      this.view.datNguonMucLuc([], { loi: 'Không tải được dữ liệu.' });
+    }
+  }
+
+  taoItemsTuNguon(itemsNguon) {
+    const out = [];
+    for (const item of (Array.isArray(itemsNguon) ? itemsNguon : [])) {
+      if (!item || !item.ref_id) continue;
+      out.push({
+        kind: item.kind || 'other',
+        ref_id: item.ref_id,
+        title: item.title || item.label || item.ref_id,
+        hash_value: item.hash_value || item.hash || '',
+        note: item.note || null,
+      });
+      if (item.kind === 'batch' && Array.isArray(item.reviews)) {
+        item.reviews.forEach((r) => {
+          if (!r?.ref_id) return;
+          out.push({
+            kind: 'review',
+            ref_id: r.ref_id,
+            title: r.title || null,
+            hash_value: r.hash_value || '',
+            note: r.note || `Batch: ${item.batch_id || item.ref_id}`,
+          });
+        });
+      }
+    }
+    return out;
+  }
+
+  async themNguonDaChon() {
+    const chon = this.view.layNguonDaChon();
+    if (!chon.length) {
+      this.view.hienLoiForm('muc-luc', 'Chọn ít nhất một mục để thêm.');
+      return;
+    }
+    await this.themNhieuNguon(chon, 'đã chọn');
+  }
+
+  async themTatCaNguon() {
+    const tatCa = Array.isArray(this.view._nguonMucLuc) ? this.view._nguonMucLuc : [];
+    if (!tatCa.length) {
+      this.view.hienLoiForm('muc-luc', 'Không có mục nào để thêm.');
+      return;
+    }
+    await this.themNhieuNguon(tatCa, 'tất cả');
+  }
+
+  async themNhieuNguon(itemsNguon, nhan) {
+    const items = this.taoItemsTuNguon(itemsNguon);
+    if (!items.length) {
+      this.view.hienLoiForm('muc-luc', 'Không có thẻ hash hợp lệ để thêm.');
+      return;
+    }
+    this.view.datTrangThaiNutNguon(true, 'Đang thêm...', 'Đang thêm...');
+    try {
+      let created = 0;
+      let skipped = 0;
+      for (let i = 0; i < items.length; i += 400) {
+        const chunk = items.slice(i, i + 400);
+        const kq = await this.model.themMucLucBulk({ items: chunk });
+        created += Number(kq?.created || 0);
+        skipped += Number(kq?.skipped || 0);
+      }
+      this.view.hienLoiForm('muc-luc', '');
+      this.view.datTrangThaiNutNguon(false, 'Thêm đã chọn', 'Thêm tất cả');
+      const meta = document.getElementById('nguonMucLucMeta');
+      if (meta) meta.textContent = `Đã thêm ${created} thẻ (${nhan}), bỏ qua ${skipped} thẻ trùng/không hợp lệ.`;
+      await this.taiDanhSach();
+      await this.taiChiTiet();
+      this.taiNguonMucLuc(document.getElementById('loaiMucLuc')?.value || 'batch');
+    } catch (loi) {
+      this.view.hienLoiForm('muc-luc', loi.message);
+      this.view.datTrangThaiNutNguon(false, 'Thêm đã chọn', 'Thêm tất cả');
+    }
+  }
+
+  async themBulkTuLo() {
+    await this.themNguonDaChon();
   }
 
   async luuMucLuc(bieuMau) {
@@ -215,11 +375,12 @@ export class BoSuuTapHashController {
     try {
       if (cheDoSua) {
         await this.model.suaMucLuc(id, body);
+        window.dispatchEvent(new CustomEvent('thong-bao-cap-nhat'));
       } else {
-        await this.model.themMucLuc(this.dangChon.id, body);
+        await this.model.themMucLucAuto(body);
       }
       this.view.huySuaMucLuc();
-      this.canTaiLaiDanhSach = true;
+      await this.taiDanhSach();
       await this.taiChiTiet();
     } catch (loi) {
       this.view.hienLoiForm('muc-luc', loi.message);

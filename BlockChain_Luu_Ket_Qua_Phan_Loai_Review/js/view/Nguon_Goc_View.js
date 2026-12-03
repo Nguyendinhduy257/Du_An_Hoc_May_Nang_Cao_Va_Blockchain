@@ -284,7 +284,8 @@ export class NguonGocView {
         <div class="entry-hash">
           <code class="hash">${thoat(rutGonHash(muc.hash, 12, 10))}</code>
           ${muc.hash
-            ? `<button class="icon-btn" data-hanh-dong="sao-chep" data-gia-tri="${thoat(muc.hash)}" title="Sao chép hash">${bieuTuong('sao_chep', 13)}</button>`
+            ? `<button class="icon-btn" data-hanh-dong="sao-chep" data-gia-tri="${thoat(muc.hash)}" title="Sao chép hash">${bieuTuong('sao_chep', 13)}</button>
+               <a class="icon-btn" href="Xac_Minh.html?hash=${encodeURIComponent(muc.hash)}" title="Xác minh hash" style="text-decoration:none">${bieuTuong('xac_minh', 13)}</a>`
             : ''}
         </div>
         ${muc.hashTruoc ? `<p class="timeline-prev">nối sau ${thoat(rutGonHash(muc.hashTruoc, 10, 8))}</p>` : ''}

@@ -136,14 +136,18 @@ export function khoiDongHieuUng(goc) {
 
   const quet = () => {
     goc.querySelectorAll('[data-dem-so]').forEach(demSo);
-    goc.querySelectorAll('[data-muc]').forEach(mocThanhBar);
+    goc.querySelectorAll('.bar-fill[data-muc]').forEach(mocThanhBar);
     apDungHienDan(goc);
   };
 
   quet();
 
   let henGio = null;
-  new MutationObserver(() => {
+  new MutationObserver((mutations) => {
+    const hasElementChange = mutations.some((m) =>
+      Array.from(m.addedNodes).some((n) => n.nodeType === 1)
+    );
+    if (!hasElementChange) return;
     if (henGio) clearTimeout(henGio);
     henGio = setTimeout(quet, 80);
   }).observe(goc, { childList: true, subtree: true });
