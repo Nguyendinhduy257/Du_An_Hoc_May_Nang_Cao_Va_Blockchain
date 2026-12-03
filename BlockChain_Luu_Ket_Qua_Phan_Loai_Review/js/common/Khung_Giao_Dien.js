@@ -233,15 +233,63 @@ export function dungKhung({ active, tieuDe, moTa }) {
         </div>
       </header>
       <div class="notification-toast-region" data-notification-toast-region></div>
+      <div class="offline-banner" data-offline-banner hidden role="status" aria-live="polite">
+        <span class="offline-banner__text" data-offline-banner-text></span>
+        <button type="button" class="btn btn-sm" data-offline-retry>Thử kết nối lại</button>
+      </div>
       <main class="page" id="app"></main>
     </div>
   `;
 
   document.title = `${tieuDe} · TrustReview`;
   document.body.querySelector('[data-tai-lai]').addEventListener('click', () => location.reload());
+  dangKyServiceWorker();
   ganSidebar();
+  khoiTaoBannerNgoaiTuyen();
   khoiTaoTrangThaiKetNoi();
   khoiTaoThongBao();
+}
+
+function dangKyServiceWorker() {
+  if (!('serviceWorker' in navigator)) return;
+  if (!window.location.protocol.startsWith('http')) return;
+  navigator.serviceWorker.register('sw.js', { scope: './' }).catch(() => {});
+}
+
+function khoiTaoBannerNgoaiTuyen() {
+  const banner = document.querySelector('[data-offline-banner]');
+  const textEl = document.querySelector('[data-offline-banner-text]');
+  const retryBtn = document.querySelector('[data-offline-retry]');
+  if (!banner || !textEl) return;
+
+  const capNhatBanner = (offline, savedAt) => {
+    if (!offline) {
+      banner.hidden = true;
+      return;
+    }
+    const luc = savedAt ? dinhDangLucThongBao(savedAt) : '';
+    textEl.textContent = luc
+      ? `Chế độ ngoại tuyến · Mất kết nối máy chủ, đang hiển thị bản lưu trên máy (lưu lúc ${luc}). Chỉ xem, chưa thể cập nhật lên server.`
+      : 'Chế độ ngoại tuyến · Mất kết nối máy chủ. Chỉ xem được dữ liệu đã lưu trên máy, chưa thể cập nhật lên server.';
+    banner.hidden = false;
+  };
+
+  window.addEventListener('ket-noi-trang-thai', (event) => {
+    capNhatBanner(Boolean(event.detail?.offline), event.detail?.savedAt || null);
+  });
+
+  retryBtn?.addEventListener('click', async () => {
+    retryBtn.disabled = true;
+    try {
+      const r = await fetch('/api/blockchain/overview', { cache: 'no-store' });
+      if (r.ok) {
+        location.reload();
+        return;
+      }
+    } catch (_e) {}
+    retryBtn.disabled = false;
+    capNhatBanner(true, null);
+  });
 }
 
 function dinhDangLucThongBao(value) {
@@ -518,6 +566,9 @@ function khoiTaoTrangThaiKetNoi() {
     icon?.classList.toggle('is-warn', someOk && !allOk);
     icon?.classList.toggle('is-down', !someOk);
     if (label) label.textContent = allOk ? 'Đã kết nối' : (someOk ? 'Chập chờn' : 'Mất kết nối');
+    if (allOk) {
+      window.dispatchEvent(new CustomEvent('ket-noi-trang-thai', { detail: { offline: false } }));
+    }
   };
 
   capNhat();

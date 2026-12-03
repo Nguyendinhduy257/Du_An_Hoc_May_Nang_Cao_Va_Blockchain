@@ -2,6 +2,65 @@
 
 export const API_BASE = `${window.location.origin}/api/blockchain`;
 
+const OFFLINE_CACHE_PREFIX = 'tr_offline_api_v1:';
+const MAX_OFFLINE_ENTRY_CHARS = 1_200_000;
+
+function phatTrangThaiKetNoi(offline, savedAt = null) {
+  try {
+    window.dispatchEvent(new CustomEvent('ket-noi-trang-thai', {
+      detail: { offline: Boolean(offline), savedAt },
+    }));
+  } catch (_e) {}
+}
+
+function docCacheNgoaiTuyen(path) {
+  try {
+    const raw = localStorage.getItem(`${OFFLINE_CACHE_PREFIX}${path}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !('data' in parsed)) return null;
+    return parsed;
+  } catch (_e) {
+    return null;
+  }
+}
+
+function donCacheCuNhat() {
+  try {
+    const entries = [];
+    for (let i = 0; i < localStorage.length; i += 1) {
+      const key = localStorage.key(i);
+      if (!key || !key.startsWith(OFFLINE_CACHE_PREFIX)) continue;
+      let savedAt = 0;
+      try {
+        savedAt = Number(JSON.parse(localStorage.getItem(key) || '{}').savedAt) || 0;
+      } catch (_e) {}
+      entries.push({ key, savedAt });
+    }
+    entries.sort((a, b) => a.savedAt - b.savedAt);
+    const removeCount = Math.max(1, Math.ceil(entries.length / 3));
+    entries.slice(0, removeCount).forEach((item) => localStorage.removeItem(item.key));
+  } catch (_e) {}
+}
+
+function luuCacheNgoaiTuyen(path, data) {
+  try {
+    const serialized = JSON.stringify({ savedAt: Date.now(), data });
+    if (serialized.length > MAX_OFFLINE_ENTRY_CHARS) return;
+    localStorage.setItem(`${OFFLINE_CACHE_PREFIX}${path}`, serialized);
+  } catch (err) {
+    if (err && (err.name === 'QuotaExceededError' || err.code === 22)) {
+      donCacheCuNhat();
+      try {
+        const serialized = JSON.stringify({ savedAt: Date.now(), data });
+        if (serialized.length <= MAX_OFFLINE_ENTRY_CHARS) {
+          localStorage.setItem(`${OFFLINE_CACHE_PREFIX}${path}`, serialized);
+        }
+      } catch (_e2) {}
+    }
+  }
+}
+
 async function xuLyPhanHoi(res, path) {
   if (!res.ok) {
     let chiTiet = '';
@@ -31,9 +90,33 @@ async function gui(path, options = {}) {
       body: options.body ? JSON.stringify(options.body) : undefined,
     });
   } catch (e) {
-    throw new Error(`Không kết nối được API tại ${API_BASE}`);
+    if (method === 'GET') {
+      const cached = docCacheNgoaiTuyen(path);
+      if (cached) {
+        phatTrangThaiKetNoi(true, cached.savedAt);
+        return cached.data;
+      }
+      phatTrangThaiKetNoi(true, null);
+      throw new Error('Mất kết nối máy chủ và chưa có dữ liệu ngoại tuyến cho mục này.');
+    }
+    phatTrangThaiKetNoi(true, null);
+    throw new Error('Đang ở chế độ ngoại tuyến (mất kết nối máy chủ) — chỉ xem được dữ liệu đã lưu trên máy.');
   }
-  return xuLyPhanHoi(res, path);
+
+  if (method === 'GET' && [502, 503, 504].includes(res.status)) {
+    const cached = docCacheNgoaiTuyen(path);
+    if (cached) {
+      phatTrangThaiKetNoi(true, cached.savedAt);
+      return cached.data;
+    }
+  }
+
+  const data = await xuLyPhanHoi(res, path);
+  if (method === 'GET') {
+    luuCacheNgoaiTuyen(path, data);
+    phatTrangThaiKetNoi(false, null);
+  }
+  return data;
 }
 
 async function guiFormData(path, formData) {
@@ -44,7 +127,8 @@ async function guiFormData(path, formData) {
       body: formData,
     });
   } catch (e) {
-    throw new Error(`Không kết nối được API tại ${API_BASE}`);
+    phatTrangThaiKetNoi(true, null);
+    throw new Error('Đang ở chế độ ngoại tuyến (mất kết nối máy chủ) — chưa thể tải file lên server.');
   }
   return xuLyPhanHoi(res, path);
 }
