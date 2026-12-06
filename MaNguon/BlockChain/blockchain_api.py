@@ -17,6 +17,7 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 import db
 from config import DATASET_INTEGRITY_DIR, MAX_DATASET_UPLOAD_BYTES, RAW_CSV_PATH
+from marketplace_ml import leaf_hash as ml_leaf_hash
 
 TAMPER_BACKUP = {}
 DATASET_DIFF_PAGE_SIZE = 25
@@ -1039,31 +1040,70 @@ def _verify_registry(cursor):
     return True, checked
 
 
+def _marketplace_batch_leaves(cursor, batch_id, leaf_version):
+    """Leaf của batch: v1 = hash nội dung, v2 = cam kết cả kết quả ML/tag."""
+    if int(leaf_version) < 2:
+        cursor.execute(
+            """SELECT r.normalized_hash
+               FROM marketplace_predictions p
+               JOIN marketplace_reviews r ON r.id=p.review_id
+               WHERE p.batch_id=%s ORDER BY p.id""",
+            (batch_id,),
+        )
+        return [str(row[0]).strip() for row in cursor.fetchall() if row[0]]
+    cursor.execute(
+        """SELECT r.normalized_hash,r.ml_category,p.predicted_label,
+                  p.fake_probability,p.model_version
+           FROM marketplace_predictions p
+           JOIN marketplace_reviews r ON r.id=p.review_id
+           WHERE p.batch_id=%s ORDER BY p.id""",
+        (batch_id,),
+    )
+    return [ml_leaf_hash(row[0], row[1], row[2], row[3], row[4])
+            for row in cursor.fetchall()]
+
+
 def _results(cursor, batch_key=None):
     where = "WHERE b.batch_key=%s" if batch_key is not None else ""
     params = (batch_key,) if batch_key is not None else ()
     cursor.execute(
         f"""SELECT b.id,b.batch_key,b.source_file,b.model_version,b.source,
-                   count(p.id),b.created_at
+                   count(p.id),b.created_at,b.leaf_version,b.merkle_root
             FROM marketplace_prediction_batches b
             LEFT JOIN marketplace_predictions p ON p.batch_id=b.id
             {where}
             GROUP BY b.id ORDER BY b.created_at DESC""",
         params,
     )
+    row_limit = 1000 if batch_key is not None else 25
     batches = []
-    for batch_id, key, source_file, version, source, count, created_at in cursor.fetchall():
-        cursor.execute("""SELECT r.id,r.content,p.predicted_label,p.fake_probability,r.normalized_hash
-                         FROM marketplace_predictions p JOIN marketplace_reviews r ON r.id=p.review_id
-                         WHERE p.batch_id=%s ORDER BY p.id""", (batch_id,))
+    for batch_id, key, source_file, version, source, count, created_at, leaf_version, merkle_root in cursor.fetchall():
+        cursor.execute(
+            """SELECT r.id,r.content,p.predicted_label,p.fake_probability,r.normalized_hash,
+                      r.ml_category,r.moderation_status
+               FROM marketplace_predictions p
+               JOIN marketplace_reviews r ON r.id=p.review_id
+               WHERE p.batch_id=%s
+               ORDER BY p.id
+               LIMIT %s""",
+            (batch_id, row_limit),
+        )
         rows = cursor.fetchall()
-        root = _merkle_root([str(row[4]).strip() for row in rows])
+        if int(leaf_version) >= 2 and merkle_root:
+            root = merkle_root
+        else:
+            leaves = _marketplace_batch_leaves(cursor, batch_id, leaf_version)
+            root = merkle_root if int(leaf_version) >= 2 and merkle_root else _merkle_root(leaves)
         batches.append(dict(id=key, batch_id=key, source_file=source_file, source=source,
                             model_version=version, review_count=int(count),
-                            merkle_root=root, on_chain=False, created_at=created_at,
+                            merkle_root=root, merkle_root_stored=merkle_root,
+                            leaf_version=int(leaf_version),
+                            on_chain=False, created_at=created_at,
                             reviews=[dict(id=int(row[0]), text=row[1], label=row[2],
                                           score=float(row[3]) if row[3] is not None else None,
-                                          hash=str(row[4]).strip()) for row in rows]))
+                                          hash=str(row[4]).strip(),
+                                          ml_category=row[5],
+                                          moderation_status=row[6]) for row in rows]))
     return batches
 
 
@@ -1264,8 +1304,8 @@ def _dispatch(cursor, method, path, query, data):
         if detail_type == "batches":
             cursor.execute("SELECT count(*) FROM marketplace_prediction_batches")
             total = int(cursor.fetchone()[0])
-            cursor.execute("SELECT batch_key,source_file,model_version,source,review_count,created_at FROM marketplace_prediction_batches ORDER BY created_at DESC LIMIT %s OFFSET %s", (limit,offset))
-            rows = [dict(id=r[0],product_name=r[1] or r[3],category="Batch",rating=0,author=r[2],content=f"{r[4]} review đã phân loại",ml_status=r[3],registered_at=r[5]) for r in cursor.fetchall()]
+            cursor.execute("SELECT batch_key,source_file,model_version,source,review_count,created_at,leaf_version FROM marketplace_prediction_batches ORDER BY created_at DESC LIMIT %s OFFSET %s", (limit,offset))
+            rows = [dict(id=r[0],product_name=r[1] or r[3],category="Batch",rating=0,author=r[2],content=f"{r[4]} review đã phân loại · Merkle leaf v{r[6]}",ml_status=r[3],registered_at=r[5]) for r in cursor.fetchall()]
             return dict(rows=rows,total=total,offset=offset,limit=limit)
         if detail_type == "collections":
             cursor.execute("SELECT count(*) FROM blockchain_collections")
@@ -1586,17 +1626,23 @@ def _dispatch(cursor, method, path, query, data):
                                 content=(r[2] or "")[:200], batches=batches))
 
         # batch merkle roots (computed)
-        cursor.execute("""SELECT b.id,b.batch_key,b.model_version,b.source_file,b.created_at
+        cursor.execute("""SELECT b.id,b.batch_key,b.model_version,b.source_file,b.created_at,b.leaf_version,b.merkle_root
                           FROM marketplace_prediction_batches b ORDER BY b.created_at DESC""")
         for b in cursor.fetchall():
-            cursor.execute("""SELECT r.normalized_hash FROM marketplace_predictions p
-                              JOIN marketplace_reviews r ON r.id=p.review_id
-                              WHERE p.batch_id=%s AND r.removed_at IS NULL ORDER BY p.id""", (int(b[0]),))
-            leaves = [str(x[0]).strip() for x in cursor.fetchall() if x[0]]
-            root = _merkle_root(leaves)
+            batch_row_id, batch_key, batch_model, batch_file, batch_created, leaf_version, stored_root = b
+            if int(leaf_version) >= 2:
+                leaves = _marketplace_batch_leaves(cursor, int(batch_row_id), leaf_version)
+                root = stored_root or _merkle_root(leaves)
+            else:
+                cursor.execute("""SELECT r.normalized_hash FROM marketplace_predictions p
+                                  JOIN marketplace_reviews r ON r.id=p.review_id
+                                  WHERE p.batch_id=%s AND r.removed_at IS NULL ORDER BY p.id""", (int(batch_row_id),))
+                leaves = [str(x[0]).strip() for x in cursor.fetchall() if x[0]]
+                root = _merkle_root(leaves)
             if root is not None and root.lower() == raw:
-                matches.append(dict(source="batch_merkle_root", batch_id=b[1], model_version=b[2],
-                                    source_file=b[3], merkle_root=root, review_count=len(leaves), created_at=b[4]))
+                matches.append(dict(source="batch_merkle_root", batch_id=batch_key, model_version=batch_model,
+                                    source_file=batch_file, merkle_root=root, review_count=len(leaves),
+                                    leaf_version=int(leaf_version), created_at=batch_created))
 
         cursor.execute("""SELECT id,review_id,content_hash,previous_record_hash,record_hash,event_type,payload_text,recorded_at
                           FROM marketplace_provenance
@@ -1621,7 +1667,16 @@ def _dispatch(cursor, method, path, query, data):
         events = _events(cursor, review_id=review_id, limit=500)
 
         cursor.execute(
-            """SELECT r.id, r.normalized_hash
+            "SELECT leaf_version, merkle_root FROM marketplace_prediction_batches WHERE batch_key=%s",
+            (batch_id,),
+        )
+        batch_meta = cursor.fetchone()
+        leaf_version = int(batch_meta[0]) if batch_meta else 1
+        stored_batch_root = batch_meta[1] if batch_meta else None
+
+        cursor.execute(
+            """SELECT r.id, r.normalized_hash, r.ml_category,
+                      p.predicted_label, p.fake_probability, p.model_version
                FROM marketplace_predictions p
                JOIN marketplace_reviews r ON r.id = p.review_id
                JOIN marketplace_prediction_batches b ON b.id=p.batch_id
@@ -1630,9 +1685,14 @@ def _dispatch(cursor, method, path, query, data):
             (batch_id,),
         )
         batch_rows = cursor.fetchall()
-        leaves = [str(row[1]).strip() for row in batch_rows]
         review_ids = [int(row[0]) for row in batch_rows]
-        stored_root = _merkle_root(leaves)
+        if leaf_version >= 2:
+            leaves = [ml_leaf_hash(row[1], row[2], row[3], row[4], row[5])
+                      for row in batch_rows]
+            stored_root = stored_batch_root
+        else:
+            leaves = [str(row[1]).strip() for row in batch_rows]
+            stored_root = _merkle_root(leaves)
 
         proof = []
         leaf_hash = None
@@ -1649,6 +1709,8 @@ def _dispatch(cursor, method, path, query, data):
             reason = "Không tìm thấy review hoặc review đã bị xóa."
         elif not in_batch:
             reason = "Review không thuộc lô/batch này."
+        elif leaf_version >= 2 and not stored_root:
+            reason = "Batch v2 chưa có Merkle root đã lưu; không thể xác minh."
         elif not merkle_valid:
             reason = "Merkle proof không khớp root đã lưu; dữ liệu có thể đã bị thay đổi."
         elif not hash_chain_valid:
@@ -1662,6 +1724,7 @@ def _dispatch(cursor, method, path, query, data):
             review_exists=exists,
             review_id=review_id,
             batch_id=batch_id,
+            leaf_version=leaf_version,
             records_checked=checked,
             hash_chain_valid=hash_chain_valid,
             merkle_valid=merkle_valid,

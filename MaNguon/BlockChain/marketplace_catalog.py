@@ -1,6 +1,46 @@
-"""Danh mục sản phẩm công nghệ cho sàn marketplace (50 sản phẩm, 8 nhóm)."""
+"""Danh mục sản phẩm công nghệ và gian hàng (Shop) định danh Blockchain cho sàn marketplace."""
 
-import random
+import hashlib
+
+SHOPS_BY_CATEGORY = {
+    "Thiết bị di động & máy tính cá nhân": {
+        "code": "nova-compute",
+        "name": "NovaCompute Official Flagship",
+    },
+    "Thiết bị đeo thông minh": {
+        "code": "pulsewear-lab",
+        "name": "PulseWear Smart Studio",
+    },
+    "Thiết bị âm thanh & hình ảnh": {
+        "code": "sonicvision-av",
+        "name": "SonicVision Audio & Cinema",
+    },
+    "Linh kiện & phụ kiện máy tính": {
+        "code": "hyperrig-pc",
+        "name": "HyperRig PC & Gaming Gear",
+    },
+    "Nhà thông minh & an ninh": {
+        "code": "lumahome-iot",
+        "name": "LumaHome Security & IoT",
+    },
+    "Thiết bị mạng & lưu trữ": {
+        "code": "netcore-cloud",
+        "name": "NetCore Mesh & Storage",
+    },
+    "Nhiếp ảnh & thiết bị bay": {
+        "code": "aerolens-pro",
+        "name": "AeroLens Camera & Drone Hub",
+    },
+    "Sức khỏe & giao thông thông minh": {
+        "code": "vitamove-tech",
+        "name": "VitaMove Health & Mobility",
+    },
+}
+
+DEFAULT_SHOP = {
+    "code": "trustreview-mall",
+    "name": "TrustReview Official Mall",
+}
 
 CATALOG = [
     # 1. Thiết bị Di động & Máy tính cá nhân
@@ -71,15 +111,33 @@ CATALOG = [
 ]
 
 
-def pick_price(lo: int, hi: int) -> float:
-    """Chọn giá ngẫu nhiên (làm tròn đến nghìn)."""
-    v = random.randint(lo, hi)
-    return float(round(v / 1000) * 1000)
+def get_shop_for_category(category: str) -> dict:
+    """Trả về thông tin Shop kèm địa chỉ ví & mã băm định danh Blockchain tất định."""
+    base = SHOPS_BY_CATEGORY.get(str(category or "").strip(), DEFAULT_SHOP)
+    seed = f"shop:v1:{base['code']}:{base['name']}".encode("utf-8")
+    shop_hash = hashlib.sha256(seed).hexdigest()
+    wallet = "0x" + hashlib.sha256(b"wallet:" + seed).hexdigest()[:40]
+    return {
+        "shop_code": base["code"],
+        "shop_name": base["name"],
+        "shop_wallet": wallet,
+        "shop_hash": shop_hash,
+    }
 
 
-def get_random_catalog_item():
-    """Lấy ngẫu nhiên 1 mục từ catalog."""
-    return random.choice(CATALOG)
+def deterministic_price(slug: str, lo: int, hi: int) -> float:
+    """Chọn giá tất định theo slug (làm tròn đến nghìn) để không nhảy ngẫu nhiên."""
+    if hi <= lo:
+        return float(round(lo / 1000) * 1000)
+    digest = int(hashlib.sha256(f"price:v1:{slug}".encode("utf-8")).hexdigest()[:8], 16)
+    span = max(1, (hi - lo) // 1000)
+    value = lo + (digest % (span + 1)) * 1000
+    return float(round(value / 1000) * 1000)
+
+
+def pick_price(lo: int, hi: int, slug: str = "item") -> float:
+    """Giữ hàm tương thích cũ nhưng tất định theo slug."""
+    return deterministic_price(slug, lo, hi)
 
 
 def image_url(img_name: str) -> str:

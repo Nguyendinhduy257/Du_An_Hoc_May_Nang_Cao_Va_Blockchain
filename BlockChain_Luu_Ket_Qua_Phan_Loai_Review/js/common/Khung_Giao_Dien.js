@@ -14,36 +14,17 @@ const DIEU_HUONG = [
   { khoa: 'thong-bao', nhan: 'Thông báo', href: 'Thong_Bao.html', icon: 'chuong' },
 ];
 
-const VAI_TRO_NHOM = [
-  {
-    khoa: 'owner', nhan: 'Owner', icon: 'chu_so_huu',
-    muc: [
-      { nhan: 'Tổng quan', href: 'roles/owner/index.html' },
-      { nhan: 'Cấu hình hệ thống', href: 'roles/owner/config.html' },
-      { nhan: 'Triển khai contract', href: 'roles/owner/deploy.html' },
-    ],
-  },
-  {
-    khoa: 'auditor', nhan: 'Auditor', icon: 'kiem_toan',
-    muc: [
-      { nhan: 'Tổng quan kiểm toán', href: 'roles/auditor/index.html' },
-      { nhan: 'Kiểm toán chuỗi dữ liệu', href: 'roles/auditor/audit-chain.html' },
-      { nhan: 'Đối chiếu proof', href: 'roles/auditor/verify-proof.html' },
-    ],
-  },
-  {
-    khoa: 'verifier', nhan: 'Verifier', icon: 'xac_minh',
-    muc: [
-      { nhan: 'Tổng quan', href: 'roles/verifier/index.html' },
-      { nhan: 'Xác minh kết quả ML', href: 'roles/verifier/verify-result.html' },
-      { nhan: 'Chi tiết entry', href: 'roles/verifier/prove-entry.html' },
-    ],
-  },
+const VAI_TRO_MUC = [
+  { nhan: 'Quản trị sàn (Admin ML)', href: 'roles/admin/index.html', phu: 'Quét ML & duyệt tag' },
+  { nhan: 'Sàn mua hàng (Shopper)', href: 'roles/shopper/index.html', phu: 'Mua sắm & xem review' },
+  { nhan: 'Owner · Chủ sở hữu', href: 'roles/owner/index.html', phu: 'Cấu hình & contract' },
+  { nhan: 'Auditor · Kiểm toán', href: 'roles/auditor/index.html', phu: 'Kiểm toán chuỗi & proof' },
+  { nhan: 'Verifier · Xác thực', href: 'roles/verifier/index.html', phu: 'Đối chiếu kết quả ML' },
 ];
 
-const VAI_TRO_LINK = [
-  { nhan: 'Quản trị sàn', href: 'roles/admin/index.html', icon: 'cau_hinh' },
-  { nhan: 'Sàn mua hàng', href: 'roles/shopper/index.html', icon: 'nguon_goc' },
+const LIEN_KET_HE_THONG = [
+  { nhan: 'Web Học máy (ML UI)', href: '../index.html', icon: 'ket_qua' },
+  { nhan: 'Sàn giả lập (Storefront)', href: '/marketplace/', icon: 'nguon_goc' },
 ];
 
 function damBaoFlaticon() {
@@ -67,33 +48,40 @@ function navChinh(active) {
 }
 
 function navVaiTro() {
-  const nhom = VAI_TRO_NHOM.map((g) => `
-    <div class="nav-group" data-group="${g.khoa}">
-      <button type="button" class="nav-link nav-group-toggle" data-toggle-group="${g.khoa}" data-tip="${g.nhan}" aria-expanded="false">
-        ${bieuTuong(g.icon, 18, 'nav-icon')}
-        <span class="nav-text">${g.nhan}</span>
+  const roleOpen = localStorage.getItem('trustreview_roles_group_open') === '1';
+  const nhomVaiTro = `
+    <div class="nav-group${roleOpen ? ' is-open' : ''}" data-group="roles">
+      <button type="button" class="nav-link nav-group-toggle" data-toggle-group="roles" data-tip="Chuyển vai trò (5)" aria-expanded="${roleOpen ? 'true' : 'false'}">
+        ${bieuTuong('chu_so_huu', 18, 'nav-icon')}
+        <span class="nav-text">Theo vai trò (5)</span>
         <span class="nav-caret">${bieuTuong('chevron_phai', 14)}</span>
       </button>
-      <div class="nav-sub" data-sub="${g.khoa}">
-        ${g.muc.map((m) => `<a class="nav-sub-link" href="${m.href}"><span>${m.nhan}</span></a>`).join('')}
+      <div class="nav-sub" data-sub="roles">
+        ${VAI_TRO_MUC.map((m) => `
+          <a class="nav-sub-link" href="${m.href}" title="${m.phu}">
+            <span>${m.nhan}</span>
+          </a>`).join('')}
       </div>
-      <div class="nav-flyout" data-flyout="${g.khoa}">
+      <div class="nav-flyout" data-flyout="roles">
         <div class="nav-flyout-head">
-          <span class="nav-flyout-title">${g.nhan}</span>
+          <span class="nav-flyout-title">Chuyển vai trò (5)</span>
         </div>
         <div class="nav-flyout-body">
-          ${g.muc.map((m) => `<a class="nav-flyout-link" href="${m.href}" data-tip="${m.nhan}"><span class="nav-flyout-link-text">${m.nhan}</span></a>`).join('')}
+          ${VAI_TRO_MUC.map((m) => `
+            <a class="nav-flyout-link" href="${m.href}" data-tip="${m.nhan}">
+              <span class="nav-flyout-link-text">${m.nhan}</span>
+            </a>`).join('')}
         </div>
       </div>
-    </div>`).join('');
+    </div>`;
 
-  const sau = VAI_TRO_LINK.map((muc) => `
+  const lienKet = LIEN_KET_HE_THONG.map((muc) => `
     <a class="nav-link" href="${muc.href}" data-tip="${muc.nhan}">
       ${bieuTuong(muc.icon, 18, 'nav-icon')}
       <span class="nav-text">${muc.nhan}</span>
     </a>`).join('');
 
-  return nhom + sau;
+  return nhomVaiTro + lienKet;
 }
 
 function capNhatNutThuGon(body) {
@@ -136,6 +124,9 @@ function ganSidebar() {
       }
       const open = group.classList.toggle('is-open');
       btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (btn.dataset.toggleGroup === 'roles') {
+        localStorage.setItem('trustreview_roles_group_open', open ? '1' : '0');
+      }
     });
   });
 
@@ -167,7 +158,7 @@ export function dungKhung({ active, tieuDe, moTa }) {
       <nav class="nav" aria-label="Điều hướng chính">
         <p class="nav-label">Không gian làm việc</p>
         ${navChinh(active)}
-        <p class="nav-label nav-label-divider">Theo vai trò</p>
+        <p class="nav-label nav-label-divider">Vai trò &amp; Liên kết chéo</p>
         ${navVaiTro()}
       </nav>
       <div class="sidebar-foot">

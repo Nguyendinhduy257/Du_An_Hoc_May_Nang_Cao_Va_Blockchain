@@ -26,20 +26,61 @@ export class XacMinhView {
     this.tabDangChon = 'dataset';
     const tamperInfo = tamper || { tampered: false, message: 'Đang kiểm tra trạng thái demo...' };
 
+    const MODES = {
+      dataset: {
+        label: 'Dataset · Đối chiếu SHA-256',
+        desc: 'Kiểm tra phiên bản CSV đã đăng ký và đối chiếu mã băm gốc (Root SHA-256).',
+        icon: 'tap_du_lieu',
+      },
+      ml: {
+        label: 'Kết quả Review / ML & Tra cứu Hash',
+        desc: 'Đối chiếu Merkle Proof của bài review trong lô ML hoặc tìm nhanh theo bất kỳ mã Hash nào.',
+        icon: 'ket_qua',
+      },
+    };
+    this.modes = MODES;
+    const activeMeta = MODES[this.tabDangChon] || MODES.dataset;
+
     app.innerHTML = `
       <div class="stack">
-        <section class="card hien-dan" style="--tre:0ms">
-          <div class="card-head">
-            <div>
-              <h2 class="card-title">Xác minh tính toàn vẹn dữ liệu</h2>
-              <p class="card-sub">Chọn tab phù hợp để xác minh dataset hoặc kết quả review ML.</p>
+        <section class="card hien-dan" style="--tre:0ms;overflow:visible">
+          <div class="ui-mode-bar">
+            <div class="ui-mode-bar__info">
+              <span class="ui-mode-bar__icon" data-verify-mode-icon>${bieuTuong(activeMeta.icon, 18)}</span>
+              <div>
+                <h2 data-verify-mode-title>Xác minh tính toàn vẹn dữ liệu</h2>
+                <p data-verify-mode-desc>${thoat(activeMeta.desc)}</p>
+              </div>
+            </div>
+            <div class="ui-mode-bar__right">
+              <span class="ui-mode-chip">Dataset: <b>${so(danhSachDs.length)}</b></span>
+              <span class="ui-mode-chip">Lô ML: <b>${so(danhSach.length)}</b></span>
+              <div class="ui-droplist" data-ui-droplist>
+                <button type="button" class="ui-droplist__trigger" data-ui-droplist-toggle aria-haspopup="listbox" aria-expanded="false">
+                  <span class="ui-droplist__icon" data-verify-drop-icon>${bieuTuong(activeMeta.icon, 15)}</span>
+                  <span class="ui-droplist__text">
+                    <small>CHẾ ĐỘ XÁC MINH</small>
+                    <strong data-verify-drop-label>${thoat(activeMeta.label)}</strong>
+                  </span>
+                  <i class="ui-droplist__caret" aria-hidden="true">▾</i>
+                </button>
+                <div class="ui-droplist__menu" role="listbox" aria-label="Chọn chế độ xác minh">
+                  ${Object.entries(MODES).map(([key, m]) => `
+                    <button type="button" role="option" aria-selected="${key === this.tabDangChon ? 'true' : 'false'}"
+                      class="ui-droplist__option${key === this.tabDangChon ? ' is-selected' : ''}"
+                      data-hanh-dong="doi-tab-xac-minh" data-tab="${key}">
+                      <span class="ui-droplist__icon">${bieuTuong(m.icon, 14)}</span>
+                      <span class="ui-droplist__opt-body">
+                        <strong>${thoat(m.label)}</strong>
+                        <small>${thoat(m.desc)}</small>
+                      </span>
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
             </div>
           </div>
           <div class="card-body">
-            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
-              <button type="button" class="btn btn-sm btn-primary" data-hanh-dong="doi-tab-xac-minh" data-tab="dataset">Dataset</button>
-              <button type="button" class="btn btn-sm" data-hanh-dong="doi-tab-xac-minh" data-tab="ml">Kết quả review / ML</button>
-            </div>
 
             <div data-tab-panel="dataset">
               <form data-bieu-mau="xac-minh-dataset" novalidate>
@@ -102,7 +143,8 @@ export class XacMinhView {
           </div>
         </section>
 
-        <section class="card hien-dan" style="--tre:40ms">
+        <section class="card hien-dan" style="--tre:40ms" data-collapse-card="verify-tamper-demo"
+                 data-collapse-summary="${tamperInfo.tampered ? 'Đang có sai lệch demo trên sổ hash' : 'Sổ hash đang bình thường'}">
           <div class="card-head">
             <div>
               <h2 class="card-title">Demo phát hiện sửa đổi</h2>
@@ -355,9 +397,25 @@ export class XacMinhView {
     document.querySelectorAll('[data-tab-panel]').forEach((p) => {
       p.hidden = p.dataset.tabPanel !== this.tabDangChon;
     });
+    const m = this.modes?.[this.tabDangChon];
+    if (m) {
+      const desc = document.querySelector('[data-verify-mode-desc]');
+      const label = document.querySelector('[data-verify-drop-label]');
+      const icon1 = document.querySelector('[data-verify-mode-icon]');
+      const icon2 = document.querySelector('[data-verify-drop-icon]');
+      if (desc) desc.textContent = m.desc;
+      if (label) label.textContent = m.label;
+      if (icon1) icon1.innerHTML = bieuTuong(m.icon, 18);
+      if (icon2) icon2.innerHTML = bieuTuong(m.icon, 15);
+    }
     document.querySelectorAll('[data-hanh-dong="doi-tab-xac-minh"]').forEach((btn) => {
       const active = btn.dataset.tab === this.tabDangChon;
-      btn.classList.toggle('btn-primary', active);
+      btn.classList.toggle('is-selected', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    document.querySelectorAll('[data-ui-droplist].is-open').forEach((wrap) => {
+      wrap.classList.remove('is-open');
+      wrap.querySelector('[data-ui-droplist-toggle]')?.setAttribute('aria-expanded', 'false');
     });
   }
 

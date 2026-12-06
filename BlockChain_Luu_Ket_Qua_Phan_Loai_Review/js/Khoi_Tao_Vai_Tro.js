@@ -96,8 +96,8 @@ const TRANG = {
   'admin-dashboard': {
     vaiTro: 'admin',
     Controller: AdminController,
-    tieuDe: 'Bảng điều hành sàn',
-    moTa: 'Review, danh mục, đơn hàng và lịch sử vận hành trong một màn hình.',
+    tieuDe: 'Tài khoản quản trị',
+    moTa: 'Thông tin tài khoản, phiên đăng nhập và quyền quản trị sàn.',
   },
   'shopper-store': {
     vaiTro: 'shopper',

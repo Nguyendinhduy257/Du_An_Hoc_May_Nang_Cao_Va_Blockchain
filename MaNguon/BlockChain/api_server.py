@@ -43,6 +43,7 @@ from config import (
     CALIBRATION_EPSILON,
     DATASET_INTEGRITY_SCAN_INTERVAL_SECONDS,
     DEMO_DATA_DIR,
+    MARKETPLACE_DIR,
     MAX_INPUT_CHARS,
     MAX_UPLOAD_ROWS,
     MAX_UPLOAD_TRANSLATE_SECONDS,
@@ -64,6 +65,13 @@ CONTENT_TYPES = {
     ".css": "text/css; charset=utf-8",
     ".js": "application/javascript; charset=utf-8",
     ".json": "application/json; charset=utf-8",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+    ".svg": "image/svg+xml",
+    ".ico": "image/x-icon",
+    ".woff2": "font/woff2",
 }
 
 # MODEL_BUNDLE: gói gồm vectorizer, classifier, threshold, hệ số hiệu chuẩn.
@@ -372,7 +380,7 @@ def analyze_csv_text(csv_text, translate_rows):
             "translate_requested": bool(translate_rows),
             "translation_cutoff": translation_cutoff,
             "elapsed_seconds": elapsed_seconds,
-            "threshold": MODEL_BUNDLE["threshold"],
+            "threshold": MODEL_BUNDLE["threshold"] if MODEL_BUNDLE is not None else None,
         },
     }
 
@@ -519,7 +527,13 @@ class RequestHandler(BaseHTTPRequestHandler):
         blockchain_prefix = "BlockChain_Luu_Ket_Qua_Phan_Loai_Review"
         if relative_path == blockchain_prefix or relative_path.startswith(blockchain_prefix + "/"):
             base_dir = BLOCKCHAIN_UI_DIR
-            relative_path = relative_path[len(blockchain_prefix):].lstrip("/")
+            relative_path = relative_path[len(blockchain_prefix):].lstrip("/") or "Trang_Chinh.html"
+        elif relative_path == "marketplace" or relative_path.startswith("marketplace/"):
+            base_dir = MARKETPLACE_DIR
+            relative_path = relative_path[len("marketplace"):].lstrip("/") or "index.html"
+        elif relative_path == "SanThuongMaiGiaLap" or relative_path.startswith("SanThuongMaiGiaLap/"):
+            base_dir = MARKETPLACE_DIR
+            relative_path = relative_path[len("SanThuongMaiGiaLap"):].lstrip("/") or "index.html"
         elif relative_path == "DuLieuDemo" or relative_path.startswith("DuLieuDemo/"):
             base_dir = DEMO_DATA_DIR
             relative_path = relative_path[len("DuLieuDemo"):].lstrip("/")
@@ -575,8 +589,8 @@ class RequestHandler(BaseHTTPRequestHandler):
 
     def handle_predict(self):
         request_body, error_message = self.read_json_body()
-        if error_message:
-            self.send_json(400, {"error": error_message})
+        if error_message or request_body is None:
+            self.send_json(400, {"error": error_message or "Body không hợp lệ"})
             return
 
         text = str(request_body.get("text", "")).strip()
@@ -673,8 +687,8 @@ class RequestHandler(BaseHTTPRequestHandler):
 
     def handle_analyze_file(self):
         request_body, error_message = self.read_json_body()
-        if error_message:
-            self.send_json(400, {"error": error_message})
+        if error_message or request_body is None:
+            self.send_json(400, {"error": error_message or "Body không hợp lệ"})
             return
 
         csv_text = str(request_body.get("csv_text", ""))

@@ -4,11 +4,12 @@
 import { bieuTuong } from '../common/Bieu_Tuong.js';
 import { thoat, so, ngay } from '../common/Dinh_Dang.js';
 import { hienLoiBieuMau } from '../common/Bieu_Mau.js';
+import { taoThanhPhanTrang, ganVienThuoc, kichHoatChuyenTrang } from '../common/Phan_Trang.js';
 
 const LOAI_MUC_LUC = ['batch', 'dataset', 'review', 'proof', 'other'];
 
 export class BoSuuTapHashView {
-  render({ duLieu, loi }) {
+  render({ duLieu, loi, trang = 1, kichThuoc = 6, huong = 'next', animatePage = false }) {
     const app = document.getElementById('app');
     if (!app) return;
 
@@ -20,7 +21,11 @@ export class BoSuuTapHashView {
       app.innerHTML = this.khungDangTai();
       return;
     }
-    app.innerHTML = this.khungDanhSach(duLieu);
+    app.innerHTML = this.khungDanhSach(duLieu, trang, kichThuoc);
+    ganVienThuoc(app);
+    if (animatePage) {
+      kichHoatChuyenTrang(app.querySelector('[data-collection-grid]'), huong, true);
+    }
   }
 
   khungDangTai() {
@@ -49,9 +54,14 @@ export class BoSuuTapHashView {
       </div>`;
   }
 
-  khungDanhSach(danhSach) {
+  khungDanhSach(danhSach, trang = 1, kichThuoc = 6) {
     const tongThe = danhSach.reduce((tong, muc) => tong + (Number(muc.entry_count) || 0), 0);
     const tomTat = `${so(danhSach.length)} collection · ${so(tongThe)} thẻ hash`;
+    const size = Math.max(1, Number(kichThuoc) || 6);
+    const tongTrang = Math.max(1, Math.ceil(danhSach.length / size));
+    const trangHienTai = Math.min(tongTrang, Math.max(1, Number(trang) || 1));
+    const batDau = (trangHienTai - 1) * size;
+    const danhSachTrang = danhSach.slice(batDau, batDau + size);
 
     const noiDung = danhSach.length === 0
       ? `<div class="card">
@@ -62,7 +72,19 @@ export class BoSuuTapHashView {
              <button class="btn btn-primary btn-sm" data-hanh-dong="mo-tao">${bieuTuong('them', 14)} Tạo collection</button>
            </div>
          </div>`
-      : `<div class="collection-grid">${danhSach.map((muc, chiSo) => this.theCollection(muc, chiSo)).join('')}</div>`;
+      : `<div class="collection-grid" data-collection-grid>${danhSachTrang.map((muc, chiSo) => this.theCollection(muc, chiSo)).join('')}</div>
+         <div class="card" style="margin-top:16px">
+           ${taoThanhPhanTrang({
+             trang: trangHienTai,
+             tongTrang,
+             batDau,
+             tongKetQua: danhSach.length,
+             kichThuoc: size,
+             nhan: 'collection',
+             khoa: 'hash-collections',
+             cacKichThuoc: [6, 12, 24],
+           })}
+         </div>`;
 
     return `
       <div class="toolbar hien-dan">
@@ -197,9 +219,45 @@ export class BoSuuTapHashView {
     }, 320);
   }
 
-  renderChiTiet({ collection, mucLuc, loi, dangTai }) {
+  veMucLucTrongDrawer(danhSach, trang = 1, kichThuoc = 8, huong = 'next', animate = false) {
+    const slot = document.querySelector('[data-collection-entries-slot]');
+    if (!slot) return;
+    if (danhSach.length === 0) {
+      slot.innerHTML = `<div class="state state-inline">
+        <span class="state-icon">${bieuTuong('trong', 15)}</span>
+        <p class="state-text">Collection chưa có thẻ hash nào.</p>
+      </div>`;
+      return;
+    }
+    const size = Math.max(1, Number(kichThuoc) || 8);
+    const tongTrang = Math.max(1, Math.ceil(danhSach.length / size));
+    const safePage = Math.min(tongTrang, Math.max(1, Number(trang) || 1));
+    const batDau = (safePage - 1) * size;
+    const slice = danhSach.slice(batDau, batDau + size);
+    slot.innerHTML = `
+      <div class="entry-list" data-collection-entry-list>${slice.map((muc) => this.theMucLuc(muc)).join('')}</div>
+      <div style="margin-top:10px">
+        ${taoThanhPhanTrang({
+          trang: safePage,
+          tongTrang,
+          batDau,
+          tongKetQua: danhSach.length,
+          kichThuoc: size,
+          nhan: 'thẻ hash',
+          khoa: 'hash-drawer-entries',
+          cacKichThuoc: [8, 16, 32],
+        })}
+      </div>`;
+    ganVienThuoc(slot);
+    if (animate) {
+      kichHoatChuyenTrang(slot.querySelector('[data-collection-entry-list]'), huong, false);
+    }
+  }
+
+  renderChiTiet({ collection, mucLuc, loi, dangTai, trangDrawer = 1, kichThuocDrawer = 8 }) {
     const drawer = document.getElementById('drawerChiTiet');
     if (!drawer) return;
+    const alreadyOpen = drawer.classList.contains('is-open');
 
     if (loi) {
       drawer.innerHTML = `
@@ -253,14 +311,9 @@ export class BoSuuTapHashView {
 
           <section>
             <div class="section-label"><span>Thẻ hash</span><span class="num">${so(danhSach.length)}</span></div>
-            ${dangTai
-              ? `<div class="skeleton" style="height:64px"></div>`
-              : danhSach.length === 0
-                ? `<div class="state state-inline">
-                     <span class="state-icon">${bieuTuong('trong', 15)}</span>
-                     <p class="state-text">Collection chưa có thẻ hash nào.</p>
-                   </div>`
-                : `<div class="entry-list">${danhSach.map((muc) => this.theMucLuc(muc)).join('')}</div>`}
+            <div data-collection-entries-slot>
+              ${dangTai ? `<div class="skeleton" style="height:64px"></div>` : ''}
+            </div>
           </section>
 
           <div class="divider"></div>
@@ -310,7 +363,10 @@ export class BoSuuTapHashView {
         </div>
       </div>`;
 
-    this.moDrawer();
+    if (!dangTai) {
+      this.veMucLucTrongDrawer(danhSach, trangDrawer, kichThuocDrawer, 'next', false);
+    }
+    if (!alreadyOpen) this.moDrawer();
   }
 
   theMucLuc(muc) {

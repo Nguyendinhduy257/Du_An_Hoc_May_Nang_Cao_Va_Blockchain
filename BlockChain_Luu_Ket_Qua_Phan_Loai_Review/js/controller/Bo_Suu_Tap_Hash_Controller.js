@@ -8,7 +8,13 @@ export class BoSuuTapHashController {
     this.model = new BoSuuTapHashModel();
     this.view = new BoSuuTapHashView();
     this.danhSach = [];
+    this.trang = 1;
+    this.kichThuoc = 6;
+    this.huong = 'next';
     this.dangChon = null;
+    this.mucLucCache = [];
+    this.trangDrawer = 1;
+    this.kichThuocDrawer = 8;
     this.daGanSuKien = false;
     this.canTaiLaiDanhSach = false;
   }
@@ -22,10 +28,20 @@ export class BoSuuTapHashController {
     try {
       const duLieu = await this.model.taiDanhSach();
       this.danhSach = Array.isArray(duLieu) ? duLieu : [];
-      this.view.render({ duLieu: this.danhSach });
+      this.veDanhSach(false);
     } catch (loi) {
       this.view.render({ loi: loi.message });
     }
+  }
+
+  veDanhSach(animatePage = false) {
+    this.view.render({
+      duLieu: this.danhSach,
+      trang: this.trang,
+      kichThuoc: this.kichThuoc,
+      huong: this.huong,
+      animatePage,
+    });
   }
 
   ganSuKien() {
@@ -47,6 +63,23 @@ export class BoSuuTapHashController {
   }
 
   async xuLyClick(suKien) {
+    const pgBtn = suKien.target.closest('[data-trang]');
+    if (pgBtn && !pgBtn.disabled) {
+      if (suKien.detail > 0) pgBtn.blur();
+      const owner = pgBtn.dataset.pgOwner || pgBtn.closest('.pagination-unified')?.dataset.pgKey || '';
+      const next = Math.max(1, Number(pgBtn.dataset.trang) || 1);
+      if (owner === 'hash-drawer-entries') {
+        const dir = next >= this.trangDrawer ? 'next' : 'prev';
+        this.trangDrawer = next;
+        this.view.veMucLucTrongDrawer(this.mucLucCache, this.trangDrawer, this.kichThuocDrawer, dir, true);
+      } else {
+        this.huong = next >= this.trang ? 'next' : 'prev';
+        this.trang = next;
+        this.veDanhSach(true);
+      }
+      return;
+    }
+
     const phanTu = suKien.target.closest('[data-hanh-dong]');
     if (!phanTu) return;
 
@@ -114,6 +147,25 @@ export class BoSuuTapHashController {
   }
 
   async xuLySubmit(suKien) {
+    const jumpForm = suKien.target.closest('[data-page-jump-form]');
+    if (jumpForm) {
+      suKien.preventDefault();
+      const owner = jumpForm.dataset.pgOwner || '';
+      const input = jumpForm.querySelector('[data-page-jump]');
+      const max = Math.max(1, Number(input?.dataset.max) || 1);
+      const next = Math.min(max, Math.max(1, Number(input?.value) || 1));
+      if (owner === 'hash-drawer-entries') {
+        const dir = next >= this.trangDrawer ? 'next' : 'prev';
+        this.trangDrawer = next;
+        this.view.veMucLucTrongDrawer(this.mucLucCache, this.trangDrawer, this.kichThuocDrawer, dir, true);
+      } else {
+        this.huong = next >= this.trang ? 'next' : 'prev';
+        this.trang = next;
+        this.veDanhSach(true);
+      }
+      return;
+    }
+
     const bieuMau = suKien.target.closest('[data-bieu-mau]');
     if (!bieuMau) return;
     suKien.preventDefault();
@@ -177,7 +229,9 @@ export class BoSuuTapHashController {
 
     try {
       const mucLuc = await this.model.taiMucLuc(id);
-      this.view.renderChiTiet({ collection, mucLuc: Array.isArray(mucLuc) ? mucLuc : [] });
+      this.mucLucCache = Array.isArray(mucLuc) ? mucLuc : [];
+      this.trangDrawer = 1;
+      this.view.renderChiTiet({ collection, mucLuc: this.mucLucCache, trangDrawer: this.trangDrawer, kichThuocDrawer: this.kichThuocDrawer });
       this.taiNguonMucLuc(document.getElementById('loaiMucLuc')?.value || 'batch');
     } catch (loi) {
       this.view.renderChiTiet({ collection, loi: loi.message });
@@ -188,9 +242,12 @@ export class BoSuuTapHashController {
     if (!this.dangChon) return;
     try {
       const mucLuc = await this.model.taiMucLuc(this.dangChon.id);
+      this.mucLucCache = Array.isArray(mucLuc) ? mucLuc : [];
       this.view.renderChiTiet({
         collection: this.dangChon,
-        mucLuc: Array.isArray(mucLuc) ? mucLuc : [],
+        mucLuc: this.mucLucCache,
+        trangDrawer: this.trangDrawer,
+        kichThuocDrawer: this.kichThuocDrawer,
       });
     } catch (loi) {
       this.view.renderChiTiet({ collection: this.dangChon, loi: loi.message });
@@ -232,6 +289,21 @@ export class BoSuuTapHashController {
   }
 
   xuLyChange(suKien) {
+    if (suKien.target.matches('[data-pg-size]')) {
+      const owner = suKien.target.dataset.pgOwner || '';
+      const newSize = Math.max(1, Number(suKien.target.value) || 6);
+      if (owner === 'hash-drawer-entries') {
+        this.kichThuocDrawer = newSize;
+        this.trangDrawer = 1;
+        this.view.veMucLucTrongDrawer(this.mucLucCache, 1, this.kichThuocDrawer, 'next', true);
+      } else {
+        this.kichThuoc = newSize;
+        this.trang = 1;
+        this.huong = 'next';
+        this.veDanhSach(true);
+      }
+      return;
+    }
     if (suKien.target.matches('[data-chon-loai]')) {
       this.taiNguonMucLuc(suKien.target.value || 'other');
     }

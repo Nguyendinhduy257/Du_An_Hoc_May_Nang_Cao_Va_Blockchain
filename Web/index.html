@@ -66,6 +66,24 @@
         <span class="menu-item-text">Trực quan hóa dữ liệu</span>
       </a>
 
+      <div class="menu-divider" role="separator"></div>
+
+      <a class="menu-item" id="menu-blockchain" href="/BlockChain_Luu_Ket_Qua_Phan_Loai_Review/Trang_Chinh.html"
+         title="Ứng dụng lưu vết Blockchain">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M12 3 4 7v5c0 5 3.4 8.5 8 9 4.6-.5 8-4 8-9V7l-8-4Zm-3 9 2 2 4-4"></path>
+        </svg>
+        <span class="menu-item-text">Ứng dụng Blockchain</span>
+      </a>
+
+      <a class="menu-item" id="menu-admin" href="/BlockChain_Luu_Ket_Qua_Phan_Loai_Review/roles/admin/index.html"
+         title="Quản trị sàn &amp; Duyệt ML">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+        </svg>
+        <span class="menu-item-text">Quản trị sàn (Admin)</span>
+      </a>
+
       <a class="menu-item" id="menu-marketplace" href="/marketplace/"
          title="Sàn giả lập review">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -209,7 +227,8 @@
   <main id="app">
 
     <!-- 5 thẻ nhóm + số review hữu ích -->
-    <section class="card" id="summary-card" hidden>
+    <section class="card" id="summary-card" data-web-collapse="web-summary"
+             data-collapse-summary="Độ phủ sóng 5 nhóm phân loại ML + luật" hidden>
       <div class="section-heading">
         <div>
           <h2>Kết quả phân loại</h2>
@@ -252,17 +271,39 @@
       </p>
     </section>
 
-    <!-- Chọn nguồn dữ liệu -->
+    <div class="web-stat-breathing" id="summary-breathing" aria-hidden="true"></div>
+
+    <!-- Chọn nguồn dữ liệu bằng thanh chế độ + Droplist cân đối -->
     <section class="card source-card">
-      <div class="source-tabs" role="tablist">
-        <button type="button" class="source-tab is-active" id="tab-demo">
-          Dữ liệu demo (tập test)
-        </button>
-        <button type="button" class="source-tab" id="tab-upload">
-          Tải file CSV của bạn
-        </button>
+      <div class="web-source-bar">
+        <div class="web-source-bar__info">
+          <span class="web-source-bar__eyebrow">Nguồn dữ liệu phân tích</span>
+          <p class="source-note" id="source-note"></p>
+        </div>
+
+        <div class="web-droplist" data-web-droplist="source">
+          <button type="button" class="web-droplist__trigger" id="source-droplist-btn"
+                  data-web-droplist-toggle aria-expanded="false" aria-haspopup="listbox">
+            <span class="web-droplist__icon" aria-hidden="true">&#9776;</span>
+            <span class="web-droplist__text">
+              <small>NGUỒN ĐANG CHỌN</small>
+              <strong id="web-source-drop-label">Dữ liệu demo (tập test)</strong>
+            </span>
+            <span class="web-droplist__chevron" aria-hidden="true">&#9662;</span>
+          </button>
+
+          <div class="web-droplist__menu" role="listbox" aria-label="Chọn nguồn dữ liệu">
+            <button type="button" class="source-tab web-droplist__item is-active" id="tab-demo">
+              <strong>Dữ liệu demo (tập test)</strong>
+              <span>Xem trước &amp; đối chiếu kết quả trên tập kiểm thử chuẩn</span>
+            </button>
+            <button type="button" class="source-tab web-droplist__item" id="tab-upload">
+              <strong>Tải file CSV của bạn</strong>
+              <span>Đọc file CSV, sửa trực tiếp trên bảng &amp; dự đoán hàng loạt</span>
+            </button>
+          </div>
+        </div>
       </div>
-      <p class="source-note" id="source-note"></p>
     </section>
 
     <!-- Thẻ demo hiện sẵn nhưng bảng review chỉ mở khi bấm nút. Không tự chạy
@@ -304,7 +345,7 @@
         </div>
 
         <div class="table-wrap" id="preview-table-wrap">
-          <table class="result-table">
+          <table class="result-table" id="preview-table">
             <thead>
               <tr>
                 <th>#</th><th>Nội dung review</th><th>Sao</th>
@@ -314,7 +355,8 @@
             <tbody id="preview-body"></tbody>
           </table>
         </div>
-        <p class="hint infinite-status" id="preview-table-status"></p>
+        <div class="web-pager-host" id="preview-pagination"></div>
+        <p class="hint infinite-status" id="preview-table-status" hidden></p>
 
         <div class="editor-actions">
           <button type="button" class="primary-button" id="preview-run-button">
@@ -367,14 +409,7 @@
         </table>
       </div>
 
-      <div class="editor-pager">
-        <button type="button" class="page-button" id="editor-prev">&lsaquo; Trước</button>
-        <span class="page-window" id="editor-page-numbers"></span>
-        <span class="page-label" id="editor-page-label"></span>
-        <form class="page-jump-form" id="editor-page-jump-form"><label for="editor-page-jump">Đến trang</label><input id="editor-page-jump" type="text" inputmode="numeric" pattern="[0-9]*" value="1"><span class="page-total"></span><button type="submit" class="page-button">Đi</button></form>
-        <button type="button" class="page-button" id="editor-next">Sau &rsaquo;</button>
-        <button type="button" class="page-button" id="editor-add">+ Thêm dòng</button>
-      </div>
+      <div class="editor-pager web-pager-host" id="editor-pager"></div>
 
       <label class="toggle">
         <input type="checkbox" id="translate-upload" checked>
@@ -393,7 +428,8 @@
     </section>
 
     <!-- Bảng phân bố 5 sao -->
-    <section class="card" id="star-card" hidden>
+    <section class="card" id="star-card" data-web-collapse="web-stars"
+             data-collapse-summary="So sánh phân bố 1–5 sao trước và sau khi lọc ML" hidden>
       <div class="section-heading">
         <div>
           <h2>Phân bố 5 sao</h2>
@@ -425,32 +461,29 @@
       <div class="active-filters" id="active-filters"></div>
       <p class="hint" id="table-count"></p>
 
-      <div class="table-wrap">
-        <table>
+      <div class="table-wrap" id="main-table-wrap">
+        <table id="main-result-table">
           <thead id="table-head"></thead>
           <tbody id="table-body"></tbody>
         </table>
       </div>
 
-      <div class="pagination" id="pagination">
-        <button type="button" class="page-button" id="page-first">&laquo; Đầu</button>
-        <button type="button" class="page-button" id="page-prev">&lsaquo; Trước</button>
-        <span class="page-window" id="page-numbers"></span>
-        <span class="page-label" id="page-label"></span>
-        <form class="page-jump-form" id="page-jump-form"><label for="page-jump">Đến trang</label><input id="page-jump" type="text" inputmode="numeric" pattern="[0-9]*" value="1"><span class="page-total"></span><button type="submit" class="page-button">Đi</button></form>
-        <button type="button" class="page-button" id="page-next">Sau &rsaquo;</button>
-        <button type="button" class="page-button" id="page-last">Cuối &raquo;</button>
-      </div>
+      <div class="pagination web-pager-host" id="pagination"></div>
     </section>
 
     <!-- Nhập review và gọi API -->
-    <section class="card" id="predict-card">
-      <h2>Thử nhập review của bạn</h2>
-      <p class="hint">
-        Nhập review bằng <strong>bất kỳ ngôn ngữ nào</strong>: server dịch sang
-        tiếng Anh trước rồi mới dự đoán. Bấm một nút mẫu để điền nhanh, rồi bấm
-        <strong>Phân tích</strong>.
-      </p>
+    <section class="card" id="predict-card" data-web-collapse="web-predict"
+             data-collapse-summary="Kiểm thử trực tiếp một câu review bất kỳ qua mô hình ML">
+      <div class="section-heading">
+        <div>
+          <h2>Thử nhập review của bạn</h2>
+          <p class="hint">
+            Nhập review bằng <strong>bất kỳ ngôn ngữ nào</strong>: server dịch sang
+            tiếng Anh trước rồi mới dự đoán. Bấm một nút mẫu để điền nhanh, rồi bấm
+            <strong>Phân tích</strong>.
+          </p>
+        </div>
+      </div>
       <p class="hint">
         Lưu ý: dịch máy tạo ra văn phong "máy sinh", nên câu đã dịch có xu hướng
         bị gọi là <strong>Giả</strong> cao hơn thực tế.
@@ -521,6 +554,7 @@
   <script src="../DuLieuDemo/data_meta.js"></script>
   <!-- csv.js phải nạp trước app.js: app.js dùng window.CsvTools để đọc/ghi CSV. -->
   <script src="csv.js"></script>
+  <script src="ui_enhance.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

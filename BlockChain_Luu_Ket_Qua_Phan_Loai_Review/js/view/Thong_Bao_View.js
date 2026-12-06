@@ -1,5 +1,6 @@
 // View Thông báo: hiển thị danh sách, chi tiết và đối chiếu dataset khi cần.
 import { thoat, ngay } from '../common/Dinh_Dang.js';
+import { taoThanhPhanTrang, ganVienThuoc, kichHoatChuyenTrang } from '../common/Phan_Trang.js';
 
 const NHAN_TRANG_THAI = {
   intact: 'Đang khớp bản gốc',
@@ -12,7 +13,7 @@ const NHAN_TRANG_THAI = {
 };
 
 export class ThongBaoView {
-  render({ dangTai, loi, duLieu, chiTietId, diff, diffDangTai, diffDangTaiThem, diffLoi, selectionState, bannerMessage }) {
+  render({ dangTai, loi, duLieu, chiTietId, diff, diffDangTai, diffDangTaiThem, diffLoi, selectionState, bannerMessage, trang = 1, kichThuoc = 8, huong = 'next', animatePage = false }) {
     const app = document.getElementById('app');
     if (!app) return;
     if (dangTai) {
@@ -34,6 +35,12 @@ export class ThongBaoView {
     }
     const items = Array.isArray(duLieu?.items) ? duLieu.items : (Array.isArray(duLieu) ? duLieu : []);
     const unread = Number(duLieu?.unread ?? items.filter((i) => !i.is_read).length) || 0;
+    const size = Math.max(1, Number(kichThuoc) || 8);
+    const tongTrang = Math.max(1, Math.ceil(items.length / size));
+    const safePage = Math.min(tongTrang, Math.max(1, Number(trang) || 1));
+    const batDau = (safePage - 1) * size;
+    const pageItems = items.slice(batDau, batDau + size);
+
     app.innerHTML = `
       <div class="stack notification-page">
         <div class="card notification-header-card hien-dan" style="--tre:0ms">
@@ -53,8 +60,8 @@ export class ThongBaoView {
         </div>
         <div class="notification-list-wrap" data-notification-list-wrap>
           ${items.length ? `
-            <div class="notification-list">
-              ${items.map((n, index) => this._item(n, {
+            <div class="notification-list" data-sys-notice-list>
+              ${pageItems.map((n, index) => this._item(n, {
                 isOpen: String(n.id) === String(chiTietId),
                 diff,
                 diffDangTai,
@@ -63,10 +70,26 @@ export class ThongBaoView {
                 selectionState,
               }, index)).join('')}
             </div>
+            <div class="card" style="margin-top:14px">
+              ${taoThanhPhanTrang({
+                trang: safePage,
+                tongTrang,
+                batDau,
+                tongKetQua: items.length,
+                kichThuoc: size,
+                nhan: 'thông báo',
+                khoa: 'sys-notifications',
+                cacKichThuoc: [8, 15, 30],
+              })}
+            </div>
           ` : this.khungTrong()}
         </div>
       </div>
       <div id="notification-confirm-root"></div>`;
+    ganVienThuoc(app);
+    if (animatePage) {
+      kichHoatChuyenTrang(app.querySelector('[data-sys-notice-list]'), huong, true);
+    }
   }
 
   khungTrong() {

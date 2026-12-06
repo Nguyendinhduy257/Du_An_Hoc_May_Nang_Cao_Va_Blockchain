@@ -1,30 +1,34 @@
-# Mạch Review — Review Provenance Registry
+# Mạch Review — Sàn thương mại giả lập ứng dụng Học máy & Blockchain
 
-Sàn giả lập chạy cùng Python server hiện có tại `/marketplace/`. Dữ liệu riêng được lưu trong các bảng `marketplace_*` của PostgreSQL `fakereview`; các bảng phân tích ML hiện tại không bị thay đổi.
+Sàn thương mại giả lập chạy cùng Python server tại `/marketplace/`, tích hợp chặt chẽ với bảng quản trị tại `/BlockChain_Luu_Ket_Qua_Phan_Loai_Review/roles/admin/index.html`. Dữ liệu sàn được lưu trong các bảng `marketplace_*` của PostgreSQL `fakereview`.
 
 ## Khởi chạy
 
-- Double-click `Chay_San_Gia_Lap.bat` tại repository root; hoặc
-- Chạy `python MaNguon\BlockChain\start_project.py` trong PowerShell từ bất kỳ thư mục nào.
+- Double-click `Chay_San_Gia_Lap.bat` tại thư mục gốc repository; hoặc
+- Chạy `python MaNguon\BlockChain\start_project.py` (hoặc `python MaNguon\BlockChain\api_server.py`) từ thư mục gốc.
 
-Quy trình hiển thị từng bước `[BOOT n/5]`; lỗi dừng có nhãn `[STOP:...]`. API in nhãn `[SAN:DB]`, `[SAN:CSV]`, `[SAN:SCAN]`, `[SAN:SIM]` để xác định tầng lỗi. Trang sàn: `http://127.0.0.1:8000/marketplace/`.
+Địa chỉ truy cập:
+- Giao diện Khách hàng mua sắm: `http://127.0.0.1:8000/marketplace/` (hoặc vai trò `Sàn mua hàng`)
+- Giao diện Quản trị viên (Admin): `http://127.0.0.1:8000/BlockChain_Luu_Ket_Qua_Phan_Loai_Review/roles/admin/index.html`
 
-## Tài khoản demo
+## Tài khoản mẫu
 
-- Admin: `admin@review.local` / `Admin@Review2026!`
-- Khách hàng: `khach@review.local` / `Review@1234`
+- **Quản trị sàn (Admin)**: `admin@marketplace.local` / `Admin@123`
+- **Khách hàng mẫu**: `khachhang@marketplace.local` / `KhachHang@123`
+- Hệ thống còn khởi tạo sẵn 60 tài khoản khách hàng định danh Blockchain (`khach01@blockchain-id.local` … `khach60@blockchain-id.local`) kèm địa chỉ ví `0x...` và mã băm định danh `identity_hash` SHA-256.
 
-Đổi mật khẩu demo nếu triển khai ra môi trường dùng chung. Tài khoản chỉ phục vụ bản giả lập localhost.
+## Vòng đời Phân loại Review bằng Học máy & Lưu vết Blockchain
 
-## Nguồn và vòng đời dữ liệu
-
-- Nạp một lần CSV gốc `DuLieuDeHoc\DuLieuTho\fake reviews dataset.csv`; các cột thiếu được thay bằng giá trị thân thiện theo trường, không ghi chuỗi “Mặc định”. Nhãn nguồn CSV được giữ riêng với dự đoán ML.
-- Mỗi 30 giây chạy quét trùng; nếu một nội dung chuẩn hóa xuất hiện hơn 3 lần, xóa bản review cũ nhất và giữ lại sự kiện/hash truy vết.
-- Bộ mô phỏng chạy chu kỳ tuần tự, cách nhau 5 giây: tạo/tái sử dụng tài khoản, thêm/tái sử dụng sản phẩm, cập nhật, xóa mềm sản phẩm cũ, đặt đơn, giao thành công, rồi tạo review lấy từ `train.csv` và phân loại bằng model hiện tại.
-- Review khách chỉ được gửi sau khi tài khoản đã đặt đơn và xác nhận nhận hàng. Mỗi mặt hàng trong đơn chỉ nhận một review.
-- Sản phẩm xóa mềm được giữ 30 ngày rồi xóa vật lý. Bản ghi đơn hàng giữ snapshot tên sản phẩm; sự kiện lưu hash và nội dung liên quan.
-- Tài khoản, sản phẩm, đơn hàng và review giả lập có giới hạn tương ứng 50, 40, 100 và 200 bản; thông báo và sự kiện vận hành cũ hơn 30 ngày được dọn. Lịch sử đánh dấu review giả, khiếu nại và dọn review trùng được giữ lại.
-
-## Giao diện
-
-Ảnh sản phẩm trong `assets/` được tái sử dụng từ thư mục Demo được chỉ định. Phần giao diện đã được chuyển thành HTML/CSS/JS tĩnh để phục vụ cùng API Python; ứng dụng ASP.NET nguồn không bị sửa.
+1. **Tạo mới / Khởi tạo sạch**:
+   - Đã khai tử hoàn toàn trình mô phỏng tự động để đảm bảo dữ liệu minh bạch, kiểm soát tuyệt đối.
+   - Bài review mới (từ CSV gốc hoặc khách hàng mua hàng xác nhận đã nhận và đánh giá) luôn khởi đầu ở trạng thái `not_processed`, chưa gắn tag phân loại (`ml_category = NULL`).
+2. **Quét sàn chạy ngầm (Admin)**:
+   - Admin kích hoạt **Quét sàn** để mô hình Học máy chạy ngầm theo lô trên các bài chưa quét (`not_processed`), phân loại dự kiến vào 5 nhóm quy tắc hiển thị & mô hình: `genuine` (Review thật · Hữu ích), `suspected_fake` (Nghi review giả), `suspected_bot_boost` (Nghi bot · Nâng sao), `spam_duplicate` (Spam · Trùng lặp), `low_content` (Ít nội dung).
+   - Các bài đã quét sẽ **không bị quét lại** ở các lần sau, bất kể được duyệt hay từ chối. Admin có nút **Gỡ & tạo lại toàn bộ Review** nếu muốn làm sạch và quét lại từ đầu.
+3. **Danh sách check sẵn & Phê duyệt gắn Tag (Admin)**:
+   - Khi quét ngầm hoàn tất, hệ thống gửi thông báo đính kèm đường dẫn mở danh sách dự đoán đã check sẵn (mặc định thu gọn 10 bài review, có liên kết xem toàn bộ review gắn cho từng sản phẩm).
+   - Admin bỏ check các bài không đồng ý (hệ thống đánh dấu **Từ chối quyết định ML**) rồi bấm **Phê duyệt** để chính thức gắn tag phân loại ML và cập nhật Merkle root v2.
+4. **Trải nghiệm Khách hàng trên trang sản phẩm**:
+   - Hiển thị rõ **Shop + Sản phẩm** kèm định danh Blockchain của Shop và lịch sử review mang tên từng khách hàng (`0x...` wallet & `identity_hash`).
+   - Mặc định lọc **Review hữu ích đã được Admin duyệt** cùng mức Rating & biểu đồ lọc **1–5 sao** tương ứng; đồng thời có tùy chọn **“Hiển thị tất cả”** để xem toàn bộ review (không phân biệt thật/giả/bot/spam/chưa duyệt) và đối chiếu mức Rating 1–5 sao của tất cả.
+   - Mặc định thu gọn **10 bài review** trên trang sản phẩm kèm đường dẫn mở toàn bộ review gắn cho sản phẩm đó.

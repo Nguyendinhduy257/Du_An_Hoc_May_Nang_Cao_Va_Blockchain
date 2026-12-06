@@ -94,6 +94,16 @@ MARKETPLACE_RAW_CSV_PATH = RAW_CSV_PATH
 MARKETPLACE_TRAIN_CSV_PATH = TRAIN_CSV_PATH
 BLOCKCHAIN_SAMPLE_BATCH_DIR = PROJECT_ROOT / "DuLieuDemo" / "BlockChain" / "BatchMau"
 
+# --- Sàn giả lập: hành vi dựa trên kết quả ML ---------------------------------
+# Mỗi cờ tách riêng để có thể quay lại hành vi cũ mà không cần sửa code.
+# Tắt MARKETPLACE_TRUSTED_RATING_ENABLED: điểm sản phẩm tính như cũ (mọi review).
+# Tắt MARKETPLACE_HIDE_SUSPECTED_REVIEWS: review bị nghi giả vẫn hiện mặc định.
+MARKETPLACE_TRUSTED_RATING_ENABLED = True
+MARKETPLACE_HIDE_SUSPECTED_REVIEWS = True
+# Phiên bản Merkle leaf cho batch mới. 1 = chỉ hash nội dung (batch cũ),
+# 2 = cam kết cả nhóm/tag ML + nhãn + xác suất + phiên bản model.
+MARKETPLACE_ML_LEAF_VERSION = 2
+
 # --- Notebook minh hoạ -------------------------------------------------------
 # run_all.py cần biết file nào phải chạy lại. Notebook/ nằm ngoài MaNguon/ nên
 # không suy ra được từ vị trí file mã nguồn.

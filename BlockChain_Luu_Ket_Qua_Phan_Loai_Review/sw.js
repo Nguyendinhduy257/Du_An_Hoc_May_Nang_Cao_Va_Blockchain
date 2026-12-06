@@ -1,5 +1,5 @@
 // Service Worker: cache giao diện tĩnh để khi mất kết nối 127.0.0.1 vẫn mở/reload được trang ngoại tuyến.
-const CACHE_NAME = 'trustreview-offline-shell-v1';
+const CACHE_NAME = 'trustreview-offline-shell-v3';
 
 const APP_SHELL = [
   './Trang_Chinh.html',
@@ -9,6 +9,10 @@ const APP_SHELL = [
   './Nguon_Goc.html',
   './Xac_Minh.html',
   './Thong_Bao.html',
+  './roles/admin/index.html',
+  './roles/admin/admin.css',
+  './roles/shopper/index.html',
+  './roles/shopper/shopper.css',
   './css/Giao_Dien.css',
   './css/pages/Trang_Chinh.css',
   './css/pages/Bo_Suu_Tap_Hash.css',
@@ -18,13 +22,17 @@ const APP_SHELL = [
   './css/pages/Xac_Minh.css',
   './css/pages/Thong_Bao.css',
   './js/Khoi_Tao.js',
+  './js/Khoi_Tao_Vai_Tro.js',
   './js/common/Bieu_Mau.js',
   './js/common/Bieu_Tuong.js',
   './js/common/Dinh_Dang.js',
   './js/common/Goi_API.js',
   './js/common/Hieu_Ung.js',
   './js/common/Khung_Giao_Dien.js',
+  './js/common/Khung_Vai_Tro.js',
   './js/common/Phan_Trang.js',
+  './js/controller/Admin_Controller.js',
+  './js/controller/Shopper_Controller.js',
   './js/controller/Trang_Chinh_Controller.js',
   './js/controller/Bo_Suu_Tap_Hash_Controller.js',
   './js/controller/Tap_Du_Lieu_Controller.js',

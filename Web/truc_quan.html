@@ -52,11 +52,11 @@
     </div>
 
     <nav class="menu-panel" id="main-menu" aria-label="Menu chính">
-      <a class="menu-item" id="menu-home" href="index.html" title="Về trang chủ review">
+      <a class="menu-item" id="menu-home" href="index.html" title="Trang chủ review">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
           <path d="M4 11.2 12 4l8 7.2M6.5 10v9h11v-9M10 19v-5h4v5"></path>
         </svg>
-        <span class="menu-item-text">Về trang chủ review</span>
+        <span class="menu-item-text">Trang chủ review</span>
       </a>
 
       <a class="menu-item is-active" id="menu-visualize" href="truc_quan.html"
@@ -65,6 +65,32 @@
           <path d="M3 20h18M5 20v-6M11 20V6M17 20v-9"></path>
         </svg>
         <span class="menu-item-text">Trực quan hóa dữ liệu</span>
+      </a>
+
+      <div class="menu-divider" role="separator"></div>
+
+      <a class="menu-item" id="menu-blockchain" href="/BlockChain_Luu_Ket_Qua_Phan_Loai_Review/Trang_Chinh.html"
+         title="Ứng dụng lưu vết Blockchain">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M12 3 4 7v5c0 5 3.4 8.5 8 9 4.6-.5 8-4 8-9V7l-8-4Zm-3 9 2 2 4-4"></path>
+        </svg>
+        <span class="menu-item-text">Ứng dụng Blockchain</span>
+      </a>
+
+      <a class="menu-item" id="menu-admin" href="/BlockChain_Luu_Ket_Qua_Phan_Loai_Review/roles/admin/index.html"
+         title="Quản trị sàn &amp; Duyệt ML">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+        </svg>
+        <span class="menu-item-text">Quản trị sàn (Admin)</span>
+      </a>
+
+      <a class="menu-item" id="menu-marketplace" href="/marketplace/"
+         title="Sàn giả lập review">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M4 9h16l-1.2 11H5.2L4 9ZM3 9l2-5h14l2 5M9 9v3a3 3 0 0 0 6 0V9"></path>
+        </svg>
+        <span class="menu-item-text">Sàn giả lập review</span>
       </a>
 
       <div class="menu-divider" role="separator"></div>
@@ -109,7 +135,11 @@
       <div class="kpi-grid" id="kpi-grid"></div>
     </section>
 
-    <section class="card viz-card">
+    <div class="web-stat-breathing" aria-hidden="true"></div>
+
+    <section class="card viz-card" id="viz-card-confusion"
+             data-web-collapse="viz-confusion"
+             data-collapse-summary="Bảng đối chiếu TP / FP / TN / FN trên tập kiểm thử">
       <div class="section-heading">
         <div>
           <h2>Ma trận nhầm</h2>
@@ -120,7 +150,9 @@
       <ul class="note-list" id="confusion-legend"></ul>
     </section>
 
-    <section class="card viz-card">
+    <section class="card viz-card" id="viz-card-histogram"
+             data-web-collapse="viz-histogram"
+             data-collapse-summary="Phân phối xác suất dự đoán giữa review Thật và Giả">
       <div class="section-heading">
         <div>
           <h2>Phân bố xác suất model gán nhãn Giả</h2>
@@ -134,7 +166,9 @@
       <div class="chart-box" id="histogram-chart"></div>
     </section>
 
-    <section class="card viz-card">
+    <section class="card viz-card" id="viz-card-threshold"
+             data-web-collapse="viz-threshold"
+             data-collapse-summary="Đường cong Precision / Recall / F1 theo ngưỡng xác thực">
       <div class="section-heading">
         <div>
           <h2>Chọn ngưỡng trên tập xác thực</h2>
@@ -148,7 +182,9 @@
       <div class="chart-box" id="curve-chart"></div>
     </section>
 
-    <section class="card viz-card">
+    <section class="card viz-card" id="viz-card-reliability"
+             data-web-collapse="viz-reliability"
+             data-collapse-summary="Đường chuẩn hóa xác suất Platt scaling (Brier &amp; ECE)">
       <div class="section-heading">
         <div>
           <h2>Độ tin cậy của xác suất</h2>
@@ -169,6 +205,7 @@
   </footer>
 
   <script src="../DuLieuDemo/data_meta.js"></script>
+  <script src="ui_enhance.js"></script>
   <script src="truc_quan.js"></script>
 </body>
 </html>

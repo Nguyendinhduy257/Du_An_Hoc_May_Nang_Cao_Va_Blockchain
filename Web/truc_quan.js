@@ -634,6 +634,36 @@ function renderTechnical(technical, meta) {
     ["Thực tế quan sát", themeColor("--chart-s3", "#2563eb")]
   ]);
   renderReliability(technical.metrics.calibration);
+
+  const cm = testMetrics.confusion_matrix;
+  const confCard = document.getElementById("viz-card-confusion");
+  if (confCard && cm) {
+    confCard.setAttribute(
+      "data-collapse-summary",
+      "TN " + countText(cm.tn) + " · TP " + countText(cm.tp) + " · FP " + countText(cm.fp) + " · FN " + countText(cm.fn)
+    );
+  }
+  const histCard = document.getElementById("viz-card-histogram");
+  if (histCard) {
+    histCard.setAttribute("data-collapse-summary", "Ngưỡng quyết định τ = " + meta.threshold);
+  }
+  const threshCard = document.getElementById("viz-card-threshold");
+  if (threshCard) {
+    threshCard.setAttribute(
+      "data-collapse-summary",
+      "F1 test = " + (testMetrics.f1 * 100).toFixed(2) + "% tại τ = " + meta.threshold
+    );
+  }
+  const relCard = document.getElementById("viz-card-reliability");
+  if (relCard && technical.metrics.calibration) {
+    relCard.setAttribute(
+      "data-collapse-summary",
+      "ECE " + technical.metrics.calibration.ece_before + " → " + technical.metrics.calibration.ece_after
+    );
+  }
+  if (window.WebUiEnhance && typeof window.WebUiEnhance.refreshCollapsibleCards === "function") {
+    window.WebUiEnhance.refreshCollapsibleCards(document);
+  }
 }
 
 document.addEventListener("DOMContentLoaded", function () {

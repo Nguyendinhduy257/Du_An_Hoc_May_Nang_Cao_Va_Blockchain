@@ -6,13 +6,21 @@ CREATE TABLE IF NOT EXISTS marketplace_users (
     password_hash TEXT NOT NULL,
     role TEXT NOT NULL DEFAULT 'customer' CHECK (role IN ('admin', 'customer')),
     account_kind TEXT NOT NULL DEFAULT 'sample' CHECK (account_kind IN ('sample', 'human', 'simulated', 'dataset')),
+    wallet_address TEXT,
+    identity_hash CHAR(64),
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE marketplace_users ADD COLUMN IF NOT EXISTS wallet_address TEXT;
+ALTER TABLE marketplace_users ADD COLUMN IF NOT EXISTS identity_hash CHAR(64);
 
 CREATE TABLE IF NOT EXISTS marketplace_products (
     id BIGSERIAL PRIMARY KEY,
     seller_id BIGINT REFERENCES marketplace_users(id) ON DELETE SET NULL,
+    shop_code TEXT,
+    shop_name TEXT NOT NULL DEFAULT 'TrustReview Official Store',
+    shop_wallet TEXT,
+    shop_hash CHAR(64),
     category TEXT NOT NULL DEFAULT 'Sản phẩm tổng hợp',
     name TEXT NOT NULL,
     description TEXT NOT NULL DEFAULT 'Thông tin sản phẩm đang được hoàn thiện.',
@@ -24,6 +32,10 @@ CREATE TABLE IF NOT EXISTS marketplace_products (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     deleted_at TIMESTAMPTZ
 );
+ALTER TABLE marketplace_products ADD COLUMN IF NOT EXISTS shop_code TEXT;
+ALTER TABLE marketplace_products ADD COLUMN IF NOT EXISTS shop_name TEXT NOT NULL DEFAULT 'TrustReview Official Store';
+ALTER TABLE marketplace_products ADD COLUMN IF NOT EXISTS shop_wallet TEXT;
+ALTER TABLE marketplace_products ADD COLUMN IF NOT EXISTS shop_hash CHAR(64);
 
 CREATE TABLE IF NOT EXISTS marketplace_orders (
     id BIGSERIAL PRIMARY KEY,
@@ -59,11 +71,33 @@ CREATE TABLE IF NOT EXISTS marketplace_reviews (
     ml_status TEXT NOT NULL DEFAULT 'not_processed' CHECK (ml_status IN ('not_processed', 'processed_real', 'processed_suspected_fake', 'error')),
     ml_probability NUMERIC(7,6),
     model_version TEXT,
+    ml_category TEXT,
+    ml_category_basis TEXT,
+    ml_flags JSONB,
+    ml_reason_codes JSONB,
+    ml_is_useful BOOLEAN,
+    moderation_status TEXT NOT NULL DEFAULT 'pending' CHECK (moderation_status IN ('pending', 'approved', 'rejected')),
+    moderated_by BIGINT REFERENCES marketplace_users(id) ON DELETE SET NULL,
+    moderated_at TIMESTAMPTZ,
+    moderation_note TEXT,
     registered_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     removed_at TIMESTAMPTZ,
     removed_reason TEXT,
     UNIQUE(source, source_row)
 );
+
+-- Cột thêm cho database đã tồn tại: chỉ bổ sung, không đổi/xóa cột cũ.
+ALTER TABLE marketplace_reviews ADD COLUMN IF NOT EXISTS ml_category TEXT;
+ALTER TABLE marketplace_reviews ADD COLUMN IF NOT EXISTS ml_proposed_category TEXT;
+ALTER TABLE marketplace_reviews ADD COLUMN IF NOT EXISTS ml_category_basis TEXT;
+ALTER TABLE marketplace_reviews ADD COLUMN IF NOT EXISTS ml_flags JSONB;
+ALTER TABLE marketplace_reviews ADD COLUMN IF NOT EXISTS ml_reason_codes JSONB;
+ALTER TABLE marketplace_reviews ADD COLUMN IF NOT EXISTS ml_is_useful BOOLEAN;
+ALTER TABLE marketplace_reviews ADD COLUMN IF NOT EXISTS ml_scanned_at TIMESTAMPTZ;
+ALTER TABLE marketplace_reviews ADD COLUMN IF NOT EXISTS moderation_status TEXT NOT NULL DEFAULT 'pending';
+ALTER TABLE marketplace_reviews ADD COLUMN IF NOT EXISTS moderated_by BIGINT REFERENCES marketplace_users(id) ON DELETE SET NULL;
+ALTER TABLE marketplace_reviews ADD COLUMN IF NOT EXISTS moderated_at TIMESTAMPTZ;
+ALTER TABLE marketplace_reviews ADD COLUMN IF NOT EXISTS moderation_note TEXT;
 
 CREATE TABLE IF NOT EXISTS marketplace_review_events (
     id BIGSERIAL PRIMARY KEY,
@@ -99,8 +133,12 @@ CREATE TABLE IF NOT EXISTS marketplace_prediction_batches (
     model_version TEXT NOT NULL,
     source TEXT NOT NULL DEFAULT 'model' CHECK (source IN ('model', 'csv', 'legacy')),
     review_count INTEGER NOT NULL DEFAULT 0 CHECK (review_count >= 0),
+    leaf_version SMALLINT NOT NULL DEFAULT 1,
+    merkle_root CHAR(64),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE marketplace_prediction_batches ADD COLUMN IF NOT EXISTS leaf_version SMALLINT NOT NULL DEFAULT 1;
+ALTER TABLE marketplace_prediction_batches ADD COLUMN IF NOT EXISTS merkle_root CHAR(64);
 
 CREATE TABLE IF NOT EXISTS marketplace_predictions (
     id BIGSERIAL PRIMARY KEY,
@@ -138,9 +176,13 @@ CREATE TABLE IF NOT EXISTS marketplace_complaints (
     content_snapshot TEXT NOT NULL,
     review_hash CHAR(64) NOT NULL,
     status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','reviewing','resolved','dismissed')),
+    resolution_note TEXT,
+    resolved_by BIGINT REFERENCES marketplace_users(id) ON DELETE SET NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     resolved_at TIMESTAMPTZ
 );
+ALTER TABLE marketplace_complaints ADD COLUMN IF NOT EXISTS resolution_note TEXT;
+ALTER TABLE marketplace_complaints ADD COLUMN IF NOT EXISTS resolved_by BIGINT REFERENCES marketplace_users(id) ON DELETE SET NULL;
 
 CREATE TABLE IF NOT EXISTS marketplace_favorites (
     user_id BIGINT NOT NULL REFERENCES marketplace_users(id) ON DELETE CASCADE,
@@ -160,17 +202,26 @@ CREATE TABLE IF NOT EXISTS marketplace_notifications (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
-CREATE TABLE IF NOT EXISTS marketplace_simulation_state (
-    singleton_id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (singleton_id = 1),
-    enabled BOOLEAN NOT NULL DEFAULT TRUE,
-    max_simulated_users INTEGER NOT NULL DEFAULT 50,
-    max_simulated_products INTEGER NOT NULL DEFAULT 40,
-    max_simulated_orders INTEGER NOT NULL DEFAULT 100,
-    last_cycle_at TIMESTAMPTZ,
-    last_scan_at TIMESTAMPTZ,
-    cycle_count BIGINT NOT NULL DEFAULT 0,
+-- Trạng thái Lưu/Ẩn của từng Admin cho Notification Orbit (đồng bộ qua database).
+CREATE TABLE IF NOT EXISTS marketplace_notification_state (
+    notification_id BIGINT NOT NULL REFERENCES marketplace_notifications(id) ON DELETE CASCADE,
+    admin_id BIGINT NOT NULL REFERENCES marketplace_users(id) ON DELETE CASCADE,
+    saved BOOLEAN NOT NULL DEFAULT FALSE,
+    hidden BOOLEAN NOT NULL DEFAULT FALSE,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (notification_id, admin_id)
+);
+
+DROP TABLE IF EXISTS marketplace_simulation_state CASCADE;
+
+CREATE TABLE IF NOT EXISTS marketplace_system_meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL DEFAULT '',
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+ALTER TABLE marketplace_reviews
+    ADD COLUMN IF NOT EXISTS scan_batch_id BIGINT REFERENCES marketplace_prediction_batches(id) ON DELETE SET NULL;
 
 CREATE TABLE IF NOT EXISTS blockchain_collections (
     id BIGSERIAL PRIMARY KEY,
@@ -218,6 +269,9 @@ CREATE TABLE IF NOT EXISTS blockchain_dataset_integrity (
 
 CREATE INDEX IF NOT EXISTS marketplace_products_active_idx ON marketplace_products(status, category);
 CREATE INDEX IF NOT EXISTS marketplace_reviews_active_idx ON marketplace_reviews(registered_at DESC) WHERE removed_at IS NULL;
+CREATE INDEX IF NOT EXISTS marketplace_reviews_ml_pending_idx ON marketplace_reviews(moderation_status, ml_status, product_id) WHERE removed_at IS NULL;
+CREATE INDEX IF NOT EXISTS marketplace_reviews_product_approved_idx ON marketplace_reviews(product_id, moderation_status, ml_category, rating) WHERE removed_at IS NULL;
+CREATE INDEX IF NOT EXISTS marketplace_reviews_user_idx ON marketplace_reviews(user_id, registered_at DESC) WHERE removed_at IS NULL;
 CREATE INDEX IF NOT EXISTS marketplace_reviews_hash_idx ON marketplace_reviews(normalized_hash, registered_at);
 CREATE INDEX IF NOT EXISTS marketplace_review_events_time_idx ON marketplace_review_events(occurred_at DESC);
 CREATE INDEX IF NOT EXISTS marketplace_provenance_review_idx ON marketplace_provenance(review_id, recorded_at DESC);

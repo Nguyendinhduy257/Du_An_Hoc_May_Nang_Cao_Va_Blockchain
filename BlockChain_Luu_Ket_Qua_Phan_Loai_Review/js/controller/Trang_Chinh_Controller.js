@@ -36,6 +36,14 @@ export class TrangChinhController {
       }
       const target=e.target.closest('[data-modal-type]'); if(target){this.modalState={type:target.dataset.modalType,category:target.dataset.category||'',batch_id:target.dataset.batch||'',offset:0,limit:10};await this.taiModal();}
     });
+    app.addEventListener('change',async e=>{
+      const sizeSelect=e.target.closest('[data-dashboard-modal] [data-pg-size]');
+      if(!sizeSelect||!this.modalState)return;
+      this.modalState.limit=Math.max(5,Number(sizeSelect.value)||10);
+      this.modalState.offset=0;
+      this.modalState.direction='next';
+      await this.taiModal();
+    });
     app.addEventListener('submit',async e=>{
       const form=e.target.closest('[data-page-jump-form]');
       if(!form||!this.modalState)return;
@@ -44,6 +52,14 @@ export class TrangChinhController {
       const target=Math.max(1,Math.min(Number(input?.dataset.max)||1,Number(input?.value)||1));
       this.modalState.direction=target>Math.floor(this.modalState.offset/this.modalState.limit)+1?'next':'prev';
       this.modalState.offset=(target-1)*this.modalState.limit;
+      await this.taiModal();
+    });
+    app.addEventListener('change', async e => {
+      const sizeSel = e.target.closest('[data-dashboard-modal] [data-pg-size]');
+      if (!sizeSel || !this.modalState) return;
+      this.modalState.limit = Math.max(1, Number(sizeSel.value) || 10);
+      this.modalState.offset = 0;
+      this.modalState.direction = 'next';
       await this.taiModal();
     });
     app.addEventListener('keydown',e=>{const row=e.target.closest('tr[data-modal-type]');if(row&&(e.key==='Enter'||e.key===' ')){e.preventDefault();row.click();}});

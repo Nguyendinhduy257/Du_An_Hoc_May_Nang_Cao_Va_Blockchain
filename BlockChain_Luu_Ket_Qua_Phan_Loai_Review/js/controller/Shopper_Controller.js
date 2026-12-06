@@ -34,13 +34,13 @@ export class ShopperController {
   }
 
   hienDangMo() {
-    this.root.innerHTML = '<div class="state state-inline"><span class="state-title">Đang kết nối sàn mua hàng…</span><p class="state-text">Chờ phản hồi từ /api/marketplace/session.</p></div>';
+    this.root.innerHTML = '<div class="state state-inline"><span class="state-title">Đang kết nối sàn mua hàng…</span><p class="state-text">Chờ phản hồi từ /api/marketplace/auth/me.</p></div>';
   }
 
   async kiemTraApi() {
     let response;
     try {
-      response = await fetch('/api/marketplace/session', { credentials: 'same-origin' });
+      response = await fetch('/api/marketplace/auth/me', { credentials: 'same-origin' });
     } catch {
       throw new Error('Chưa kết nối được API của sàn.');
     }

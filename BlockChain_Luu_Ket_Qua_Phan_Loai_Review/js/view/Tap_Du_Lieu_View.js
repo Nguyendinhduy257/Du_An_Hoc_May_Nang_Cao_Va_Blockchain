@@ -3,6 +3,7 @@
 import { API_BASE } from '../common/Goi_API.js';
 import { bieuTuong } from '../common/Bieu_Tuong.js';
 import { thoat, so, thoiDiem, rutGonHash } from '../common/Dinh_Dang.js';
+import { taoThanhPhanTrang, ganVienThuoc, kichHoatChuyenTrang } from '../common/Phan_Trang.js';
 
 function docBanGhi(muc) {
   return {
@@ -33,7 +34,7 @@ function trangThaiToanVen(status) {
 }
 
 export class TapDuLieuView {
-  render({ duLieu, loi, uploadState, scanMessage }) {
+  render({ duLieu, loi, uploadState, scanMessage, trang = 1, kichThuoc = 10, huong = 'next', animatePage = false }) {
     const app = document.getElementById('app');
     if (!app) return;
 
@@ -42,7 +43,11 @@ export class TapDuLieuView {
       return;
     }
     const danhSach = Array.isArray(duLieu) ? duLieu.map(docBanGhi) : [];
-    app.innerHTML = this.khungDanhSach(danhSach, uploadState, scanMessage);
+    app.innerHTML = this.khungDanhSach(danhSach, uploadState, scanMessage, trang, kichThuoc);
+    ganVienThuoc(app);
+    if (animatePage) {
+      kichHoatChuyenTrang(app.querySelector('[data-dataset-table]'), huong, true);
+    }
   }
 
   khungLoi(thongDiep) {
@@ -57,10 +62,15 @@ export class TapDuLieuView {
       </div>`;
   }
 
-  khungDanhSach(danhSach, uploadState = {}, scanMessage = '') {
+  khungDanhSach(danhSach, uploadState = {}, scanMessage = '', trang = 1, kichThuoc = 10) {
     const dangTheoDoi = danhSach.filter((item) => item.integrity !== 'unmanaged').length;
     const biThayDoi = danhSach.filter((item) => item.integrity !== 'intact' && item.integrity !== 'unmanaged').length;
     const soDong = danhSach.reduce((total, item) => total + item.soDong, 0);
+    const size = Math.max(1, Number(kichThuoc) || 10);
+    const tongTrang = Math.max(1, Math.ceil(danhSach.length / size));
+    const trangHienTai = Math.min(tongTrang, Math.max(1, Number(trang) || 1));
+    const batDau = (trangHienTai - 1) * size;
+    const danhSachTrang = danhSach.slice(batDau, batDau + size);
     const trangThaiDropzone = uploadState.kind === 'complete'
       ? ' is-complete'
       : uploadState.kind === 'error'
@@ -81,12 +91,15 @@ export class TapDuLieuView {
           </div>
         </section>
 
-        <section class="card dataset-upload hien-dan" style="--tre:65ms" aria-labelledby="dataset-upload-title">
+        <section class="card dataset-upload hien-dan" style="--tre:65ms" aria-labelledby="dataset-upload-title"
+                 data-collapse-card="dataset-upload-form" data-collapse-summary="Tải lên CSV bản gốc & tạo bản copy theo dõi SHA-256">
           <div class="dataset-upload__heading">
-            <span class="dataset-upload__icon">${bieuTuong('tap_du_lieu', 18)}</span>
-            <div>
-              <h2 class="card-title" id="dataset-upload-title">Đăng ký phiên bản CSV</h2>
-              <p class="card-sub">File tải lên trở thành bản gốc bất biến; hệ thống tính hash và tạo bản copy riêng để thử nghiệm.</p>
+            <div style="display:flex;align-items:flex-start;gap:12px;min-width:0">
+              <span class="dataset-upload__icon">${bieuTuong('tap_du_lieu', 18)}</span>
+              <div>
+                <h2 class="card-title" id="dataset-upload-title">Đăng ký phiên bản CSV</h2>
+                <p class="card-sub">File tải lên trở thành bản gốc bất biến; hệ thống tính hash và tạo bản copy riêng để thử nghiệm.</p>
+              </div>
             </div>
           </div>
 
@@ -133,6 +146,8 @@ export class TapDuLieuView {
           ${this.theChiSo('Sai lệch phát hiện', biThayDoi, 'Dataset cần được xem trong mục Thông báo', biThayDoi > 0, 290)}
         </section>
 
+        <div class="stat-breathing" aria-hidden="true"><span class="stat-breathing__line"></span></div>
+
         <section class="card dataset-table-card hien-dan" style="--tre:350ms">
           <div class="card-head">
             <div>
@@ -140,7 +155,18 @@ export class TapDuLieuView {
               <p class="card-sub">${so(soDong)} dòng dữ liệu · dữ liệu gốc không bị thay đổi khi chỉnh sửa bản copy · Khi sửa bằng Excel hãy lưu dạng <strong>CSV UTF-8 (*.csv)</strong> để tránh lỗi <code>???</code>.</p>
             </div>
           </div>
-          ${danhSach.length ? this.bangDanhSach(danhSach) : this.khungTrong()}
+          ${danhSach.length
+            ? `${this.bangDanhSach(danhSachTrang)}${taoThanhPhanTrang({
+                trang: trangHienTai,
+                tongTrang,
+                batDau,
+                tongKetQua: danhSach.length,
+                kichThuoc: size,
+                nhan: 'dataset',
+                khoa: 'dataset-list',
+                cacKichThuoc: [5, 10, 20, 50],
+              })}`
+            : this.khungTrong()}
         </section>
       </div>`;
   }
@@ -166,7 +192,7 @@ export class TapDuLieuView {
   bangDanhSach(danhSach) {
     return `
       <div class="table-wrap dataset-table-wrap">
-        <table class="table dataset-table">
+        <table class="table dataset-table" data-dataset-table>
           <thead>
             <tr>
               <th>Phiên bản / file</th>

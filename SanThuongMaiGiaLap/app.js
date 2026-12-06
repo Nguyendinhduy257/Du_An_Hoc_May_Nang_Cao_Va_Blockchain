@@ -1,127 +1,1527 @@
-const API='/api/marketplace';
-const state={user:null,products:[],orderTab:'orders',authMode:'login',toastTimer:null,toastHideTimer:null};
-let lastDatabaseStatus=null;
-const $=s=>document.querySelector(s);
-const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const money=value=>new Intl.NumberFormat('vi-VN',{style:'currency',currency:'VND',maximumFractionDigits:0}).format(Number(value||0));
-const when=value=>value?new Date(value).toLocaleString('vi-VN',{dateStyle:'short',timeStyle:'short'}):'Chưa ghi nhận';
-const labelStatus=s=>({placed:'Đang chuẩn bị',shipped:'Đang giao',delivered:'Đã nhận hàng',cancelled:'Đã hủy',processed_real:'Có vẻ đáng tin',processed_suspected_fake:'Cần Admin rà soát',not_processed:'Chưa phân loại',dataset_import:'Dữ liệu CSV',verified_purchase:'Đã xác minh đơn hàng'}[s]||s||'Đang cập nhật');
-async function api(path,options={}){const response=await fetch(API+path,{credentials:'same-origin',headers:{'Content-Type':'application/json',...(options.headers||{})},...options});let data={};try{data=await response.json()}catch{}if(!response.ok)throw new Error(data.error||`Yêu cầu lỗi (${response.status})`);return data}
-function dismissToast(){const node=$('#toast');clearTimeout(state.toastTimer);clearTimeout(state.toastHideTimer);node.classList.remove('show');node.classList.add('leaving');state.toastHideTimer=setTimeout(()=>{node.classList.remove('leaving');if(node.hidePopover&&node.matches(':popover-open'))node.hidePopover()},150)}
-function toast(message){const node=$('#toast');$('.toast-message').textContent=message;clearTimeout(state.toastTimer);clearTimeout(state.toastHideTimer);node.classList.remove('leaving');if(node.showPopover&&!node.matches(':popover-open'))node.showPopover();requestAnimationFrame(()=>node.classList.add('show'));state.toastTimer=setTimeout(dismissToast,5000)}
-function setUser(user){state.user=user;const button=$('#account-button');button.textContent=user?user.name.split(' ')[0]:'Đăng nhập';$('.admin-only').classList.toggle('hidden',!user||user.role!=='admin');renderAccountMenu();}
-function renderAccountMenu(){const box=$('#account-menu');if(!state.user){box.classList.add('hidden');return}box.innerHTML=`<strong>${escapeHtml(state.user.name)}</strong><span>${escapeHtml(state.user.email)} · ${state.user.role==='admin'?'Quản trị viên':'Khách hàng'}</span><button data-account-action="orders">Đơn hàng của tôi</button><button data-account-action="favorites">Sản phẩm yêu thích</button>${state.user.role==='admin'?'<button data-account-action="admin">Mở bảng quản trị</button>':''}<button data-account-action="logout">Đăng xuất</button>`}
-async function refreshSession(){try{const data=await api('/session');setUser(data.user)}catch(error){$('#db-status').innerHTML='<i style="background:#b84f43"></i> CSDL chưa sẵn sàng';throw error}}
-async function loadProducts(){const params=new URLSearchParams();const values={q:$('#q').value.trim(),category:$('#category').value,sort:$('#sort').value,min_price:$('#min-price').value,max_price:$('#max-price').value,min_rating:$('#min-rating').value};Object.entries(values).forEach(([k,v])=>v&&params.set(k,v));const data=await api('/products?'+params.toString());state.products=data.products;const select=$('#category');const previous=select.value;select.innerHTML='<option value="">Tất cả danh mục</option>'+data.categories.map(c=>`<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');select.value=previous;renderProducts(data.products);$('#results-label').textContent=`${data.products.length} sản phẩm hiển thị`;$('#hero-count').textContent=`${Number(data.review_total).toLocaleString('vi-VN')} review có nguồn gốc được ghi nhận`;}
-function renderProducts(products){const grid=$('#product-grid');if(!products.length){grid.innerHTML='<div class="empty-state">Không tìm thấy sản phẩm phù hợp. Hãy thử đổi từ khóa hoặc bộ lọc.</div>';return}grid.innerHTML=products.map(p=>`<article class="product-card"><div class="product-image-wrap" data-product="${p.id}"><img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.name)}" loading="lazy" onerror="this.onerror=null;this.src='/marketplace/assets/no-image.png'"><button class="favorite-button ${p.favorite?'saved':''}" data-favorite="${p.id}" aria-label="${p.favorite?'Gỡ yêu thích':'Thêm yêu thích'}">${p.favorite?'♥':'♡'}</button></div><div class="product-info"><p class="product-category">${escapeHtml(p.category)}</p><h3 class="product-title">${escapeHtml(p.name)}</h3><div class="product-meta"><span class="rating">★ ${Number(p.rating).toFixed(1)}</span><span>${p.review_count} review</span></div><div class="product-price">${money(p.price)}</div><div class="product-actions"><button class="button button-dark" data-buy="${p.id}">Mua sản phẩm</button><button class="outline-action" data-product="${p.id}">Xem review</button></div></div></article>`).join('')}
-function showView(name){if(name==='admin'){window.location.href='/BlockChain_Luu_Ket_Qua_Phan_Loai_Review/roles/admin/index.html';return}document.querySelectorAll('.view').forEach(v=>v.classList.add('hidden'));$(`#${name}-view`).classList.remove('hidden');document.querySelectorAll('.store-nav-link').forEach(b=>b.classList.toggle('active',b.dataset.view===name));if(name==='orders')loadOrders(state.orderTab);if(name==='admin')loadAdmin()}
-function showAuth(){state.authMode='login';$('#auth-title').textContent='Đăng nhập';$('#register-name-wrap').classList.add('hidden');$('#auth-mode').textContent='Tạo tài khoản khách hàng';$('#auth-password').autocomplete='current-password';$('#auth-dialog').showModal()}
-function showRegister(){state.authMode='register';$('#auth-title').textContent='Tạo tài khoản';$('#register-name-wrap').classList.remove('hidden');$('#auth-mode').textContent='Đã có tài khoản? Đăng nhập';$('#auth-password').autocomplete='new-password'}
-async function openProduct(id){try{const data=await api('/product?id='+id);const p=data.product;if(!p){toast('Sản phẩm không còn tồn tại');return}$('#product-detail').innerHTML=`<div class="product-detail-layout"><div class="detail-photo"><img src="${escapeHtml(p.image)}" alt="${escapeHtml(p.name)}" onerror="this.onerror=null;this.src='/marketplace/assets/no-image.png'"></div><div class="detail-body"><p class="product-category">${escapeHtml(p.category)}</p><h2>${escapeHtml(p.name)}</h2><p>${escapeHtml(p.description)}</p><div class="detail-price">${money(p.price)}</div><div class="detail-actions"><button class="button button-dark" data-buy="${p.id}">Đặt mua</button><button class="outline-action" data-favorite="${p.id}">♡ Yêu thích</button></div></div><div class="detail-reviews"><h3>Review &amp; nguồn gốc (${data.reviews.length} gần nhất)</h3>${data.reviews.length?data.reviews.map(r=>`<article class="review-card"><div class="product-meta"><span>${'★'.repeat(r.rating)}${'☆'.repeat(5-r.rating)} · ${escapeHtml(r.author)}</span><span class="source-label ${r.ml_status==='processed_suspected_fake'?'fake':''}">${escapeHtml(r.source==='csv'?'Nguồn CSV':r.source==='simulation'?'Mô phỏng':'Khách hàng')}</span></div><p>${escapeHtml(r.content)}</p><small>${escapeHtml(labelStatus(r.verification_status))} · ${escapeHtml(labelStatus(r.ml_status))} · Bản ghi #${r.id} · Hash ${escapeHtml(r.hash||'đang cập nhật')} · ${when(r.registered_at)}</small><button class="text-button" data-complain="${r.id}">Báo cáo review</button>${r.source==='csv'&&r.source_label?`<span class="source-label">Nhãn nguồn: ${escapeHtml(r.source_label)}</span>`:''}</article>`).join(''):'<p class="no-data">Chưa có review cho sản phẩm này.</p>'}</div></div>`;$('#product-dialog').showModal()}catch(error){toast(error.message)}}
-async function buyProduct(id){try{const result=await api('/orders/place',{method:'POST',body:JSON.stringify({product_id:id})});$('#product-dialog').close();toast(`Đã tạo đơn #${result.order_id}. Xác nhận đã nhận hàng để gửi review.`);showView('orders')}catch(error){if(error.message.includes('Đăng nhập'))showAuth();else toast(error.message)}}
-async function toggleFavorite(id){if(!state.user){showAuth();return}const icon=document.querySelector(`.favorite-button[data-favorite="${id}"]`);if(icon){icon.classList.remove('is-pulsing');void icon.offsetWidth;icon.classList.add('is-pulsing');setTimeout(()=>icon.classList.remove('is-pulsing'),560)}try{const result=await api('/favorites/toggle',{method:'POST',body:JSON.stringify({product_id:id})});toast(result.saved?'Đã thêm vào yêu thích':'Đã gỡ khỏi yêu thích');await loadProducts()}catch(error){toast(error.message)}}
-async function loadOrders(tab='orders'){state.orderTab=tab;document.querySelectorAll('[data-order-tab]').forEach(b=>b.classList.toggle('selected',b.dataset.orderTab===tab));const box=$('#orders-list');if(!state.user){$('#orders-hint').textContent='Đăng nhập để tiếp tục';box.innerHTML='<div class="no-data">Đăng nhập hoặc tạo tài khoản để xem đơn hàng và lưu yêu thích.<br><button class="button button-dark" style="margin-top:15px" onclick="document.querySelector(\'#account-button\').click()">Đăng nhập</button></div>';return}try{if(tab==='favorites'){const data=await api('/favorites');$('#orders-hint').textContent=`${data.products.length} sản phẩm đã lưu`;box.innerHTML=data.products.length?data.products.map(p=>`<article class="order-card"><div><h3>${escapeHtml(p.name)}</h3><p>${escapeHtml(p.category)} · ${money(p.price)}</p></div><div class="order-actions"><button class="outline-action" data-product="${p.id}">Xem sản phẩm</button><button class="button button-dark" data-buy="${p.id}">Mua sản phẩm</button></div></article>`).join(''):'<div class="no-data">Danh sách yêu thích đang trống.</div>';return}const data=await api('/orders');$('#orders-hint').textContent=`${data.orders.length} đơn hàng`;box.innerHTML=data.orders.length?data.orders.map(o=>`<article class="order-card"><div><h3>Đơn #${o.id} · ${escapeHtml(o.product_name)}</h3><p>${money(o.total)} · Đặt lúc ${when(o.placed_at)}</p><span class="status-tag">${escapeHtml(labelStatus(o.status))}</span></div><div class="order-actions">${o.status==='placed'||o.status==='shipped'?`<button class="button button-light" data-delivery="${o.item_id}">Xác nhận đã nhận</button>`:''}${o.status==='delivered'&&!o.reviewed?`<button class="button button-dark" data-review="${o.item_id}">Viết review</button>`:''}${o.reviewed?'<span class="status-tag">Đã gửi review</span>':''}</div></article>`).join(''):'<div class="no-data">Bạn chưa có đơn hàng. Chọn một sản phẩm để bắt đầu.</div>'}catch(error){toast(error.message)}}
-async function loadAdmin(){if(!state.user||state.user.role!=='admin')return;try{const d=await api('/admin/dashboard');const s=d.stats;$('#simulation-toggle').checked=d.simulation.enabled;$('#admin-stats').innerHTML=[['Tài khoản',s.users],['Sản phẩm đang bán',s.products],['Đơn hàng',s.orders],['Review còn hiệu lực',s.reviews],['Cần rà soát',s.suspected],['Thông báo chưa đọc',s.unread]].map(x=>`<div class="stat-card"><span>${x[0]}</span><b>${Number(x[1]).toLocaleString('vi-VN')}</b></div>`).join('');$('#notification-list').innerHTML=d.notifications.length?d.notifications.map(n=>`<article class="notice ${n.read?'':'unread'}"><span class="notice-mark">${n.type.includes('review')?'R':n.type.includes('order')?'Đ':n.type.includes('product')?'S':'•'}</span><div><b>${escapeHtml(n.title)}</b><p>${escapeHtml(n.message)}</p><time>${when(n.created_at)} ${n.entity_id?`· #${n.entity_id}`:''}</time></div></article>`).join(''):'<div class="no-data">Chưa có thông báo.</div>';$('#admin-products').innerHTML=d.products.map(p=>`<tr><td>${escapeHtml(p.name)}${p.simulated?' <small>· Mô phỏng</small>':''}</td><td>${escapeHtml(p.category)}</td><td>${money(p.price)}</td><td>${escapeHtml(p.status)}</td><td>${p.status==='active'?`<button class="table-action" data-edit-product="${p.id}" data-name="${escapeHtml(p.name)}" data-price="${p.price}">Sửa</button><button class="table-action danger" data-delete-product="${p.id}">Ẩn</button>`:'<span class="muted">Dọn sau 30 ngày</span>'}</td></tr>`).join('');$('#admin-reviews').innerHTML=d.reviews.map(r=>`<article class="admin-review"><div><small>#${r.id} · ${escapeHtml(r.source)} · ${escapeHtml(labelStatus(r.ml_status))}${r.source_label?` · Nhãn nguồn ${escapeHtml(r.source_label)}`:''} · ${when(r.registered_at)}</small><p>${escapeHtml(r.content.slice(0,280))}${r.content.length>280?'…':''}</p></div>${r.ml_status==='processed_suspected_fake'?'<span class="source-label fake">Cần rà soát</span>':`<button class="table-action flag" data-flag-review="${r.id}">Đánh dấu giả</button>`}</article>`).join('')||'<div class="no-data">Chưa có review.</div>';const cd=await api('/admin/complaints');$('#admin-complaints').innerHTML=cd.complaints.map(c=>`<article class="admin-review"><div><small>Khiếu nại #${c.id} · Review #${c.review_id} · ${escapeHtml(c.submitted_by)} · ${when(c.created_at)}</small><p><b>${escapeHtml(c.reason)}</b></p><p>${escapeHtml(c.content.slice(0,240))}</p></div><span class="source-label">${escapeHtml(c.status)}</span></article>`).join('')||'<div class="no-data">Chưa có khiếu nại.</div>';$('#orders-hint').textContent=`Mô phỏng: ${d.simulation.cycle_count} chu kỳ · Quét trùng: ${when(d.simulation.last_scan_at)}`}catch(error){toast(error.message)}}
-async function loadAudit(){try{const d=await api('/admin/audit');$('#audit-list').innerHTML=d.events.map(e=>`<div class="audit-row"><span>${when(e.at)}</span><b>${escapeHtml(e.type)}</b><code>${escapeHtml(JSON.stringify(e.details).slice(0,190))}</code></div>`).join('')||'<div class="no-data">Chưa có sự kiện.</div>'}catch(e){toast(e.message)}}
-async function verifyProvenance(){const status=$('#provenance-result');status.textContent='Đang kiểm tra…';try{const d=await api('/admin/provenance/verify');status.textContent=d.valid?`Hợp lệ · ${d.records_checked.toLocaleString('vi-VN')} bản ghi · hash cuối ${String(d.latest_hash||'').slice(0,12)}…`:`Có sai lệch ở bản ghi ${d.invalid_record_ids.join(', ')}`;status.style.color=d.valid?'#1d654f':'#a43d35'}catch(e){status.textContent=e.message;status.style.color='#a43d35'}}
-async function refreshHealth(){
-  try{
-    const data=await fetch('/api/health').then(response=>response.json());
-    const recovered=lastDatabaseStatus===false&&data.database;
-    lastDatabaseStatus=data.database;
-    $('#db-status').innerHTML=`<i style="background:${data.database?'#59a982':'#b84f43'}"></i> ${data.database?'PostgreSQL hoạt động':'CSDL gián đoạn'}`;
-    if(!recovered)return;
-    try{
-      await refreshSession();
-      await loadProducts();
-      if(!$('#orders-view').classList.contains('hidden'))await loadOrders(state.orderTab);
-      if(!$('#admin-view').classList.contains('hidden'))await loadAdmin();
-    }catch(error){
-      toast(error.message);
+(() => {
+  'use strict';
+
+  const TOKEN_KEY = 'marketplace_token';
+  const FALLBACK_IMG = '/marketplace/assets/no-image.png';
+
+  const TAG_INFO = {
+    genuine: { label: 'Review thật · Hữu ích', cls: 'tag-genuine' },
+    suspected_fake: { label: 'Nghi review giả', cls: 'tag-fake' },
+    suspected_bot_boost: { label: 'Nghi bot · Nâng sao', cls: 'tag-bot' },
+    spam_duplicate: { label: 'Spam · Trùng lặp', cls: 'tag-spam' },
+    low_content: { label: 'Ít nội dung', cls: 'tag-low' },
+  };
+
+  const pillMemory = new Map();
+
+  const state = {
+    token: localStorage.getItem(TOKEN_KEY) || '',
+    user: null,
+    authMode: 'login',
+    activeView: 'store',
+    orderTab: 'orders',
+    products: [],
+    categories: [],
+    shops: [],
+    ratingBasis: 'useful',
+
+    // Phân trang Lưới sản phẩm (MVC style)
+    productPager: { page: 1, size: 12, direction: 'next' },
+
+    // Phân trang Đơn hàng / Yêu thích (MVC style)
+    ordersRaw: [],
+    favoritesRaw: [],
+    orderPager: { page: 1, size: 6, direction: 'next' },
+
+    // Trạng thái xem chi tiết sản phẩm (Mặc định: Review hữu ích đã được Admin duyệt, thu gọn 10 bài)
+    currentProductId: null,
+    detailFilterMode: 'useful',
+    detailStar: 'all',
+    currentDetail: null,
+
+    // Phân trang server cho hộp thoại Xem toàn bộ review gắn cho sản phẩm
+    allReviewsPager: { page: 1, size: 10, direction: 'next' },
+    allReviewsMeta: null,
+
+    // Phân trang server cho hộp thoại Hồ sơ Blockchain & Lịch sử review khách hàng
+    currentCustomerId: null,
+    customerPager: { page: 1, size: 10, direction: 'next' },
+  };
+
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+
+  function esc(val) {
+    return String(val ?? '').replace(/[&<>"']/g, (ch) => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;',
+    }[ch]));
+  }
+
+  function shortHex(val, head = 8, tail = 6) {
+    const s = String(val || '').trim();
+    if (!s) return '—';
+    if (s.length <= head + tail + 3) return s;
+    return `${s.slice(0, head)}…${s.slice(-tail)}`;
+  }
+
+  function money(v) {
+    return `${new Intl.NumberFormat('vi-VN').format(Math.round(Number(v || 0)))} ₫`;
+  }
+
+  function stars(n) {
+    const r = Math.max(0, Math.min(5, Math.round(Number(n || 0))));
+    return '★'.repeat(r) + '☆'.repeat(5 - r);
+  }
+
+  function fmtDate(v) {
+    if (!v) return '';
+    const d = new Date(v);
+    return Number.isNaN(d.getTime()) ? String(v) : d.toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' });
+  }
+
+  /* ---------- Bộ phân trang MVC thống nhất (đồng bộ với Phan_Trang.js) ---------- */
+  function taoThanhPhanTrang({
+    trang = 1,
+    tongTrang = 1,
+    batDau = 0,
+    tongKetQua = 0,
+    kichThuoc = 10,
+    nhan = 'kết quả',
+    khoa = 'default',
+    chonKichThuoc = true,
+    cacKichThuoc = [10, 20, 50],
+  }) {
+    const safeTotalPages = Math.max(1, Number(tongTrang) || 1);
+    const safePage = Math.min(safeTotalPages, Math.max(1, Number(trang) || 1));
+    const safeTotalItems = Math.max(0, Number(tongKetQua) || 0);
+    const safeSize = Math.max(1, Number(kichThuoc) || 10);
+
+    const hienThi = new Set(
+      [1, safeTotalPages, safePage - 1, safePage, safePage + 1].filter((p) => p >= 1 && p <= safeTotalPages)
+    );
+    if (safePage <= 2 && safeTotalPages >= 4) hienThi.add(3);
+    if (safePage >= safeTotalPages - 1 && safeTotalPages >= 4) hienThi.add(safeTotalPages - 2);
+
+    const pages = [...hienThi].filter((p) => p >= 1 && p <= safeTotalPages).sort((a, b) => a - b);
+    const buttons = [];
+    let truoc = 0;
+    for (const p of pages) {
+      if (p - truoc > 1) {
+        buttons.push('<span class="pg-ellipsis" aria-hidden="true">•••</span>');
+      }
+      const isAct = p === safePage;
+      buttons.push(
+        `<button type="button" class="pg-number${isAct ? ' is-active' : ''}" data-trang="${p}" data-pg-owner="${khoa}" aria-label="Trang ${p}" aria-current="${isAct ? 'page' : 'false'}">${p}</button>`
+      );
+      truoc = p;
     }
-  }catch{
-    lastDatabaseStatus=false;
-    $('#db-status').innerHTML='<i style="background:#b84f43"></i> Server gián đoạn';
+
+    const dau = safeTotalItems > 0 ? Math.min(batDau + 1, safeTotalItems) : 0;
+    const cuoi = safeTotalItems > 0 ? Math.min(batDau + safeSize, safeTotalItems) : 0;
+    const sizeOptions = [...new Set([...cacKichThuoc, safeSize])].sort((a, b) => a - b);
+
+    const sizeSelectorHtml = chonKichThuoc
+      ? `
+        <label class="pg-size-box" title="Số mục hiển thị trên mỗi trang">
+          <span>Hiển thị</span>
+          <select class="pg-size-select" data-pg-size data-pg-owner="${khoa}" aria-label="Số ${esc(nhan)} mỗi trang">
+            ${sizeOptions.map((sz) => `<option value="${sz}" ${sz === safeSize ? 'selected' : ''}>${sz} / trang</option>`).join('')}
+          </select>
+        </label>`
+      : '';
+
+    const showEdgeButtons = safeTotalPages > 3;
+    const jumpFormHtml = safeTotalPages > 1
+      ? `
+        <form class="pg-jump-form" data-page-jump-form data-pg-owner="${khoa}">
+          <label for="pg-jump-${khoa}">Đến trang</label>
+          <input id="pg-jump-${khoa}" type="text" inputmode="numeric" pattern="[0-9]*"
+                 data-max="${safeTotalPages}" value="${safePage}" data-page-jump aria-label="Nhập số trang">
+          <span class="pg-jump-total">/ ${safeTotalPages}</span>
+          <button class="pg-go" type="submit">Đi</button>
+        </form>`
+      : '<span class="pg-single-tag">Trang 1 / 1</span>';
+
+    return `
+      <nav class="pagination-unified" data-pg-key="${khoa}" data-pg-page="${safePage}" aria-label="Phân trang ${esc(nhan)}">
+        <div class="pg-cluster pg-cluster--meta">
+          <span class="pg-summary">
+            Đang xem <b>${dau}–${cuoi}</b> trên <b>${new Intl.NumberFormat('vi-VN').format(safeTotalItems)}</b> ${esc(nhan)}
+          </span>
+          ${sizeSelectorHtml}
+        </div>
+
+        <div class="pg-cluster pg-cluster--nav">
+          ${showEdgeButtons ? `
+            <button class="pg-step pg-step--edge" type="button" data-trang="1" data-pg-owner="${khoa}" ${safePage <= 1 ? 'disabled' : ''} aria-label="Trang đầu">«</button>
+          ` : ''}
+          <button class="pg-step" type="button" data-trang="${safePage - 1}" data-pg-owner="${khoa}" ${safePage <= 1 ? 'disabled' : ''} aria-label="Trang trước">‹</button>
+          <div class="pg-window">
+            <span class="pg-active-pill" aria-hidden="true"></span>
+            ${buttons.join('')}
+          </div>
+          <button class="pg-step" type="button" data-trang="${safePage + 1}" data-pg-owner="${khoa}" ${safePage >= safeTotalPages ? 'disabled' : ''} aria-label="Trang sau">›</button>
+          ${showEdgeButtons ? `
+            <button class="pg-step pg-step--edge" type="button" data-trang="${safeTotalPages}" data-pg-owner="${khoa}" ${safePage >= safeTotalPages ? 'disabled' : ''} aria-label="Trang cuối">»</button>
+          ` : ''}
+        </div>
+
+        <div class="pg-cluster pg-cluster--jump">
+          ${jumpFormHtml}
+        </div>
+
+        <span class="pg-processing" aria-hidden="true"></span>
+      </nav>
+    `;
   }
-}
-document.addEventListener('click',async e=>{
-  const target=e.target.closest('button,[data-product]');
-  if(!target)return;
-  if(target.dataset.view){showView(target.dataset.view);return}
-  if(target.dataset.product){openProduct(target.dataset.product);return}
-  if(target.dataset.buy){buyProduct(target.dataset.buy);return}
-  if(target.dataset.favorite){toggleFavorite(target.dataset.favorite);return}
-  if(target.dataset.delivery){
-    try{
-      await api('/orders/confirm-delivery',{method:'POST',body:JSON.stringify({order_item_id:target.dataset.delivery})});
-      toast('Đã xác nhận nhận hàng. Bạn có thể gửi review.');
-      loadOrders();
-    }catch(error){toast(error.message)}
-    return;
+
+  function ganVienThuoc(goc = document) {
+    if (!goc) return;
+    goc.querySelectorAll('.pagination-unified').forEach((nav) => {
+      const windowEl = nav.querySelector('.pg-window');
+      const pill = nav.querySelector('.pg-active-pill');
+      const active = nav.querySelector('.pg-number.is-active');
+      if (!windowEl || !pill || !active) return;
+
+      const key = nav.dataset.pgKey || 'default';
+      const x = active.offsetLeft;
+      const w = active.offsetWidth;
+      const old = pillMemory.get(key);
+
+      windowEl.style.position = 'relative';
+      pill.classList.remove('is-glow');
+
+      if (old && (old.x !== x || old.w !== w) && w > 0) {
+        pill.classList.remove('is-ready');
+        pill.style.width = `${old.w}px`;
+        pill.style.transform = `translateX(${old.x}px)`;
+        pill.getBoundingClientRect();
+        requestAnimationFrame(() => {
+          pill.classList.add('is-ready');
+          pill.style.width = `${w}px`;
+          pill.style.transform = `translateX(${x}px)`;
+        });
+        pill.addEventListener(
+          'transitionend',
+          (ev) => {
+            if (ev.propertyName === 'transform') pill.classList.add('is-glow');
+          },
+          { once: true }
+        );
+      } else if (w > 0) {
+        pill.style.width = `${w}px`;
+        pill.style.transform = `translateX(${x}px)`;
+        requestAnimationFrame(() => pill.classList.add('is-ready'));
+      }
+
+      if (w > 0) {
+        pillMemory.set(key, { x, w });
+      }
+    });
   }
-  if(target.dataset.review){$('#review-order-item').value=target.dataset.review;$('#review-dialog').showModal();return}
-  if(target.dataset.complain){$('#complaint-review-id').value=target.dataset.complain;$('#complaint-dialog').showModal();return}
-  if(target.dataset.orderTab){loadOrders(target.dataset.orderTab);return}
-  if(target.dataset.accountAction){
-    $('#account-menu').classList.add('hidden');
-    if(target.dataset.accountAction==='logout'){
-      try{
-        await api('/logout',{method:'POST',body:'{}'});
-      }catch(error){
-        toast(`Không thể đăng xuất: ${error.message}`);
+
+  function kichHoatChuyenTrang(vungChua, huong = 'next', scrollMode = 'none') {
+    if (!vungChua) return;
+    const dir = huong === 'prev' ? 'prev' : 'next';
+    vungChua.removeAttribute('data-page-transition');
+    void vungChua.offsetWidth;
+    vungChua.dataset.direction = dir;
+    vungChua.dataset.pageTransition = 'true';
+
+    vungChua.querySelectorAll('.product-card, .review-card, .order-card').forEach((el, idx) => {
+      el.style.setProperty('--row-delay', `${Math.min(idx, 11) * 24}ms`);
+    });
+
+    if (scrollMode === 'window') {
+      const target = $('#catalog') || vungChua;
+      const rect = target.getBoundingClientRect();
+      if (rect.top < 0) {
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    } else if (scrollMode === 'container') {
+      vungChua.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }
+
+  function setPagerLoading(key, loading) {
+    $$(`.pagination-unified[data-pg-key="${key}"]`).forEach((nav) => {
+      nav.classList.toggle('is-processing', Boolean(loading));
+    });
+  }
+
+  /* ---------- Highlight & vạch trượt cho thanh menu cửa hàng ---------- */
+  function syncTopNavIndicator() {
+    const nav = $('.top-nav');
+    if (!nav) return;
+    const active = nav.querySelector('.store-nav-link.active');
+    let bar = nav.querySelector('.top-nav-indicator');
+    if (!active) {
+      if (bar) bar.style.opacity = '0';
+      return;
+    }
+    if (!bar) {
+      bar = document.createElement('span');
+      bar.className = 'top-nav-indicator';
+      bar.setAttribute('aria-hidden', 'true');
+      nav.appendChild(bar);
+    }
+    bar.style.opacity = '1';
+    bar.style.width = `${active.offsetWidth}px`;
+    bar.style.transform = `translateX(${active.offsetLeft}px)`;
+  }
+
+  let toastTimer = null;
+  function toast(msg) {
+    const el = $('#toast');
+    const textEl = el?.querySelector('.toast-message');
+    if (!el || !textEl) return;
+    textEl.textContent = msg;
+    el.classList.remove('leaving');
+    el.classList.add('show');
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => {
+      el.classList.add('leaving');
+      window.setTimeout(() => el.classList.remove('show', 'leaving'), 180);
+    }, 3600);
+  }
+
+  async function api(path, options = {}) {
+    const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
+    if (state.token) headers.Authorization = `Bearer ${state.token}`;
+    const res = await fetch(`/api/marketplace${path}`, { ...options, headers });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || `Lỗi kết nối (${res.status})`);
+    }
+    return data;
+  }
+
+  function renderMlBadge(review) {
+    if (review.moderation_status === 'approved' && review.ml_category) {
+      const info = TAG_INFO[review.ml_category] || { label: review.ml_category, cls: 'tag-low' };
+      return `<span class="ml-tag ${info.cls}">✓ Tag ML: ${esc(info.label)}</span>`;
+    }
+    if (review.moderation_status === 'rejected') {
+      return '<span class="ml-tag tag-rejected">Admin từ chối gắn tag ML</span>';
+    }
+    return '<span class="ml-tag tag-pending">Chưa gắn tag ML (Chờ Admin duyệt)</span>';
+  }
+
+  function updateAccountUi() {
+    const btn = $('#account-button');
+    const menu = $('#account-menu');
+    const adminLink = $('#admin-console-link');
+    if (!btn || !menu) return;
+
+    if (state.user) {
+      btn.textContent = state.user.display_name;
+      if (adminLink) {
+        adminLink.classList.toggle('hidden', state.user.role !== 'admin');
+      }
+      menu.innerHTML = `
+        <strong>${esc(state.user.display_name)}</strong>
+        <span>${esc(state.user.email)}</span>
+        <div class="account-chain-box">
+          <small>Ví Blockchain: <code>${esc(shortHex(state.user.wallet_address, 8, 6))}</code></small>
+          <small>Identity Hash: <code>${esc(shortHex(state.user.identity_hash, 8, 6))}</code></small>
+        </div>
+        <button type="button" data-menu-action="my-profile">Hồ sơ &amp; lịch sử review của tôi</button>
+        <button type="button" data-menu-action="my-orders">Đơn hàng &amp; viết review</button>
+        ${state.user.role === 'admin'
+          ? '<button type="button" data-menu-action="open-admin">Mở Bảng Quản trị ML &amp; Provenance ↗</button>'
+          : ''}
+        <button type="button" data-menu-action="logout">Đăng xuất</button>
+      `;
+    } else {
+      btn.textContent = 'Đăng nhập';
+      if (adminLink) adminLink.classList.add('hidden');
+      menu.classList.add('hidden');
+      menu.innerHTML = '';
+    }
+    requestAnimationFrame(syncTopNavIndicator);
+  }
+
+  function switchView(view) {
+    state.activeView = view;
+    $('#store-view')?.classList.toggle('hidden', view !== 'store');
+    $('#orders-view')?.classList.toggle('hidden', view !== 'orders');
+    $$('.store-nav-link[data-view]').forEach((b) => {
+      const isAct = b.dataset.view === view;
+      b.classList.toggle('active', isAct);
+      if (isAct) b.setAttribute('aria-current', 'page');
+      else b.removeAttribute('aria-current');
+    });
+
+    // Đồng bộ luôn với Sidebar trái nếu đang nhúng trong trang vai trò Sàn mua hàng
+    const targetHref = view === 'orders' ? '#orders-view' : '#store-view';
+    $$('.sidebar .nav-link[href^="#"]').forEach((link) => {
+      const isAct = link.getAttribute('href') === targetHref;
+      link.classList.toggle('is-active', isAct);
+      if (isAct) link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
+    });
+
+    requestAnimationFrame(syncTopNavIndicator);
+    if (view === 'orders') {
+      state.orderPager.page = 1;
+      loadOrdersOrFavorites();
+    }
+  }
+
+  async function loadProducts() {
+    const q = $('#q')?.value.trim() || '';
+    const shopCode = $('#shop-filter')?.value || '';
+    const category = $('#category')?.value || '';
+    const ratingBasis = $('#rating-basis')?.value || 'useful';
+    const sort = $('#sort')?.value || 'newest';
+    const minPrice = $('#min-price')?.value || '';
+    const maxPrice = $('#max-price')?.value || '';
+    const minRating = $('#min-rating')?.value || '0';
+
+    state.ratingBasis = ratingBasis;
+    state.productPager.page = 1;
+    state.productPager.direction = 'next';
+    setPagerLoading('store-products', true);
+
+    const qs = new URLSearchParams({ rating_basis: ratingBasis, sort });
+    if (q) qs.set('q', q);
+    if (shopCode) qs.set('shop_code', shopCode);
+    if (category) qs.set('category', category);
+    if (minPrice) qs.set('min_price', minPrice);
+    if (maxPrice) qs.set('max_price', maxPrice);
+    if (Number(minRating) > 0) qs.set('min_rating', minRating);
+
+    const data = await api(`/products?${qs.toString()}`);
+    state.products = data.products || [];
+    state.categories = data.categories || [];
+    state.shops = data.shops || [];
+
+    const statusDot = $('#db-status');
+    if (statusDot) statusDot.innerHTML = '<i></i> Đã kết nối ML &amp; Sổ Hash';
+
+    const catSelect = $('#category');
+    if (catSelect && catSelect.options.length <= 1) {
+      state.categories.forEach((c) => {
+        const opt = document.createElement('option');
+        opt.value = c;
+        opt.textContent = c;
+        catSelect.append(opt);
+      });
+      catSelect.value = category;
+    }
+
+    const shopSelect = $('#shop-filter');
+    if (shopSelect && shopSelect.options.length <= 1) {
+      state.shops.forEach((s) => {
+        const opt = document.createElement('option');
+        opt.value = s.code;
+        opt.textContent = s.name;
+        shopSelect.append(opt);
+      });
+      shopSelect.value = shopCode;
+    }
+
+    const totalUseful = state.products.reduce((acc, p) => acc + (p.useful_review_count || 0), 0);
+    const totalAll = state.products.reduce((acc, p) => acc + (p.all_review_count || 0), 0);
+    const heroCount = $('#hero-count');
+    if (heroCount) {
+      heroCount.textContent = totalUseful > 0
+        ? `${new Intl.NumberFormat('vi-VN').format(totalUseful)} bài hữu ích / ${new Intl.NumberFormat('vi-VN').format(totalAll)} tổng review`
+        : `${new Intl.NumberFormat('vi-VN').format(totalAll)} bài review gốc (Đang chờ Admin quét & duyệt ML)`;
+    }
+
+    const label = $('#results-label');
+    if (label) {
+      const modeLabel = ratingBasis === 'all' ? 'Hiển thị tất cả review' : 'Chỉ tính Review hữu ích đã được Admin duyệt';
+      label.textContent = `Tìm thấy ${state.products.length} sản phẩm · Chế độ sao: ${modeLabel}`;
+    }
+
+    renderProductGrid(false);
+  }
+
+  function renderProductGrid(animatePage = false) {
+    const grid = $('#product-grid');
+    const pagerSlot = $('#product-pagination');
+    if (!grid) return;
+
+    if (state.products.length === 0) {
+      grid.innerHTML = '<div class="empty-state">Không tìm thấy sản phẩm nào khớp bộ lọc. Hãy bấm "Đặt lại bộ lọc".</div>';
+      if (pagerSlot) pagerSlot.innerHTML = '';
+      return;
+    }
+
+    const size = Math.max(1, Number(state.productPager.size) || 12);
+    const totalPages = Math.max(1, Math.ceil(state.products.length / size));
+    const page = Math.min(totalPages, Math.max(1, Number(state.productPager.page) || 1));
+    state.productPager.page = page;
+    const start = (page - 1) * size;
+    const visibleProducts = state.products.slice(start, start + size);
+
+    grid.innerHTML = visibleProducts.map((p) => {
+      let ratingHtml = '';
+      if (state.ratingBasis === 'all') {
+        ratingHtml = `<span class="rating">★ ${p.all_rating.toFixed(1)}</span><span>Tất cả: ${p.all_review_count} review</span>`;
+      } else if (p.useful_review_count > 0) {
+        ratingHtml = `<span class="rating">★ ${p.useful_rating.toFixed(1)}</span><span>${p.useful_review_count} hữu ích (Tổng ${p.all_review_count})</span>`;
+      } else {
+        ratingHtml = `<span class="rating is-waiting">☆ Chờ duyệt ML</span><span>${p.all_review_count} review gốc</span>`;
+      }
+
+      return `
+        <article class="product-card">
+          <div class="product-image-wrap" data-open-product="${p.id}">
+            <img src="${esc(p.image_url || FALLBACK_IMG)}" alt="${esc(p.name)}" loading="lazy"
+                 onerror="this.onerror=null;this.src='${FALLBACK_IMG}'">
+            <button class="favorite-button ${p.is_favorite ? 'saved' : ''}" type="button"
+                    data-toggle-fav="${p.id}" aria-label="Lưu yêu thích">♥</button>
+          </div>
+          <div class="product-info">
+            <div class="product-shop-badge" title="Gian hàng định danh Blockchain: ${esc(p.shop_wallet || '')}">
+              🏪 ${esc(p.shop_name)}
+            </div>
+            <p class="product-category">${esc(p.category)}</p>
+            <h3 class="product-title" data-open-product="${p.id}" style="cursor:pointer">${esc(p.name)}</h3>
+            <div class="product-meta">${ratingHtml}</div>
+            <div class="product-price">${money(p.price)}</div>
+            <div class="product-actions">
+              <button class="button button-dark" type="button" data-buy-product="${p.id}">Mua ngay</button>
+              <button class="outline-action" type="button" data-open-product="${p.id}">Xem Review ML</button>
+            </div>
+          </div>
+        </article>
+      `;
+    }).join('');
+
+    if (pagerSlot) {
+      pagerSlot.innerHTML = taoThanhPhanTrang({
+        trang: page,
+        tongTrang: totalPages,
+        batDau: start,
+        tongKetQua: state.products.length,
+        kichThuoc: size,
+        nhan: 'sản phẩm',
+        khoa: 'store-products',
+        cacKichThuoc: [8, 12, 24, 50],
+      });
+      ganVienThuoc(pagerSlot);
+    }
+
+    if (animatePage) {
+      kichHoatChuyenTrang(grid, state.productPager.direction, 'window');
+    }
+  }
+
+  async function openProductModal(productId, filterMode = 'useful', star = 'all') {
+    state.currentProductId = Number(productId);
+    state.detailFilterMode = filterMode;
+    state.detailStar = star;
+
+    const dlg = $('#product-dialog');
+    const box = $('#product-detail');
+    if (!dlg || !box) return;
+    if (!dlg.open) dlg.showModal();
+    box.innerHTML = '<div class="no-data" style="margin:24px">Đang tải thông tin Shop, sản phẩm và bộ lọc Học máy…</div>';
+
+    const qs = new URLSearchParams({
+      id: String(state.currentProductId),
+      filter_mode: state.detailFilterMode,
+      star: String(state.detailStar),
+      review_limit: '10',
+      review_offset: '0',
+    });
+    const d = await api(`/product?${qs.toString()}`);
+    state.currentDetail = d;
+    renderProductDetailDom(d);
+  }
+
+  function renderStarBars(stats, selectedStar, actionAttr) {
+    const total = Math.max(1, stats.total || 0);
+    return [5, 4, 3, 2, 1].map((s) => {
+      const cnt = (stats.stars && stats.stars[String(s)]) || 0;
+      const pct = stats.total > 0 ? Math.round((cnt / total) * 100) : 0;
+      const isSelected = String(selectedStar) === String(s);
+      return `
+        <button type="button" class="star-bar-row ${isSelected ? 'is-selected' : ''}" ${actionAttr}="${s}">
+          <span class="star-bar-label">${s} sao</span>
+          <span class="star-bar-track"><i style="width:${pct}%"></i></span>
+          <span class="star-bar-count">${cnt}</span>
+        </button>
+      `;
+    }).join('');
+  }
+
+  function renderSingleReviewCard(r, shopName, productName) {
+    return `
+      <article class="review-card">
+        <div class="review-card__top">
+          <div class="reviewer-identity">
+            <button type="button" class="reviewer-name-btn" data-open-customer="${r.user_id || ''}"
+                    title="Bấm để xem định danh Blockchain & toàn bộ lịch sử review mang tên ${esc(r.author)}">
+              👤 ${esc(r.author)}
+            </button>
+            <code class="wallet-chip" title="Địa chỉ ví Blockchain của người dùng">${esc(shortHex(r.author_wallet, 8, 5))}</code>
+            ${r.verification_status === 'verified_purchase'
+              ? '<span class="verified-buy-chip">✓ Đã mua từ Shop</span>'
+              : '<span class="dataset-chip">Dữ liệu sàn</span>'}
+          </div>
+          <div class="review-card__badges">
+            ${renderMlBadge(r)}
+          </div>
+        </div>
+
+        <div class="review-card__rating-line">
+          <span class="rating">${stars(r.rating)}</span>
+          <b>${r.rating}/5 sao</b>
+          <span class="review-shop-ref">tại <b>${esc(shopName)}</b> · ${esc(productName)}</span>
+        </div>
+
+        <p class="review-card__content">${esc(r.content)}</p>
+
+        ${(r.ml_reasons || []).length ? `
+          <div class="review-ml-reasons">🤖 Phân tích ML: ${esc(r.ml_reasons.join(' · '))}</div>
+        ` : ''}
+
+        <div class="review-card__foot">
+          <small>
+            Review #${r.id} · ${esc(fmtDate(r.registered_at))} ·
+            SHA-256: <code>${esc(shortHex(r.normalized_hash, 10, 6))}</code>
+          </small>
+          <div class="review-card__actions">
+            ${r.user_id ? `
+              <button type="button" class="text-button mini-link" data-open-customer="${r.user_id}">
+                Lịch sử review của ${esc(r.author)}
+              </button>
+            ` : ''}
+            <button type="button" class="text-button mini-link danger-link" data-report-review="${r.id}">
+              Báo cáo review
+            </button>
+          </div>
+        </div>
+      </article>
+    `;
+  }
+
+  function renderProductDetailDom(d) {
+    const box = $('#product-detail');
+    if (!box) return;
+
+    const isAllMode = d.filter_mode === 'all';
+    const activeStats = d.active_stats || (isAllMode ? d.all_stats : d.useful_stats);
+    const tc = d.tag_counts || {};
+    const canReviewItem = (d.eligible_review_items || [])[0];
+
+    box.innerHTML = `
+      <div class="product-detail-layout">
+        <div class="detail-photo">
+          <img src="${esc(d.image_url || FALLBACK_IMG)}" alt="${esc(d.name)}"
+               onerror="this.onerror=null;this.src='${FALLBACK_IMG}'">
+        </div>
+        <div class="detail-body">
+          <div class="shop-identity-card">
+            <div>
+              <span class="shop-eyebrow">GIAN HÀNG ĐỊNH DANH BLOCKCHAIN</span>
+              <strong>🏪 ${esc(d.shop_name)}</strong>
+            </div>
+            <div class="shop-chain-codes">
+              <small>Ví Shop: <code>${esc(shortHex(d.shop_wallet, 10, 6))}</code></small>
+              <small>Shop Hash: <code>${esc(shortHex(d.shop_hash, 10, 6))}</code></small>
+            </div>
+          </div>
+
+          <p class="eyebrow" style="margin-top:14px">${esc(d.category)}</p>
+          <h2>${esc(d.name)}</h2>
+          <p class="muted" style="font-size:13px;line-height:1.6">${esc(d.description)}</p>
+
+          <div class="ml-rating-compare">
+            <div class="ml-score-card ${!isAllMode ? 'is-active' : ''}">
+              <span>★ Rating Hữu ích (ML đã duyệt)</span>
+              <strong>${d.useful_stats.total > 0 ? `${d.useful_stats.avg_rating.toFixed(2)} / 5` : 'Chưa duyệt'}</strong>
+              <small>${d.useful_stats.total} review thật hữu ích</small>
+            </div>
+            <div class="ml-score-card ${isAllMode ? 'is-active' : ''}">
+              <span>☆ Rating Hiển thị tất cả</span>
+              <strong>${d.all_stats.total > 0 ? `${d.all_stats.avg_rating.toFixed(2)} / 5` : '0.0 / 5'}</strong>
+              <small>Toàn bộ ${d.all_stats.total} review (gồm giả/bot/spam/chưa duyệt)</small>
+            </div>
+          </div>
+
+          <div class="detail-price">${money(d.price)}</div>
+          <div class="detail-actions">
+            <button class="button button-dark" type="button" data-buy-product="${d.id}">Mua ngay sản phẩm</button>
+            ${canReviewItem ? `
+              <button class="button button-light" type="button" data-write-review="${canReviewItem.order_item_id}">
+                Viết review đơn #${canReviewItem.order_id}
+              </button>
+            ` : ''}
+          </div>
+        </div>
+
+        <div class="detail-reviews">
+          <div class="detail-reviews__head">
+            <div>
+              <p class="eyebrow">HỖ TRỢ MUA SẮM BỞI MÔ HÌNH HỌC MÁY</p>
+              <h3>Đánh giá sản phẩm &amp; Phân bổ 1–5 sao</h3>
+            </div>
+            <button type="button" class="view-all-reviews-link" data-open-all-reviews="${d.id}">
+              Xem toàn bộ ${d.filtered_review_total} bài review theo bộ lọc (Tổng SP: ${d.all_stats.total}) →
+            </button>
+          </div>
+
+          <div class="ml-filter-tabs" role="tablist" aria-label="Bộ lọc phân loại Học máy">
+            <button type="button" class="ml-filter-pill ${d.filter_mode === 'useful' ? 'is-active' : ''}" data-detail-mode="useful">
+              ✓ Mặc định: Review hữu ích (${tc.genuine || 0})
+            </button>
+            <button type="button" class="ml-filter-pill ${d.filter_mode === 'all' ? 'is-active' : ''}" data-detail-mode="all">
+              Hiển thị tất cả (${d.all_stats.total || 0})
+            </button>
+            <button type="button" class="ml-filter-pill ${d.filter_mode === 'suspected_fake' ? 'is-active' : ''}" data-detail-mode="suspected_fake">
+              Nghi giả (${tc.suspected_fake || 0})
+            </button>
+            <button type="button" class="ml-filter-pill ${d.filter_mode === 'suspected_bot_boost' ? 'is-active' : ''}" data-detail-mode="suspected_bot_boost">
+              Nghi bot/boost (${tc.suspected_bot_boost || 0})
+            </button>
+            <button type="button" class="ml-filter-pill ${d.filter_mode === 'spam_duplicate' ? 'is-active' : ''}" data-detail-mode="spam_duplicate">
+              Spam/Trùng lặp (${tc.spam_duplicate || 0})
+            </button>
+            <button type="button" class="ml-filter-pill ${d.filter_mode === 'low_content' ? 'is-active' : ''}" data-detail-mode="low_content">
+              Ít nội dung (${tc.low_content || 0})
+            </button>
+          </div>
+
+          <div class="star-filter-panel">
+            <div class="star-filter-summary">
+              <span class="star-big-score">${activeStats.total > 0 ? activeStats.avg_rating.toFixed(1) : '—'}</span>
+              <div class="rating">${stars(activeStats.avg_rating)}</div>
+              <small>
+                ${d.filter_mode === 'all'
+                  ? `Tính trên TẤT CẢ ${activeStats.total} bài review`
+                  : (d.filter_mode === 'useful'
+                    ? `Tính trên ${activeStats.total} Review hữu ích đã duyệt`
+                    : `Tính trên ${activeStats.total} bài thuộc nhóm đang chọn`)}
+              </small>
+              ${d.selected_star ? `
+                <button type="button" class="clear-star-btn" data-detail-star="all">Bỏ lọc ${d.selected_star} sao ×</button>
+              ` : ''}
+            </div>
+            <div class="star-bars-list">
+              ${renderStarBars(activeStats, d.selected_star || 'all', 'data-detail-star')}
+            </div>
+          </div>
+
+          ${d.reviews.length === 0 ? `
+            <div class="no-data" style="margin-top:14px">
+              ${d.filter_mode === 'useful' && (d.all_stats.total || 0) > 0 && (tc.approved_total || 0) === 0
+                ? `Sản phẩm đang có <b>${d.all_stats.total}</b> bài review gốc chưa được Admin quét/phê duyệt tag ML. Bạn có thể bấm <b>“Hiển thị tất cả (${d.all_stats.total})”</b> ở trên để xem toàn bộ trước khi duyệt, hoặc đăng nhập Admin để Quét sàn &amp; Phê duyệt.`
+                : 'Không có bài review nào khớp mức sao / bộ lọc hiện tại.'}
+            </div>
+          ` : `
+            <div class="collapsed-reviews-note">
+              Đang thu gọn hiển thị <b>${d.reviews.length}</b> bài đầu trên tổng <b>${d.filtered_review_total}</b> bài review khớp bộ lọc.
+            </div>
+            <div class="review-list-wrap">
+              ${d.reviews.map((r) => renderSingleReviewCard(r, d.shop_name, d.name)).join('')}
+            </div>
+            ${d.filtered_review_total > d.reviews.length ? `
+              <div class="expand-all-reviews-box">
+                <button type="button" class="button button-light full-button" data-open-all-reviews="${d.id}">
+                  Hiển thị toàn bộ ${d.filtered_review_total} bài review gắn cho sản phẩm “${esc(d.name)}” (có phân trang) →
+                </button>
+              </div>
+            ` : ''}
+          `}
+        </div>
+      </div>
+    `;
+  }
+
+  async function openAllReviewsDialog(productId, resetPage = true, animate = false) {
+    state.currentProductId = Number(productId);
+    const dlg = $('#all-reviews-dialog');
+    const body = $('#all-reviews-body');
+    if (!dlg || !body) return;
+    if (!dlg.open) dlg.showModal();
+
+    if (resetPage) {
+      state.allReviewsPager.page = 1;
+      state.allReviewsPager.direction = 'next';
+      if (!body.children.length) {
+        body.innerHTML = '<div class="no-data">Đang tải toàn bộ danh sách review gắn cho sản phẩm…</div>';
+      }
+    }
+
+    setPagerLoading('store-all-reviews', true);
+    const size = Math.max(1, Number(state.allReviewsPager.size) || 10);
+    const offset = (Math.max(1, Number(state.allReviewsPager.page) || 1) - 1) * size;
+
+    const qs = new URLSearchParams({
+      id: String(productId),
+      filter_mode: state.detailFilterMode,
+      star: String(state.detailStar),
+      review_limit: String(size),
+      review_offset: String(offset),
+    });
+    const d = await api(`/product?${qs.toString()}`);
+    state.allReviewsMeta = d;
+
+    const totalPages = Math.max(1, Math.ceil((d.filtered_review_total || 0) / size));
+    const safePage = Math.min(totalPages, Math.max(1, Number(state.allReviewsPager.page) || 1));
+    state.allReviewsPager.page = safePage;
+
+    const activeStats = d.active_stats || d.useful_stats;
+    const tc = d.tag_counts || {};
+    const list = d.reviews || [];
+
+    const pagerHtml = (d.filtered_review_total || 0) > 0
+      ? taoThanhPhanTrang({
+          trang: safePage,
+          tongTrang: totalPages,
+          batDau: offset,
+          tongKetQua: d.filtered_review_total || 0,
+          kichThuoc: size,
+          nhan: 'review',
+          khoa: 'store-all-reviews',
+          cacKichThuoc: [10, 20, 50],
+        })
+      : '';
+
+    body.innerHTML = `
+      <div class="all-reviews-head">
+        <div>
+          <p class="eyebrow">🏪 ${esc(d.shop_name)} · TOÀN BỘ REVIEW GẮN CHO SẢN PHẨM</p>
+          <h2>${esc(d.name)}</h2>
+          <p class="muted">
+            Tổng khớp bộ lọc: <b>${d.filtered_review_total}</b> bài review
+            · Điểm trung bình nhóm này: <b>${activeStats.avg_rating.toFixed(2)}★</b>
+          </p>
+        </div>
+      </div>
+
+      <div class="ml-filter-tabs" style="margin-bottom:12px">
+        <button type="button" class="ml-filter-pill ${d.filter_mode === 'useful' ? 'is-active' : ''}" data-allmodal-mode="useful">
+          ✓ Review hữu ích (${tc.genuine || 0})
+        </button>
+        <button type="button" class="ml-filter-pill ${d.filter_mode === 'all' ? 'is-active' : ''}" data-allmodal-mode="all">
+          Hiển thị tất cả (${d.all_stats.total || 0})
+        </button>
+        <button type="button" class="ml-filter-pill ${d.filter_mode === 'suspected_fake' ? 'is-active' : ''}" data-allmodal-mode="suspected_fake">
+          Nghi giả (${tc.suspected_fake || 0})
+        </button>
+        <button type="button" class="ml-filter-pill ${d.filter_mode === 'suspected_bot_boost' ? 'is-active' : ''}" data-allmodal-mode="suspected_bot_boost">
+          Nghi bot/boost (${tc.suspected_bot_boost || 0})
+        </button>
+        <button type="button" class="ml-filter-pill ${d.filter_mode === 'spam_duplicate' ? 'is-active' : ''}" data-allmodal-mode="spam_duplicate">
+          Spam/Trùng (${tc.spam_duplicate || 0})
+        </button>
+        <button type="button" class="ml-filter-pill ${d.filter_mode === 'low_content' ? 'is-active' : ''}" data-allmodal-mode="low_content">
+          Ít nội dung (${tc.low_content || 0})
+        </button>
+      </div>
+
+      <div class="star-pills-inline">
+        <button type="button" class="star-pill ${!d.selected_star ? 'is-active' : ''}" data-allmodal-star="all">
+          Mọi mức sao (${activeStats.total})
+        </button>
+        ${[5, 4, 3, 2, 1].map((s) => `
+          <button type="button" class="star-pill ${d.selected_star === s ? 'is-active' : ''}" data-allmodal-star="${s}">
+            ${s} sao (${(activeStats.stars && activeStats.stars[String(s)]) || 0})
+          </button>
+        `).join('')}
+      </div>
+
+      <div class="all-reviews-list" data-all-reviews-scroll>
+        ${list.length === 0
+          ? '<div class="no-data">Không có bài review nào trong mục lọc này.</div>'
+          : list.map((r) => renderSingleReviewCard(r, d.shop_name, d.name)).join('')}
+      </div>
+
+      ${pagerHtml}
+
+      <div class="all-reviews-foot">
+        <button class="button button-dark" type="button" data-close="all-reviews-dialog">Đóng hộp thoại</button>
+      </div>
+    `;
+
+    ganVienThuoc(body);
+    if (animate) {
+      kichHoatChuyenTrang(body.querySelector('[data-all-reviews-scroll]'), state.allReviewsPager.direction, 'container');
+    }
+  }
+
+  async function openCustomerHistoryDialog(userId, resetPage = true, animate = false) {
+    if (!userId) return;
+    state.currentCustomerId = Number(userId);
+    const dlg = $('#customer-history-dialog');
+    const body = $('#customer-history-body');
+    if (!dlg || !body) return;
+    if (!dlg.open) dlg.showModal();
+
+    if (resetPage) {
+      state.customerPager.page = 1;
+      state.customerPager.direction = 'next';
+      body.innerHTML = '<div class="no-data">Đang truy xuất định danh Blockchain và lịch sử review của khách hàng…</div>';
+    }
+
+    setPagerLoading('store-customer', true);
+    const size = Math.max(1, Number(state.customerPager.size) || 10);
+    const offset = (Math.max(1, Number(state.customerPager.page) || 1) - 1) * size;
+
+    const profile = await api(`/provenance/user?id=${encodeURIComponent(userId)}&limit=${size}&offset=${offset}`);
+    const u = profile.user;
+    const st = profile.stats;
+    const list = profile.reviews || [];
+    const totalPages = Math.max(1, Math.ceil((profile.total || 0) / size));
+    const safePage = Math.min(totalPages, Math.max(1, Number(state.customerPager.page) || 1));
+    state.customerPager.page = safePage;
+
+    const pagerHtml = (profile.total || 0) > 0
+      ? taoThanhPhanTrang({
+          trang: safePage,
+          tongTrang: totalPages,
+          batDau: offset,
+          tongKetQua: profile.total || 0,
+          kichThuoc: size,
+          nhan: 'review',
+          khoa: 'store-customer',
+          cacKichThuoc: [10, 20, 50],
+        })
+      : '';
+
+    body.innerHTML = `
+      <div class="customer-chain-header">
+        <div>
+          <p class="eyebrow">ĐỊNH DANH NGƯỜI DÙNG BLOCKCHAIN &amp; LỊCH SỬ REVIEW</p>
+          <h2>👤 ${esc(u.display_name)}</h2>
+          <p class="muted">Email: ${esc(u.email)} · Tham gia: ${esc(fmtDate(u.created_at))}</p>
+        </div>
+        <div class="customer-chain-stats">
+          <div><span>Tổng Review</span><b>${st.total_reviews}</b></div>
+          <div><span>Review hữu ích</span><b>${st.approved_useful_count}</b></div>
+          <div><span>Sao TB</span><b>${st.avg_rating}★</b></div>
+        </div>
+      </div>
+
+      <div class="customer-chain-hashes">
+        <div><span>Địa chỉ Ví (Blockchain Wallet):</span><code>${esc(u.wallet_address)}</code></div>
+        <div><span>Mã định danh (Identity SHA-256):</span><code>${esc(u.identity_hash)}</code></div>
+      </div>
+
+      <h3 style="margin:16px 0 8px;font:700 15px Manrope">
+        Các bài review mang tên khách hàng ${esc(u.display_name)} (Tổng ${profile.total} bài)
+      </h3>
+
+      <div class="all-reviews-list" data-customer-reviews-scroll>
+        ${list.length === 0 ? '<div class="no-data">Khách hàng này chưa đăng bài đánh giá nào.</div>' : list.map((rv) => `
+          <article class="review-card">
+            <div class="review-card__top">
+              <div>
+                <strong>👤 ${esc(rv.customer_name)}</strong>
+                <code class="wallet-chip">${esc(shortHex(rv.customer_wallet, 8, 5))}</code>
+              </div>
+              ${renderMlBadge(rv)}
+            </div>
+            <div class="review-card__rating-line">
+              <span class="rating">${stars(rv.rating)}</span>
+              <b>${rv.rating}/5 sao</b>
+              <span class="review-shop-ref">
+                tại <b>🏪 ${esc(rv.shop_name)}</b> ·
+                ${rv.product_id
+                  ? `<button type="button" class="text-button mini-link" data-jump-product="${rv.product_id}">${esc(rv.product_name)} ↗</button>`
+                  : esc(rv.product_name)}
+              </span>
+            </div>
+            <p class="review-card__content">${esc(rv.content)}</p>
+            <small>Review #${rv.id} · ${esc(fmtDate(rv.registered_at))} · Hash: <code>${esc(shortHex(rv.normalized_hash, 12, 8))}</code></small>
+          </article>
+        `).join('')}
+      </div>
+
+      ${pagerHtml}
+
+      <div class="all-reviews-foot">
+        <button class="button button-dark" type="button" data-close="customer-history-dialog">Đóng hồ sơ</button>
+      </div>
+    `;
+
+    ganVienThuoc(body);
+    if (animate) {
+      kichHoatChuyenTrang(body.querySelector('[data-customer-reviews-scroll]'), state.customerPager.direction, 'container');
+    }
+  }
+
+  async function loadOrdersOrFavorites() {
+    const list = $('#orders-list');
+    const pagerSlot = $('#orders-pagination');
+    const hint = $('#orders-hint');
+    if (!list) return;
+
+    if (!state.user) {
+      if (hint) hint.textContent = 'Chưa đăng nhập';
+      if (pagerSlot) pagerSlot.innerHTML = '';
+      list.innerHTML = `
+        <div class="empty-state">
+          <p>Hãy đăng nhập tài khoản khách hàng để xem đơn hàng đã mua và gửi bài review mới.</p>
+          <button class="button button-dark" type="button" data-open-auth="login">Đăng nhập ngay</button>
+        </div>
+      `;
+      return;
+    }
+
+    if (state.orderTab === 'favorites') {
+      const data = await api('/favorites');
+      state.favoritesRaw = data.favorites || [];
+    } else {
+      const data = await api('/orders/my');
+      state.ordersRaw = data.orders || [];
+    }
+    renderOrdersPage(false);
+  }
+
+  function renderOrdersPage(animate = false) {
+    const list = $('#orders-list');
+    const pagerSlot = $('#orders-pagination');
+    const hint = $('#orders-hint');
+    if (!list) return;
+
+    if (state.orderTab === 'favorites') {
+      const favs = state.favoritesRaw || [];
+      if (hint) hint.textContent = `${favs.length} sản phẩm đã lưu`;
+      if (!favs.length) {
+        list.innerHTML = '<div class="empty-state">Bạn chưa lưu sản phẩm yêu thích nào.</div>';
+        if (pagerSlot) pagerSlot.innerHTML = '';
         return;
       }
-      setUser(null);
-      toast('Đã đăng xuất');
-      loadProducts().catch(error=>toast(error.message));
-    }else if(target.dataset.accountAction==='admin'){
-      showView('admin');
-    }else{
-      showView('orders');
-      loadOrders(target.dataset.accountAction==='favorites'?'favorites':'orders');
+      const size = Math.max(1, Number(state.orderPager.size) || 6);
+      const totalPages = Math.max(1, Math.ceil(favs.length / size));
+      const page = Math.min(totalPages, Math.max(1, Number(state.orderPager.page) || 1));
+      state.orderPager.page = page;
+      const start = (page - 1) * size;
+      const slice = favs.slice(start, start + size);
+
+      list.innerHTML = slice.map((f) => `
+        <article class="order-card">
+          <div>
+            <span class="product-shop-badge">🏪 ${esc(f.shop_name || 'Shop chính hãng')}</span>
+            <h3>${esc(f.name)}</h3>
+            <p>${esc(f.category)} · <b>${money(f.price)}</b></p>
+          </div>
+          <div class="order-actions">
+            <button class="button button-dark" type="button" data-open-product="${f.id}">Xem sản phẩm</button>
+            <button class="outline-action" type="button" data-toggle-fav="${f.id}">Bỏ lưu</button>
+          </div>
+        </article>
+      `).join('');
+
+      if (pagerSlot) {
+        pagerSlot.innerHTML = taoThanhPhanTrang({
+          trang: page,
+          tongTrang: totalPages,
+          batDau: start,
+          tongKetQua: favs.length,
+          kichThuoc: size,
+          nhan: 'sản phẩm yêu thích',
+          khoa: 'store-orders',
+          cacKichThuoc: [6, 12, 24],
+        });
+        ganVienThuoc(pagerSlot);
+      }
+      if (animate) kichHoatChuyenTrang(list, state.orderPager.direction, 'none');
+      return;
     }
-    return;
-  }
-  if(target.dataset.deleteProduct){
-    if(confirm('Ẩn sản phẩm ngay? Bản ghi sẽ được xóa vĩnh viễn sau 30 ngày.')){
-      try{
-        await api('/admin/products/delete',{method:'POST',body:JSON.stringify({product_id:target.dataset.deleteProduct})});
-        toast('Đã ẩn sản phẩm');
-        loadAdmin();
-        loadProducts();
-      }catch(error){toast(error.message)}
+
+    const orders = state.ordersRaw || [];
+    if (hint && state.user) {
+      hint.textContent = `Ví của bạn: ${shortHex(state.user.wallet_address, 8, 6)} · ${orders.length} đơn hàng`;
     }
-    return;
+    if (!orders.length) {
+      list.innerHTML = '<div class="empty-state">Bạn chưa có đơn hàng nào. Hãy chọn một sản phẩm tại Cửa hàng để mua thử!</div>';
+      if (pagerSlot) pagerSlot.innerHTML = '';
+      return;
+    }
+
+    const size = Math.max(1, Number(state.orderPager.size) || 6);
+    const totalPages = Math.max(1, Math.ceil(orders.length / size));
+    const page = Math.min(totalPages, Math.max(1, Number(state.orderPager.page) || 1));
+    state.orderPager.page = page;
+    const start = (page - 1) * size;
+    const slice = orders.slice(start, start + size);
+
+    list.innerHTML = slice.map((o) => `
+      <article class="order-card">
+        <div>
+          <h3>Đơn hàng #${o.id} · ${money(o.total_amount)}</h3>
+          <p>Đặt lúc ${esc(fmtDate(o.placed_at))}${o.delivered_at ? ` · Đã nhận lúc ${esc(fmtDate(o.delivered_at))}` : ''}</p>
+          <span class="status-tag">${o.status === 'delivered' ? '✓ Đã nhận hàng (Có thể viết review)' : `Trạng thái: ${esc(o.status)}`}</span>
+          <div class="order-items-sublist">
+            ${(o.items || []).map((it) => `
+              <div class="order-item-line">
+                <span>🏪 <b>${esc(it.shop_name)}</b> · ${esc(it.product_name)} × ${it.quantity}</span>
+                ${it.review_id
+                  ? `<span class="ml-tag ${it.review_ml_category ? (TAG_INFO[it.review_ml_category]?.cls || 'tag-genuine') : 'tag-pending'}">
+                       Đã gửi Review #${it.review_id} (${esc(it.review_ml_label || 'Chờ Admin quét & duyệt ML')})
+                     </span>`
+                  : (o.status === 'delivered' && it.product_id
+                    ? `<button class="button button-dark" type="button" data-write-review="${it.order_item_id}">Viết review</button>`
+                    : '')}
+              </div>
+            `).join('')}
+          </div>
+        </div>
+        <div class="order-actions">
+          ${o.status !== 'delivered' && o.status !== 'cancelled' ? `
+            <button class="button button-dark" type="button" data-confirm-delivery="${o.id}">
+              Xác nhận đã nhận hàng
+            </button>
+          ` : ''}
+        </div>
+      </article>
+    `).join('');
+
+    if (pagerSlot) {
+      pagerSlot.innerHTML = taoThanhPhanTrang({
+        trang: page,
+        tongTrang: totalPages,
+        batDau: start,
+        tongKetQua: orders.length,
+        kichThuoc: size,
+        nhan: 'đơn hàng',
+        khoa: 'store-orders',
+        cacKichThuoc: [6, 12, 24],
+      });
+      ganVienThuoc(pagerSlot);
+    }
+    if (animate) kichHoatChuyenTrang(list, state.orderPager.direction, 'none');
   }
-  if(target.dataset.editProduct){
-    const name=prompt('Tên sản phẩm mới',target.dataset.name);
-    if(name===null)return;
-    const price=prompt('Giá mới',target.dataset.price);
-    if(price===null)return;
-    try{
-      await api('/admin/products/update',{method:'POST',body:JSON.stringify({product_id:target.dataset.editProduct,name,price})});
-      toast('Đã cập nhật sản phẩm');
-      loadAdmin();
-      loadProducts();
-    }catch(error){toast(error.message)}
-    return;
+
+  async function handlePagerNavigate(owner, targetPage) {
+    const page = Math.max(1, Number(targetPage) || 1);
+    if (owner === 'store-products') {
+      state.productPager.direction = page >= state.productPager.page ? 'next' : 'prev';
+      state.productPager.page = page;
+      renderProductGrid(true);
+      return;
+    }
+    if (owner === 'store-orders') {
+      state.orderPager.direction = page >= state.orderPager.page ? 'next' : 'prev';
+      state.orderPager.page = page;
+      renderOrdersPage(true);
+      return;
+    }
+    if (owner === 'store-all-reviews' && state.currentProductId) {
+      state.allReviewsPager.direction = page >= state.allReviewsPager.page ? 'next' : 'prev';
+      state.allReviewsPager.page = page;
+      await openAllReviewsDialog(state.currentProductId, false, true);
+      return;
+    }
+    if (owner === 'store-customer' && state.currentCustomerId) {
+      state.customerPager.direction = page >= state.customerPager.page ? 'next' : 'prev';
+      state.customerPager.page = page;
+      await openCustomerHistoryDialog(state.currentCustomerId, false, true);
+    }
   }
-  if(target.dataset.flagReview){
-    try{
-      await api('/admin/reviews/flag',{method:'POST',body:JSON.stringify({review_id:target.dataset.flagReview})});
-      toast('Review đã được đánh dấu cần rà soát');
-      loadAdmin();
-    }catch(error){toast(error.message)}
+
+  function openAuthDialog(mode = 'login') {
+    state.authMode = mode;
+    const dlg = $('#auth-dialog');
+    if (!dlg) return;
+    $('#auth-title').textContent = mode === 'register' ? 'Tạo tài khoản mới' : 'Đăng nhập';
+    $('#register-name-wrap')?.classList.toggle('hidden', mode !== 'register');
+    $('#auth-mode').textContent = mode === 'register' ? 'Đã có tài khoản? Đăng nhập' : 'Tạo tài khoản khách hàng mới';
+    if (!dlg.open) dlg.showModal();
   }
-});
-$('#search-form').addEventListener('submit',e=>{e.preventDefault();loadProducts()});$('#sort').addEventListener('change',loadProducts);$('#category').addEventListener('change',loadProducts);$('#clear-filters').addEventListener('click',()=>{$('#search-form').reset();loadProducts()});$('#account-button').addEventListener('click',()=>{if(!state.user){showAuth();return}$('#account-menu').classList.toggle('hidden')});$('#auth-mode').addEventListener('click',()=>{state.authMode=state.authMode==='login'?'register':'login';showRegister();if(state.authMode==='login'){state.authMode='login';$('#auth-title').textContent='Đăng nhập';$('#register-name-wrap').classList.add('hidden');$('#auth-mode').textContent='Tạo tài khoản khách hàng';$('#auth-password').autocomplete='current-password'}});
-$('#auth-form').addEventListener('submit',async e=>{e.preventDefault();if(e.submitter?.value==='cancel'){$('#auth-dialog').close();return;}const path=state.authMode==='login'?'/login':'/register';const body=state.authMode==='login'?{email:$('#auth-email').value,password:$('#auth-password').value}:{name:$('#auth-name').value,email:$('#auth-email').value,password:$('#auth-password').value};try{const d=await api(path,{method:'POST',body:JSON.stringify(body)});setUser(d.user);$('#auth-dialog').close();toast(state.authMode==='login'?'Đăng nhập thành công':'Tài khoản đã được tạo');loadProducts()}catch(err){toast(err.message)}});
-$('#review-form').addEventListener('submit',async e=>{e.preventDefault();try{const r=await api('/reviews/create',{method:'POST',body:JSON.stringify({order_item_id:$('#review-order-item').value,rating:$('#review-rating').value,content:$('#review-content').value})});$('#review-dialog').close();$('#review-content').value='';toast(`Đã gửi review · ${labelStatus(r.ml_status)} · xác suất nghi giả ${(r.fake_probability*100).toFixed(1)}%`);loadOrders();if(!$('#admin-view').classList.contains('hidden'))loadAdmin()}catch(err){toast(err.message)}});
-$('#complaint-form').addEventListener('submit',async e=>{e.preventDefault();try{await api('/reviews/complain',{method:'POST',body:JSON.stringify({review_id:$('#complaint-review-id').value,reason:$('#complaint-reason').value})});$('#complaint-dialog').close();toast('Khiếu nại đã được gửi tới Admin')}catch(err){toast(err.message)}});
-$('#admin-product-form').addEventListener('submit',async e=>{e.preventDefault();const form=new FormData(e.currentTarget);try{await api('/admin/products/create',{method:'POST',body:JSON.stringify(Object.fromEntries(form.entries()))});e.currentTarget.reset();toast('Đã thêm sản phẩm');loadAdmin();loadProducts()}catch(err){toast(err.message)}});
-$('#simulation-toggle').addEventListener('change',async e=>{try{await api('/admin/simulation',{method:'POST',body:JSON.stringify({enabled:e.target.checked})});toast(e.target.checked?'Đã bật mô phỏng':'Đã tạm dừng mô phỏng');loadAdmin()}catch(err){e.target.checked=!e.target.checked;toast(err.message)}});
-$('#read-all').addEventListener('click',async()=>{try{await api('/admin/notifications/read',{method:'POST',body:JSON.stringify({})});loadAdmin()}catch(err){toast(err.message)}});$('#reload-audit').addEventListener('click',loadAudit);$('#verify-provenance').addEventListener('click',verifyProvenance);
-document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>$('#'+b.dataset.close).close()));document.querySelectorAll('.modal').forEach(d=>d.addEventListener('click',e=>{if(e.target===d)d.close()}));
-$('#toast-close').addEventListener('click',dismissToast);
-async function boot(){try{await refreshHealth();await refreshSession();await loadProducts()}catch(error){toast(`Sàn chưa khởi tạo: ${error.message}`)}setInterval(refreshHealth,12000);setInterval(()=>{if(state.user?.role==='admin'&&!$('#admin-view').classList.contains('hidden'))loadAdmin()},10000)}
-boot();
+
+  function bindEvents() {
+    window.addEventListener('resize', syncTopNavIndicator);
+    $('#toast-close')?.addEventListener('click', () => $('#toast')?.classList.remove('show'));
+
+    $('#search-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      loadProducts().catch((err) => toast(err.message));
+    });
+
+    ['#rating-basis', '#shop-filter', '#category', '#sort'].forEach((sel) => {
+      $(sel)?.addEventListener('change', () => {
+        loadProducts().catch((err) => toast(err.message));
+      });
+    });
+
+    $('#clear-filters')?.addEventListener('click', () => {
+      if ($('#q')) $('#q').value = '';
+      if ($('#shop-filter')) $('#shop-filter').value = '';
+      if ($('#category')) $('#category').value = '';
+      if ($('#rating-basis')) $('#rating-basis').value = 'useful';
+      if ($('#sort')) $('#sort').value = 'newest';
+      if ($('#min-price')) $('#min-price').value = '';
+      if ($('#max-price')) $('#max-price').value = '';
+      if ($('#min-rating')) $('#min-rating').value = '0';
+      loadProducts().catch((err) => toast(err.message));
+    });
+
+    $('#account-button')?.addEventListener('click', (e) => {
+      if (e.detail > 0) e.currentTarget.blur();
+      if (!state.user) {
+        openAuthDialog('login');
+        return;
+      }
+      $('#account-menu')?.classList.toggle('hidden');
+    });
+
+    $('#auth-mode')?.addEventListener('click', () => {
+      openAuthDialog(state.authMode === 'login' ? 'register' : 'login');
+    });
+
+    $('#auth-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const payload = {
+          email: $('#auth-email').value.trim(),
+          password: $('#auth-password').value,
+        };
+        if (state.authMode === 'register') {
+          payload.display_name = $('#auth-name').value.trim();
+        }
+        const endpoint = state.authMode === 'register' ? '/auth/register' : '/auth/login';
+        const res = await api(endpoint, { method: 'POST', body: JSON.stringify(payload) });
+        state.token = res.token;
+        localStorage.setItem(TOKEN_KEY, res.token);
+        state.user = res.user;
+        $('#auth-dialog')?.close();
+        updateAccountUi();
+        toast(`Xin chào ${res.user.display_name}! Đã kết nối ví ${shortHex(res.user.wallet_address, 8, 4)}.`);
+        await loadProducts();
+        if (state.activeView === 'orders') await loadOrdersOrFavorites();
+      } catch (err) {
+        toast(err.message);
+      }
+    });
+
+    $('#review-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const res = await api('/reviews/create', {
+          method: 'POST',
+          body: JSON.stringify({
+            order_item_id: Number($('#review-order-item').value),
+            rating: Number($('#review-rating').value),
+            content: $('#review-content').value.trim(),
+          }),
+        });
+        $('#review-dialog')?.close();
+        $('#review-content').value = '';
+        toast(res.message || 'Đã gửi review thành công!');
+        if (state.activeView === 'orders') await loadOrdersOrFavorites();
+        if ($('#product-dialog')?.open && state.currentProductId) {
+          await openProductModal(state.currentProductId, state.detailFilterMode, state.detailStar);
+        }
+        await loadProducts();
+      } catch (err) {
+        toast(err.message);
+      }
+    });
+
+    $('#complaint-form')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        await api('/complaints/create', {
+          method: 'POST',
+          body: JSON.stringify({
+            review_id: Number($('#complaint-review-id').value),
+            reason: $('#complaint-reason').value.trim(),
+          }),
+        });
+        $('#complaint-dialog')?.close();
+        $('#complaint-reason').value = '';
+        toast('Đã gửi Report tới Admin kèm bằng chứng Hash để phê duyệt!');
+      } catch (err) {
+        toast(err.message);
+      }
+    });
+
+    document.addEventListener('submit', (e) => {
+      const jumpForm = e.target.closest('[data-page-jump-form]');
+      if (!jumpForm) return;
+      e.preventDefault();
+      const owner = jumpForm.dataset.pgOwner || '';
+      const input = jumpForm.querySelector('[data-page-jump]');
+      const max = Math.max(1, Number(input?.dataset.max) || 1);
+      const target = Math.min(max, Math.max(1, Number(input?.value) || 1));
+      handlePagerNavigate(owner, target).catch((err) => toast(err.message));
+    });
+
+    document.addEventListener('change', (e) => {
+      const sizeSel = e.target.closest('[data-pg-size]');
+      if (!sizeSel) return;
+      const owner = sizeSel.dataset.pgOwner || '';
+      const newSize = Math.max(1, Number(sizeSel.value) || 10);
+      if (owner === 'store-products') {
+        state.productPager.size = newSize;
+        state.productPager.page = 1;
+        state.productPager.direction = 'next';
+        renderProductGrid(true);
+      } else if (owner === 'store-orders') {
+        state.orderPager.size = newSize;
+        state.orderPager.page = 1;
+        state.orderPager.direction = 'next';
+        renderOrdersPage(true);
+      } else if (owner === 'store-all-reviews' && state.currentProductId) {
+        state.allReviewsPager.size = newSize;
+        state.allReviewsPager.page = 1;
+        state.allReviewsPager.direction = 'next';
+        openAllReviewsDialog(state.currentProductId, false, true).catch((err) => toast(err.message));
+      } else if (owner === 'store-customer' && state.currentCustomerId) {
+        state.customerPager.size = newSize;
+        state.customerPager.page = 1;
+        state.customerPager.direction = 'next';
+        openCustomerHistoryDialog(state.currentCustomerId, false, true).catch((err) => toast(err.message));
+      }
+    });
+
+    document.addEventListener('click', async (e) => {
+      const menuEl = $('#account-menu');
+      if (menuEl && !menuEl.classList.contains('hidden') && !e.target.closest('.account-actions')) {
+        menuEl.classList.add('hidden');
+      }
+
+      // Xử lý chuyển trang trên bất kỳ thanh phân trang MVC nào của Sàn
+      const pgBtn = e.target.closest('[data-trang]');
+      if (pgBtn && !pgBtn.disabled) {
+        if (e.detail > 0) pgBtn.blur();
+        const owner = pgBtn.dataset.pgOwner || pgBtn.closest('.pagination-unified')?.dataset.pgKey || '';
+        await handlePagerNavigate(owner, Number(pgBtn.dataset.trang) || 1).catch((err) => toast(err.message));
+        return;
+      }
+
+      const closeBtn = e.target.closest('[data-close]');
+      if (closeBtn) {
+        $(`#${closeBtn.dataset.close}`)?.close();
+        return;
+      }
+
+      const fillCred = e.target.closest('[data-fill-email]');
+      if (fillCred) {
+        openAuthDialog('login');
+        $('#auth-email').value = fillCred.dataset.fillEmail;
+        $('#auth-password').value = fillCred.dataset.fillPass;
+        return;
+      }
+
+      const viewBtn = e.target.closest('.store-nav-link[data-view]');
+      if (viewBtn) {
+        if (e.detail > 0) viewBtn.blur();
+        switchView(viewBtn.dataset.view);
+        return;
+      }
+
+      const orderTabBtn = e.target.closest('[data-order-tab]');
+      if (orderTabBtn) {
+        if (e.detail > 0) orderTabBtn.blur();
+        state.orderTab = orderTabBtn.dataset.orderTab;
+        state.orderPager.page = 1;
+        state.orderPager.direction = 'next';
+        $$('[data-order-tab]').forEach((b) => b.classList.toggle('selected', b === orderTabBtn));
+        loadOrdersOrFavorites().catch((err) => toast(err.message));
+        return;
+      }
+
+      const menuAct = e.target.closest('[data-menu-action]');
+      if (menuAct) {
+        $('#account-menu')?.classList.add('hidden');
+        const act = menuAct.dataset.menuAction;
+        if (act === 'logout') {
+          await api('/auth/logout', { method: 'POST' }).catch(() => {});
+          localStorage.removeItem(TOKEN_KEY);
+          state.token = '';
+          state.user = null;
+          updateAccountUi();
+          toast('Đã đăng xuất tài khoản.');
+          loadProducts().catch(() => {});
+          if (state.activeView === 'orders') loadOrdersOrFavorites().catch(() => {});
+        } else if (act === 'my-orders') {
+          switchView('orders');
+        } else if (act === 'my-profile' && state.user) {
+          openCustomerHistoryDialog(state.user.id, true, false).catch((err) => toast(err.message));
+        } else if (act === 'open-admin') {
+          window.location.href = '/BlockChain_Luu_Ket_Qua_Phan_Loai_Review/roles/admin/index.html';
+        }
+        return;
+      }
+
+      const openAuthBtn = e.target.closest('[data-open-auth]');
+      if (openAuthBtn) {
+        openAuthDialog(openAuthBtn.dataset.openAuth || 'login');
+        return;
+      }
+
+      const favBtn = e.target.closest('[data-toggle-fav]');
+      if (favBtn) {
+        e.stopPropagation();
+        if (!state.user) {
+          openAuthDialog('login');
+          return;
+        }
+        try {
+          const res = await api('/favorites/toggle', {
+            method: 'POST',
+            body: JSON.stringify({ product_id: Number(favBtn.dataset.toggleFav) }),
+          });
+          favBtn.classList.toggle('saved', Boolean(res.saved));
+          favBtn.classList.add('is-pulsing');
+          window.setTimeout(() => favBtn.classList.remove('is-pulsing'), 580);
+          toast(res.saved ? 'Đã lưu sản phẩm yêu thích.' : 'Đã bỏ lưu sản phẩm.');
+          if (state.activeView === 'orders' && state.orderTab === 'favorites') {
+            await loadOrdersOrFavorites();
+          }
+        } catch (err) {
+          toast(err.message);
+        }
+        return;
+      }
+
+      const openProd = e.target.closest('[data-open-product]');
+      if (openProd) {
+        openProductModal(Number(openProd.dataset.openProduct), 'useful', 'all').catch((err) => toast(err.message));
+        return;
+      }
+
+      const jumpProd = e.target.closest('[data-jump-product]');
+      if (jumpProd) {
+        $('#customer-history-dialog')?.close();
+        $('#all-reviews-dialog')?.close();
+        openProductModal(Number(jumpProd.dataset.jumpProduct), 'useful', 'all').catch((err) => toast(err.message));
+        return;
+      }
+
+      const buyBtn = e.target.closest('[data-buy-product]');
+      if (buyBtn) {
+        if (!state.user) {
+          toast('Vui lòng đăng nhập để đặt mua sản phẩm.');
+          openAuthDialog('login');
+          return;
+        }
+        try {
+          const res = await api('/orders/place', {
+            method: 'POST',
+            body: JSON.stringify({ product_id: Number(buyBtn.dataset.buyProduct), quantity: 1 }),
+          });
+          $('#product-dialog')?.close();
+          toast(`Đã đặt đơn #${res.order_id}! Bấm "Xác nhận đã nhận hàng" để trải nghiệm viết review.`);
+          switchView('orders');
+        } catch (err) {
+          toast(err.message);
+        }
+        return;
+      }
+
+      const confirmDeliv = e.target.closest('[data-confirm-delivery]');
+      if (confirmDeliv) {
+        try {
+          await api('/orders/confirm-delivery', {
+            method: 'POST',
+            body: JSON.stringify({ order_id: Number(confirmDeliv.dataset.confirmDelivery) }),
+          });
+          toast('Đã xác nhận nhận hàng! Bây giờ bạn có thể viết bài đánh giá cho sản phẩm.');
+          await loadOrdersOrFavorites();
+        } catch (err) {
+          toast(err.message);
+        }
+        return;
+      }
+
+      const writeRev = e.target.closest('[data-write-review]');
+      if (writeRev) {
+        if (!state.user) {
+          openAuthDialog('login');
+          return;
+        }
+        $('#review-order-item').value = writeRev.dataset.writeReview;
+        $('#review-dialog')?.showModal();
+        return;
+      }
+
+      const reportBtn = e.target.closest('[data-report-review]');
+      if (reportBtn) {
+        if (!state.user) {
+          toast('Vui lòng đăng nhập để gửi Report tới Admin.');
+          openAuthDialog('login');
+          return;
+        }
+        $('#complaint-review-id').value = reportBtn.dataset.reportReview;
+        $('#complaint-dialog')?.showModal();
+        return;
+      }
+
+      const detailModeBtn = e.target.closest('[data-detail-mode]');
+      if (detailModeBtn && state.currentProductId) {
+        if (e.detail > 0) detailModeBtn.blur();
+        openProductModal(state.currentProductId, detailModeBtn.dataset.detailMode, 'all').catch((err) => toast(err.message));
+        return;
+      }
+
+      const detailStarBtn = e.target.closest('[data-detail-star]');
+      if (detailStarBtn && state.currentProductId) {
+        if (e.detail > 0) detailStarBtn.blur();
+        const clicked = detailStarBtn.dataset.detailStar;
+        const nextStar = String(state.detailStar) === String(clicked) ? 'all' : clicked;
+        openProductModal(state.currentProductId, state.detailFilterMode, nextStar).catch((err) => toast(err.message));
+        return;
+      }
+
+      const openAllBtn = e.target.closest('[data-open-all-reviews]');
+      if (openAllBtn) {
+        openAllReviewsDialog(Number(openAllBtn.dataset.openAllReviews), true, false).catch((err) => toast(err.message));
+        return;
+      }
+
+      const allModalMode = e.target.closest('[data-allmodal-mode]');
+      if (allModalMode && state.currentProductId) {
+        if (e.detail > 0) allModalMode.blur();
+        state.detailFilterMode = allModalMode.dataset.allmodalMode;
+        state.detailStar = 'all';
+        openAllReviewsDialog(state.currentProductId, true, true).catch((err) => toast(err.message));
+        if ($('#product-dialog')?.open) {
+          openProductModal(state.currentProductId, state.detailFilterMode, state.detailStar).catch(() => {});
+        }
+        return;
+      }
+
+      const allModalStar = e.target.closest('[data-allmodal-star]');
+      if (allModalStar && state.currentProductId) {
+        if (e.detail > 0) allModalStar.blur();
+        state.detailStar = allModalStar.dataset.allmodalStar;
+        openAllReviewsDialog(state.currentProductId, true, true).catch((err) => toast(err.message));
+        return;
+      }
+
+      const openCust = e.target.closest('[data-open-customer]');
+      if (openCust && openCust.dataset.openCustomer) {
+        openCustomerHistoryDialog(Number(openCust.dataset.openCustomer), true, false).catch((err) => toast(err.message));
+      }
+    });
+  }
+
+  async function init() {
+    bindEvents();
+    requestAnimationFrame(syncTopNavIndicator);
+    if (state.token) {
+      try {
+        const me = await api('/auth/me');
+        state.user = me.user || null;
+      } catch (_err) {
+        state.user = null;
+      }
+    }
+    updateAccountUi();
+    try {
+      await loadProducts();
+    } catch (err) {
+      const statusDot = $('#db-status');
+      if (statusDot) statusDot.textContent = 'Mất kết nối API';
+      toast(err.message);
+    }
+  }
+
+  init();
+})();

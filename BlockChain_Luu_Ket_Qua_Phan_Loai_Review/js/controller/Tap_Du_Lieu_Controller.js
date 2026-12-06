@@ -8,6 +8,10 @@ export class TapDuLieuController {
     this.model = new TapDuLieuModel();
     this.view = new TapDuLieuView();
     this.daGanSuKien = false;
+    this.danhSach = [];
+    this.trang = 1;
+    this.kichThuoc = 10;
+    this.huong = 'next';
     this.uploadState = { kind: 'idle', message: 'Chọn file CSV để đăng ký phiên bản mới.' };
     this.scanMessage = 'Quét nền tự động mỗi 5 phút; cảnh báo được tạo khi hash thay đổi.';
   }
@@ -20,14 +24,23 @@ export class TapDuLieuController {
   async taiDanhSach() {
     try {
       const duLieu = await this.model.taiDanhSach();
-      this.view.render({
-        duLieu: Array.isArray(duLieu) ? duLieu : [],
-        uploadState: this.uploadState,
-        scanMessage: this.scanMessage,
-      });
+      this.danhSach = Array.isArray(duLieu) ? duLieu : [];
+      this.veDanhSach(false);
     } catch (loi) {
       this.view.render({ loi: loi.message, uploadState: this.uploadState, scanMessage: this.scanMessage });
     }
+  }
+
+  veDanhSach(animatePage = false) {
+    this.view.render({
+      duLieu: this.danhSach,
+      uploadState: this.uploadState,
+      scanMessage: this.scanMessage,
+      trang: this.trang,
+      kichThuoc: this.kichThuoc,
+      huong: this.huong,
+      animatePage,
+    });
   }
 
   ganSuKien() {
@@ -48,6 +61,16 @@ export class TapDuLieuController {
 
   async xuLyClick(suKien) {
     const target = suKien.target instanceof Element ? suKien.target : null;
+    const pgBtn = target?.closest('[data-trang]');
+    if (pgBtn && !pgBtn.disabled) {
+      if (suKien.detail > 0) pgBtn.blur();
+      const next = Math.max(1, Number(pgBtn.dataset.trang) || 1);
+      this.huong = next >= this.trang ? 'next' : 'prev';
+      this.trang = next;
+      this.veDanhSach(true);
+      return;
+    }
+
     const phanTu = target?.closest('[data-hanh-dong]');
     if (!phanTu) return;
 
@@ -74,6 +97,18 @@ export class TapDuLieuController {
 
   async xuLySubmit(suKien) {
     const target = suKien.target instanceof Element ? suKien.target : null;
+    const jumpForm = target?.closest('[data-page-jump-form]');
+    if (jumpForm) {
+      suKien.preventDefault();
+      const input = jumpForm.querySelector('[data-page-jump]');
+      const max = Math.max(1, Number(input?.dataset.max) || 1);
+      const next = Math.min(max, Math.max(1, Number(input?.value) || 1));
+      this.huong = next >= this.trang ? 'next' : 'prev';
+      this.trang = next;
+      this.veDanhSach(true);
+      return;
+    }
+
     const bieuMau = target?.closest('[data-bieu-mau="dang-ky-dataset"]');
     if (!bieuMau) return;
     suKien.preventDefault();
@@ -106,6 +141,15 @@ export class TapDuLieuController {
   }
 
   async xuLyChange(suKien) {
+    const el = suKien.target instanceof Element ? suKien.target : null;
+    if (el?.matches('[data-pg-size]')) {
+      this.kichThuoc = Math.max(1, Number(el.value) || 10);
+      this.trang = 1;
+      this.huong = 'next';
+      this.veDanhSach(true);
+      return;
+    }
+
     const target = suKien.target instanceof HTMLInputElement ? suKien.target : null;
     if (!target) return;
 

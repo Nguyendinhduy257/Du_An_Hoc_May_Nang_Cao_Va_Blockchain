@@ -36,7 +36,7 @@ function docChuoi(duLieu) {
 }
 
 export class NguonGocView {
-  render({ duLieu, loi, tuKhoa = '', trang = 1, huong = 'next' }) {
+  render({ duLieu, loi, tuKhoa = '', trang = 1, kichThuoc = 10, huong = 'next' }) {
     const app = document.getElementById('app');
     if (!app) return;
 
@@ -48,13 +48,13 @@ export class NguonGocView {
       app.innerHTML = this.khungDangTai();
       return;
     }
-    app.innerHTML = this.khungDanhSach(duLieu, tuKhoa, trang);
+    app.innerHTML = this.khungDanhSach(duLieu, tuKhoa, trang, kichThuoc);
     ganVienThuoc(app);
     const table = app.querySelector('[data-bang-nguon]');
     if (table) {
       table.dataset.pageTransition = 'true';
       table.dataset.direction = huong;
-      table.querySelectorAll('tbody tr[data-hanh-dong]').forEach((row, index) => row.style.setProperty('--row-delay', `${Math.min(index, 11) * 30}ms`));
+      table.querySelectorAll('tbody tr[data-hanh-dong]').forEach((row, index) => row.style.setProperty('--row-delay', `${Math.min(index, 11) * 26}ms`));
     }
   }
 
@@ -86,11 +86,11 @@ export class NguonGocView {
   }
 
 // Dựng khung danh sách có gắn phạm vi riêng cho trang Nguồn gốc
-  khungDanhSach(danhSachGoc, tuKhoa = '', trang = 1) {
+  khungDanhSach(danhSachGoc, tuKhoa = '', trang = 1, kichThuoc = 10) {
     const danhSach = danhSachGoc.map(docSuKien);
     const khoa = String(tuKhoa).trim().toLowerCase();
     const daLoc = danhSach.filter((muc) => !khoa || `${muc.reviewId} ${muc.batchId}`.toLowerCase().includes(khoa));
-    const kichThuocTrang = 10;
+    const kichThuocTrang = Math.max(1, Number(kichThuoc) || 10);
     const tongTrang = Math.max(1, Math.ceil(daLoc.length / kichThuocTrang));
     const trangHienTai = Math.min(Math.max(1, Number(trang) || 1), tongTrang);
     const batDau = (trangHienTai - 1) * kichThuocTrang;
@@ -114,6 +114,8 @@ export class NguonGocView {
           ${this.theChiSo('Lô liên quan', soLo, 'Số lô xuất hiện trong chuỗi', false, 160)}
         </div>
 
+        <div class="stat-breathing" aria-hidden="true"><span class="stat-breathing__line"></span></div>
+
         <section class="card hien-dan" style="--tre:220ms">
           <div class="card-head">
             <div>
@@ -121,7 +123,7 @@ export class NguonGocView {
               <p class="card-sub">Mới nhất ở trên; bấm vào một dòng để xem chuỗi hash đầy đủ của review.</p>
             </div>
           </div>
-          ${danhSach.length === 0 ? this.khungTrong() : daLoc.length === 0 ? this.khungKhongKetQua() : `${this.bangDanhSach(danhSachTrang)}${this.phanTrang({ trangHienTai, tongTrang, batDau, tongKetQua: daLoc.length })}`}
+          ${danhSach.length === 0 ? this.khungTrong() : daLoc.length === 0 ? this.khungKhongKetQua() : `${this.bangDanhSach(danhSachTrang)}${this.phanTrang({ trangHienTai, tongTrang, batDau, tongKetQua: daLoc.length, kichThuocTrang })}`}
         </section>
       </div>
 
@@ -150,8 +152,8 @@ export class NguonGocView {
     return `<div class="state state-compact"><p class="state-title">Không tìm thấy sự kiện phù hợp</p><p class="state-text">Thử mã review hoặc mã lô khác.</p></div>`;
   }
 
-  phanTrang({ trangHienTai, tongTrang, batDau, tongKetQua }) {
-    return taoThanhPhanTrang({ trang: trangHienTai, tongTrang, batDau, tongKetQua, kichThuoc: 10, nhan: 's\u1ef1 ki\u1ec7n', khoa: 'provenance' });
+  phanTrang({ trangHienTai, tongTrang, batDau, tongKetQua, kichThuocTrang = 10 }) {
+    return taoThanhPhanTrang({ trang: trangHienTai, tongTrang, batDau, tongKetQua, kichThuoc: kichThuocTrang, nhan: 's\u1ef1 ki\u1ec7n', khoa: 'provenance' });
   }
 
   bangDanhSach(danhSach) {

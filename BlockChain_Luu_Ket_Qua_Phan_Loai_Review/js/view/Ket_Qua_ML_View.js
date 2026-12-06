@@ -3,6 +3,7 @@
 
 import { bieuTuong } from '../common/Bieu_Tuong.js';
 import { thoat, so, thoiDiem, rutGonHash } from '../common/Dinh_Dang.js';
+import { taoThanhPhanTrang, ganVienThuoc, kichHoatChuyenTrang } from '../common/Phan_Trang.js';
 
 function docLo(muc) {
   return {
@@ -42,7 +43,7 @@ function docPhanTram(giaTri) {
 }
 
 export class KetQuaMLView {
-  render({ duLieu, loi }) {
+  render({ duLieu, loi, tuKhoa = '', trang = 1, kichThuoc = 10, huong = 'next', animatePage = false }) {
     const app = document.getElementById('app');
     if (!app) return;
 
@@ -54,7 +55,11 @@ export class KetQuaMLView {
       app.innerHTML = this.khungDangTai();
       return;
     }
-    app.innerHTML = this.khungDanhSach(duLieu);
+    app.innerHTML = this.khungDanhSach(duLieu, tuKhoa, trang, kichThuoc);
+    ganVienThuoc(app);
+    if (animatePage) {
+      kichHoatChuyenTrang(app.querySelector('[data-bang-lo]'), huong, true);
+    }
   }
 
   khungDangTai() {
@@ -84,17 +89,24 @@ export class KetQuaMLView {
       </div>`;
   }
 
-  khungDanhSach(danhSachGoc) {
+  khungDanhSach(danhSachGoc, tuKhoa = '', trang = 1, kichThuoc = 10) {
     const danhSach = danhSachGoc.map(docLo);
     const daGhi = danhSach.filter((muc) => muc.onChain).length;
     const tongReview = danhSach.reduce((tong, muc) => tong + muc.reviews, 0);
+    const khoa = String(tuKhoa || '').trim().toLowerCase();
+    const daLoc = danhSach.filter((muc) => !khoa || `${muc.id} ${muc.model}`.toLowerCase().includes(khoa));
+    const size = Math.max(1, Number(kichThuoc) || 10);
+    const tongTrang = Math.max(1, Math.ceil(daLoc.length / size));
+    const trangHienTai = Math.min(tongTrang, Math.max(1, Number(trang) || 1));
+    const batDau = (trangHienTai - 1) * size;
+    const danhSachTrang = daLoc.slice(batDau, batDau + size);
 
     return `
       <div class="stack">
         <div class="toolbar hien-dan" style="--tre:0ms">
           <p class="toolbar-meta">Mỗi lô một Merkle root; mở một lô để xem review và đường dẫn xác minh.</p>
           <div class="toolbar-tools">
-            <input class="input toolbar-search" data-o-tim type="search" placeholder="Tìm mã lô hoặc model" aria-label="Tìm lô kết quả" />
+            <input class="input toolbar-search" data-o-tim type="search" value="${thoat(tuKhoa)}" placeholder="Tìm mã lô hoặc model" aria-label="Tìm lô kết quả" />
             <button class="btn btn-sm" data-hanh-dong="thu-lai">${bieuTuong('lam_moi', 14)} Làm mới</button>
           </div>
         </div>
@@ -105,6 +117,8 @@ export class KetQuaMLView {
           ${this.theChiSo('Đã ghi sổ hash', daGhi, 'Có Merkle root trong sổ hash nội bộ', false, 160)}
         </div>
 
+        <div class="stat-breathing" aria-hidden="true"><span class="stat-breathing__line"></span></div>
+
         <section class="card hien-dan" style="--tre:220ms">
           <div class="card-head">
             <div>
@@ -112,7 +126,20 @@ export class KetQuaMLView {
               <p class="card-sub">Chọn một lô để xem chi tiết; thứ tự mới nhất ở trên.</p>
             </div>
           </div>
-          ${danhSach.length === 0 ? this.khungTrong() : this.bangDanhSach(danhSach)}
+          ${danhSach.length === 0
+            ? this.khungTrong()
+            : daLoc.length === 0
+              ? '<div class="state state-compact"><p class="state-title">Không có lô nào khớp từ khoá tìm kiếm</p></div>'
+              : `${this.bangDanhSach(danhSachTrang)}${taoThanhPhanTrang({
+                  trang: trangHienTai,
+                  tongTrang,
+                  batDau,
+                  tongKetQua: daLoc.length,
+                  kichThuoc: size,
+                  nhan: 'lô kết quả',
+                  khoa: 'ml-batches',
+                  cacKichThuoc: [10, 20, 50],
+                })}`}
         </section>
       </div>
 
@@ -193,12 +220,12 @@ export class KetQuaMLView {
     if (hangTrong) hangTrong.hidden = khop > 0;
   }
 
-  renderChiTiet({ lo, chiTiet, loi, dangTai }) {
+  renderChiTiet({ lo, chiTiet, loi, dangTai, trangDrawer = 1, kichThuocDrawer = 10, huongDrawer = 'next', animateDrawer = false }) {
     const drawer = document.getElementById('drawerKetQua');
     if (!drawer) return;
 
-    // Controller giữ bản ghi gốc từ /results/list, nên chuẩn hóa lại trường ở đây.
     const thongTin = docLo(lo || {});
+    const alreadyOpen = drawer.classList.contains('is-open');
 
     const dau = `
       <div class="drawer-backdrop" data-hanh-dong="dong-lo"></div>
@@ -222,7 +249,7 @@ export class KetQuaMLView {
             </div>
           </div>
         </div>`;
-      this.moDrawer();
+      if (!alreadyOpen) this.moDrawer();
       return;
     }
 
@@ -234,15 +261,20 @@ export class KetQuaMLView {
             <div class="skeleton" style="height:120px;margin-top:12px"></div>
           </div>
         </div>`;
-      this.moDrawer();
+      if (!alreadyOpen) this.moDrawer();
       return;
     }
 
     const reviews = (Array.isArray(chiTiet?.reviews) ? chiTiet.reviews : []).map(docReview);
     const thongKe = chiTiet?.metrics || {};
+    const size = Math.max(1, Number(kichThuocDrawer) || 10);
+    const tongTrang = Math.max(1, Math.ceil(reviews.length / size));
+    const safePage = Math.min(tongTrang, Math.max(1, Number(trangDrawer) || 1));
+    const batDau = (safePage - 1) * size;
+    const reviewsTrang = reviews.slice(batDau, batDau + size);
 
     drawer.innerHTML = `${dau}
-        <div class="drawer-body">
+        <div class="drawer-body" data-ml-drawer-body>
           <dl class="kv-3">
             <div class="kv-cell">
               <dt>Model</dt>
@@ -285,12 +317,29 @@ export class KetQuaMLView {
                    <span class="state-icon">${bieuTuong('trong', 15)}</span>
                    <p class="state-text">Lô này chưa có review nào.</p>
                  </div>`
-              : `<div class="entry-list">${reviews.map((muc) => this.theReview(muc, thongTin.id)).join('')}</div>`}
+              : `<div class="entry-list" data-ml-drawer-entries>${reviewsTrang.map((muc) => this.theReview(muc, thongTin.id)).join('')}</div>
+                 <div style="margin-top:10px">
+                   ${taoThanhPhanTrang({
+                     trang: safePage,
+                     tongTrang,
+                     batDau,
+                     tongKetQua: reviews.length,
+                     kichThuoc: size,
+                     nhan: 'review',
+                     khoa: 'ml-drawer-reviews',
+                     cacKichThuoc: [10, 20, 50],
+                   })}
+                 </div>`}
           </section>
         </div>
       </div>`;
 
-    this.moDrawer();
+    ganVienThuoc(drawer);
+    if (animateDrawer) {
+      kichHoatChuyenTrang(drawer.querySelector('[data-ml-drawer-entries]'), huongDrawer, false);
+      drawer.querySelector('[data-ml-drawer-body]')?.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    if (!alreadyOpen) this.moDrawer();
   }
 
   theThongKe(thongKe) {

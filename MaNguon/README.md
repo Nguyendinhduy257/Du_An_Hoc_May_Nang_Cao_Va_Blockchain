@@ -14,7 +14,7 @@ Chạy mọi lệnh từ thư mục gốc dự án, ví dụ `python MaNguon\Blo
 | Mô hình chính | `HocMayNangCao\train_baseline.py`, `compare_baselines.py`, `threshold_cost_table.py` | Huấn luyện LR, so baseline, quét ngưỡng theo chi phí |
 | Minh hoạ giáo trình | `from_scratch.py`, `measure_translation_bias.py`, `audit_heuristics.py` | GD/Perceptron/MLP cài tay, đo lệch dịch, kiểm chứng luật |
 | Cơ sở dữ liệu | `load_db.py`, `export_web_data.py`, `backup_db.py`, `restore_db.py`, `cleanup_uploads.py` | Nạp, xuất web, sao lưu/phục hồi, dọn upload cũ |
-| Web và điều phối | `BlockChain\api_server.py`, `BlockChain\marketplace.py`, `BlockChain\start_project.py`, `run_all.py` | API + phục vụ web, nghiệp vụ sàn, chạy lại pipeline theo cache |
+| Web và điều phối | `BlockChain\api_server.py`, `BlockChain\marketplace.py`, `BlockChain\marketplace_ml.py`, `BlockChain\start_project.py`, `run_all.py` | API + phục vụ web, nghiệp vụ sàn, Merkle leaf dùng chung, chạy lại pipeline theo cache |
 
 ## Gắn kết với Phân tích và trực quan hóa dữ liệu 004759
 

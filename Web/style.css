@@ -265,7 +265,12 @@ body {
   transition: padding-left 0.22s ease;
 }
 
-/* Viền focus thống nhất cho cả bàn phím và chuột, dùng đúng màu nhấn. */
+/* Viền focus chỉ hiện khi điều hướng bằng bàn phím (Tab), ẩn sau click chuột. */
+:focus:not(:focus-visible) {
+  outline: none;
+  box-shadow: none;
+}
+
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -407,10 +412,26 @@ code {
 }
 
 .menu-panel {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 6px;
   margin-top: 12px;
+}
+
+.menu-indicator {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 3.5px;
+  height: 24px;
+  border-radius: 0 4px 4px 0;
+  background: var(--accent);
+  box-shadow: 0 0 10px var(--accent-ring);
+  pointer-events: none;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+              height 0.22s ease,
+              opacity 0.18s ease;
 }
 
 .menu-item {
@@ -438,13 +459,12 @@ code {
   background: var(--surface-2);
 }
 
-/* Mục đang dùng: nền nhấn + viền accent + vạch ở mép trái. Vạch này vẫn hiện
-   khi sidebar thu gọn chỉ còn icon, nên nhận diện được mọi trạng thái. */
+/* Mục đang dùng: nền nhấn gradient + viền accent + vạch trượt mượt ở mép trái. */
 .menu-item.is-active {
   border-color: var(--accent-line);
-  background: var(--accent-soft);
+  background: linear-gradient(90deg, var(--accent-soft), transparent 96%);
   color: var(--accent-text);
-  box-shadow: inset 3px 0 0 var(--accent);
+  font-weight: 700;
 }
 
 .menu-item.is-active svg,
@@ -3302,4 +3322,553 @@ table[data-page-transition][data-direction="prev"] tbody tr:not(.hang-trong) { a
 }
 @media (prefers-reduced-motion:reduce) {
   .page-active-pill,.pagination::after,.editor-pager::after,table[data-page-transition] tbody tr { animation:none!important; transition:none!important; }
+}
+
+/* ============================================================
+   Nâng cấp đồng bộ Web gốc: Khoảng thở, Thu gọn thẻ, Droplist
+   nguồn dữ liệu cân đối & Phân trang 3 cụm MVC (Sáng / Tối)
+   ============================================================ */
+
+/* 1. Khoảng thở tách cụm KPI / Tổng quan với các khối chi tiết */
+.web-stat-breathing {
+  position: relative;
+  height: 1px;
+  margin: 18px 0 22px;
+  background: linear-gradient(90deg, transparent, var(--line-strong) 22%, var(--line-strong) 78%, transparent);
+}
+
+.web-stat-breathing::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--accent-line);
+  transform: translate(-50%, -50%);
+}
+
+#summary-card[hidden] + .web-stat-breathing {
+  display: none;
+}
+
+/* 2. Thẻ thu gọn có lưu localStorage (giữ tiêu đề + pill tóm tắt 1 dòng) */
+.web-collapsible-card > .section-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  transition: margin-bottom 0.22s ease;
+}
+
+.web-collapsible-card.is-collapsed > .section-heading {
+  margin-bottom: 0;
+}
+
+.web-collapsible-card.is-collapsed > .section-heading .hint {
+  display: none;
+}
+
+.web-collapse-tools {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.web-collapse-summary {
+  display: inline-flex;
+  align-items: center;
+  max-width: min(420px, 68vw);
+  padding: 4px 11px;
+  border: 1px solid var(--accent-line);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.web-collapse-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.web-collapse-btn:hover {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.web-collapse-chevron {
+  display: inline-block;
+  font-style: normal;
+  font-size: 11px;
+  line-height: 1;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.web-collapse-btn.is-collapsed .web-collapse-chevron {
+  transform: rotate(-90deg);
+}
+
+.web-collapsible-body {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition: grid-template-rows 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+              opacity 0.22s ease;
+}
+
+.web-collapsible-card.is-collapsed > .web-collapsible-body {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.web-collapsible-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Cho phép menu dropdown (ví dụ lọc sao) hiển thị trọn vẹn khi thẻ mở */
+.web-collapsible-card:not(.is-collapsed) > .web-collapsible-body > .web-collapsible-inner {
+  overflow: visible;
+}
+
+.web-collapsible-card.is-collapsed > .web-collapsible-body > .web-collapsible-inner {
+  overflow: hidden;
+}
+
+/* 3. Thanh chọn nguồn dữ liệu + Droplist cân đối */
+.source-card {
+  overflow: visible;
+}
+
+.web-source-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 20px;
+}
+
+.web-source-bar__info {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.web-source-bar__eyebrow {
+  display: inline-block;
+  margin-bottom: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--accent-text);
+}
+
+.web-source-bar .source-note {
+  margin: 0;
+}
+
+.web-droplist {
+  position: relative;
+  flex: 0 0 auto;
+  width: min(320px, 100%);
+}
+
+.web-droplist__trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 9px 14px;
+  border: 1px solid var(--accent-line);
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--ink);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: var(--shadow);
+  transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+
+.web-droplist__trigger:hover,
+.web-droplist.is-open .web-droplist__trigger {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.web-droplist__icon {
+  flex: 0 0 32px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 14px;
+}
+
+.web-droplist__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.web-droplist__text small {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.web-droplist__text strong {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.web-droplist__chevron {
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: var(--muted);
+  transition: transform 0.2s ease;
+}
+
+.web-droplist.is-open .web-droplist__chevron {
+  transform: rotate(180deg);
+}
+
+.web-droplist__menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 7px);
+  z-index: 45;
+  width: max(100%, 330px);
+  max-width: min(380px, 92vw);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px;
+  border: 1px solid var(--line-strong);
+  border-radius: 13px;
+  background: var(--surface);
+  box-shadow: var(--shadow-lift);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-6px);
+  pointer-events: none;
+  transition: opacity 0.16s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.16s ease;
+}
+
+.web-droplist.is-open .web-droplist__menu {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.web-droplist__item {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 9px 12px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.web-droplist__item strong {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.web-droplist__item span {
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.web-droplist__item:hover {
+  background: var(--surface-2);
+  border-color: var(--line);
+}
+
+.web-droplist__item.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  color: var(--accent-text);
+}
+
+/* 4. Bộ phân trang 3 cụm MVC đồng bộ (Đang xem + cỡ trang — Viên thuốc trượt — Đến trang) */
+.web-pager-host {
+  display: block;
+  width: 100%;
+  margin-top: 14px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.pagination-unified {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  width: 100%;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.pg-cluster {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.pg-cluster--nav {
+  justify-content: center;
+  gap: 4px;
+}
+
+.pg-summary {
+  font-size: 12.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.pg-summary b {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.pg-size-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.pg-size-select {
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pg-size-select:focus {
+  outline: none;
+}
+
+.pg-window {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+}
+
+.pg-active-pill {
+  position: absolute;
+  z-index: 0;
+  left: 0;
+  top: 3px;
+  height: 30px;
+  border-radius: 999px;
+  background: var(--accent);
+  box-shadow: 0 2px 8px var(--accent-ring);
+  pointer-events: none;
+}
+
+.pg-active-pill.is-ready {
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1),
+              width 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pg-active-pill.is-glow {
+  animation: page-pulse 500ms ease-out 1;
+}
+
+.pg-number,
+.pg-step {
+  position: relative;
+  z-index: 1;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.pg-step {
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.pg-step:hover:not(:disabled),
+.pg-number:hover:not(.is-active) {
+  background: var(--surface-3);
+}
+
+.pg-step:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
+.pg-number.is-active {
+  color: var(--accent-ink);
+}
+
+.pg-ellipsis {
+  padding: 0 4px;
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 1px;
+  user-select: none;
+}
+
+.pg-jump-form {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pg-jump-form input {
+  width: 48px;
+  height: 30px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.pg-jump-form input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-ring-soft);
+}
+
+.pg-go {
+  height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--accent-line);
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.pg-go:hover {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.pg-single-tag {
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+/* Khi bảng preview dùng phân trang 3 cụm, bỏ khung cuộn dọc hẹp để xem rõ từng trang */
+#preview-table-wrap {
+  max-height: none;
+}
+
+@media (max-width: 820px) {
+  .pagination-unified {
+    justify-content: center;
+  }
+  .pg-cluster--meta,
+  .pg-cluster--jump {
+    width: 100%;
+    justify-content: center;
+  }
+  .web-droplist {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu-indicator,
+  .web-collapsible-body,
+  .web-collapse-chevron,
+  .pg-active-pill {
+    animation: none !important;
+    transition: none !important;
+  }
 }

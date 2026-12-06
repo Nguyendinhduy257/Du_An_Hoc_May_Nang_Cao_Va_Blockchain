@@ -12,6 +12,7 @@ export class NguonGocController {
     this.duLieu = [];
     this.tuKhoa = '';
     this.trang = 1;
+    this.kichThuoc = 10;
     this.huong = 'next';
   }
 
@@ -49,6 +50,13 @@ export class NguonGocController {
       this.trang = nextPage;
       this.veDanhSach();
     });
+    app.addEventListener('change', (suKien) => {
+      if (!suKien.target.matches('[data-pg-size]')) return;
+      this.kichThuoc = Math.max(1, Number(suKien.target.value) || 10);
+      this.trang = 1;
+      this.huong = 'next';
+      this.veDanhSach();
+    });
     app.addEventListener('input', (suKien) => {
       if (!suKien.target.matches('[data-o-tim]')) return;
       this.tuKhoa = suKien.target.value;
@@ -68,7 +76,7 @@ export class NguonGocController {
   }
 
   veDanhSach() {
-    this.view.render({ duLieu: this.duLieu, tuKhoa: this.tuKhoa, trang: this.trang, huong: this.huong });
+    this.view.render({ duLieu: this.duLieu, tuKhoa: this.tuKhoa, trang: this.trang, kichThuoc: this.kichThuoc, huong: this.huong });
   }
 
   async xuLyClick(suKien) {

@@ -22,6 +22,9 @@ export class ThongBaoController {
     };
     this.confirmModal = null;
     this.bannerMessage = '';
+    this.trang = 1;
+    this.kichThuoc = 8;
+    this.huong = 'next';
   }
 
   async init() {
@@ -63,7 +66,7 @@ export class ThongBaoController {
     return total > 0 && this.demDaChon() >= total;
   }
 
-  render() {
+  render(animatePage = false) {
     this.view.render({
       duLieu: this.duLieu,
       chiTietId: this.chiTietId,
@@ -73,6 +76,10 @@ export class ThongBaoController {
       diffLoi: this.diffLoi,
       selectionState: this.selectionState,
       bannerMessage: this.bannerMessage,
+      trang: this.trang,
+      kichThuoc: this.kichThuoc,
+      huong: this.huong,
+      animatePage,
     });
   }
 
@@ -337,6 +344,16 @@ export class ThongBaoController {
     const app = document.getElementById('app');
     if (!app) return;
     app.addEventListener('click', async (e) => {
+      const pgBtn = e.target.closest('[data-trang]');
+      if (pgBtn && !pgBtn.disabled) {
+        if (e.detail > 0) pgBtn.blur();
+        const next = Math.max(1, Number(pgBtn.dataset.trang) || 1);
+        this.huong = next >= this.trang ? 'next' : 'prev';
+        this.trang = next;
+        this.render(true);
+        return;
+      }
+
       const nut = e.target.closest('[data-hanh-dong]');
       if (!nut) return;
       const hanhDong = nut.dataset.hanhDong;
@@ -373,6 +390,13 @@ export class ThongBaoController {
     });
     app.addEventListener('change', async (e) => {
       const target = e.target;
+      if (target instanceof Element && target.matches('[data-pg-size]')) {
+        this.kichThuoc = Math.max(1, Number(target.value) || 8);
+        this.trang = 1;
+        this.huong = 'next';
+        this.render(true);
+        return;
+      }
       if (!(target instanceof HTMLInputElement)) return;
       if (target.matches('[data-diff-row-check]')) {
         this.doiChonDong(target.dataset.diffRowCheck, target.checked);
@@ -389,6 +413,18 @@ export class ThongBaoController {
       }
     });
     app.addEventListener('submit', async (e) => {
+      const jumpForm = e.target.closest('[data-page-jump-form]');
+      if (jumpForm) {
+        e.preventDefault();
+        const input = jumpForm.querySelector('[data-page-jump]');
+        const max = Math.max(1, Number(input?.dataset.max) || 1);
+        const next = Math.min(max, Math.max(1, Number(input?.value) || 1));
+        this.huong = next >= this.trang ? 'next' : 'prev';
+        this.trang = next;
+        this.render(true);
+        return;
+      }
+
       const form = e.target.closest('[data-bieu-mau="xac-nhan-xu-ly-dataset"]');
       if (!form) return;
       e.preventDefault();

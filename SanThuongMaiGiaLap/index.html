@@ -5,22 +5,25 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="page-type" content="software">
   <meta name="site-kind" content="software">
-  <meta name="description" content="Sàn giả lập truy xuất nguồn gốc review, kết hợp dữ liệu huấn luyện, ML và lịch sử xác minh.">
-  <title>Mạch Review — Sàn minh bạch review</title>
+  <meta name="description" content="Sàn thương mại giả lập ứng dụng mô hình Học máy lọc review thật/giả, gắn tag phân loại được Admin phê duyệt và truy xuất nguồn gốc Blockchain.">
+  <title>Mạch Review — Sàn mua sắm lọc Review bằng Học máy &amp; Blockchain</title>
   <link rel="stylesheet" href="/marketplace/style.css">
 </head>
 <body>
   <a class="skip-link" href="#main">Đi tới nội dung</a>
   <header class="topbar">
-    <a class="brand" href="/marketplace/" aria-label="Mạch Review, trang chủ"><span class="brand-mark">M</span><span>Mạch <b>Review</b><small>REVIEW PROVENANCE REGISTRY</small></span></a>
+    <a class="brand" href="/marketplace/" aria-label="Mạch Review, trang chủ">
+      <span class="brand-mark">M</span>
+      <span>Mạch <b>Review</b><small>ML FILTERED · BLOCKCHAIN PROVENANCE</small></span>
+    </a>
     <nav class="top-nav" aria-label="Điều hướng chính">
-      <button class="nav-link store-nav-link active" data-view="store">Cửa hàng</button>
-      <button class="nav-link store-nav-link" data-view="orders">Đơn hàng &amp; review</button>
-      <button class="nav-link store-nav-link admin-only hidden" data-view="admin">Quản trị</button>
+      <button class="nav-link store-nav-link active" data-view="store" type="button">Cửa hàng</button>
+      <button class="nav-link store-nav-link" data-view="orders" type="button">Đơn hàng &amp; review của tôi</button>
+      <a class="nav-link admin-console-link hidden" id="admin-console-link" href="/BlockChain_Luu_Ket_Qua_Phan_Loai_Review/roles/admin/index.html">Bảng Quản trị ML ↗</a>
     </nav>
     <div class="account-actions">
       <span id="db-status" class="status-dot"><i></i> Đang kết nối</span>
-      <button id="account-button" class="account-button">Đăng nhập</button>
+      <button id="account-button" class="account-button" type="button">Đăng nhập</button>
       <div id="account-menu" class="account-menu hidden"></div>
     </div>
   </header>
@@ -29,65 +32,232 @@
     <section id="store-view" class="view">
       <div class="hero">
         <div class="hero-copy" data-enter>
-          <p class="eyebrow"><span class="eyebrow-line"></span> SÀN REVIEW CÓ THỂ TRUY XUẤT</p>
-          <h1>Mỗi đánh giá<br><em>đều có câu chuyện.</em></h1>
-          <p class="hero-intro">Khám phá sản phẩm, xem review từ bộ dữ liệu gốc và theo dõi review mới qua hành trình mua hàng, giao nhận, phân loại AI.</p>
-          <a class="button button-dark" href="#catalog">Khám phá sản phẩm <span aria-hidden="true">↘</span></a>
-          <div class="hero-proof"><span class="proof-mark">↗</span><span><b id="hero-count">Đang tải dữ liệu</b><small>review có nguồn gốc được ghi nhận</small></span></div>
-        </div>
-        <div class="hero-art" aria-label="Giao diện truy xuất nguồn gốc review">
-          <div class="art-board">
-            <div class="art-top"><span class="live-indicator"></span> REVIEW TRACE <span class="art-date">BẢN GHI MỚI NHẤT</span></div>
-            <div class="art-review"><div class="art-stars">★★★★★</div><p>“A thoughtful addition to my everyday routine. The details feel considered.”</p><div class="art-product"><img src="/marketplace/assets/product-3.png" alt="Sản phẩm minh họa"><span>Product record<br><b>Verified source</b></span><span class="verified-icon">✓</span></div></div>
-            <div class="trace-line"><span></span><span></span><span></span></div>
-            <div class="art-foot"><span>CONTENT HASH</span><code>7f3a…b091</code><span class="trace-chip">RECORDED</span></div>
+          <p class="eyebrow"><span class="eyebrow-line"></span> BỘ LỌC HỌC MÁY ĐƯỢC ADMIN PHÊ DUYỆT</p>
+          <h1>Mua sắm chuẩn xác<br><em>nhờ Review hữu ích.</em></h1>
+          <p class="hero-intro">
+            Mỗi bài đánh giá được mô hình Học máy phân loại vào 5 nhóm, được Quản trị viên phê duyệt gắn tag chính thức và định danh người dùng trên chuỗi băm Blockchain — giúp bạn xem đúng mức Rating thực chất ngay trên trang sản phẩm.
+          </p>
+          <a class="button button-dark" href="#catalog">Khám phá các Shop &amp; sản phẩm <span aria-hidden="true">↘</span></a>
+          <div class="hero-proof">
+            <span class="proof-mark">✓</span>
+            <span>
+              <b id="hero-count">Đang đồng bộ dữ liệu ML…</b>
+              <small>review hữu ích đã được Admin duyệt &amp; gắn tag chính thức</small>
+            </span>
           </div>
-          <div class="art-stamp">MẠCH<br><small>01 / 03</small></div>
+        </div>
+        <div class="hero-art" aria-label="Minh họa bộ lọc Học máy và định danh Blockchain">
+          <div class="art-board">
+            <div class="art-top"><span class="live-indicator"></span> ML APPROVED TAG <span class="art-date">BLOCKCHAIN VERIFIED</span></div>
+            <div class="art-review">
+              <div class="art-stars">★★★★★</div>
+              <p>“Trải nghiệm thực tế ổn định, thông tin Shop và lịch sử người mua đều truy xuất được rõ ràng.”</p>
+              <div class="art-product">
+                <img src="/marketplace/assets/products/laptop.jpg" alt="Sản phẩm minh họa" onerror="this.src='/marketplace/assets/no-image.png'">
+                <span>NovaCompute Official Flagship<br><b>Tag ML: Review thật · Hữu ích</b></span>
+                <span class="verified-icon">✓</span>
+              </div>
+            </div>
+            <div class="trace-line"><span></span><span></span><span></span></div>
+            <div class="art-foot"><span>WALLET &amp; HASH</span><code>0x8f4c… · sha256</code><span class="trace-chip">GENUINE TAG</span></div>
+          </div>
+          <div class="art-stamp">ML<br><small>5 LỚP</small></div>
         </div>
       </div>
 
       <section class="catalog-section" id="catalog">
-        <div class="section-heading"><div><p class="eyebrow">DỮ LIỆU CÓ NGUỒN</p><h2>Chọn sản phẩm để xem review</h2></div><p>Review CSV được gắn nhãn nguồn riêng. Review mới cần đơn hàng đã nhận và có kết quả phân loại ML.</p></div>
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">GIAN HÀNG CHÍNH HÃNG &amp; ĐỘ PHỦ SÓNG ML</p>
+            <h2>Chọn sản phẩm để đối chiếu Review &amp; Rating</h2>
+          </div>
+          <p>Mặc định hiển thị mức sao và danh sách <b>Review hữu ích đã được Admin duyệt</b>. Trong từng sản phẩm, bạn có thể chuyển sang <b>“Hiển thị tất cả”</b> để so sánh trực tiếp.</p>
+        </div>
+
         <form id="search-form" class="search-panel">
-          <label class="search-main"><span>Tìm sản phẩm</span><input id="q" type="search" placeholder="Tên sản phẩm, nhóm hàng…"><button class="search-submit" aria-label="Tìm kiếm">⌕</button></label>
-          <label><span>Danh mục</span><select id="category"><option value="">Tất cả danh mục</option></select></label>
-          <label><span>Sắp xếp</span><select id="sort"><option value="featured">Gợi ý</option><option value="newest">Mới cập nhật</option><option value="rating">Đánh giá cao</option><option value="price_asc">Giá thấp trước</option><option value="price_desc">Giá cao trước</option></select></label>
-          <details class="advanced-filter"><summary>Bộ lọc nâng cao <span>＋</span></summary><div class="advanced-fields"><label><span>Giá từ</span><input id="min-price" type="number" min="0" placeholder="0"></label><label><span>Đến</span><input id="max-price" type="number" min="0" placeholder="Không giới hạn"></label><label><span>Đánh giá tối thiểu</span><select id="min-rating"><option value="">Mọi mức</option><option value="3">3 sao trở lên</option><option value="4">4 sao trở lên</option><option value="4.5">4,5 sao trở lên</option></select></label></div></details>
-          <button class="button button-light filter-button" type="submit">Lọc sản phẩm</button>
+          <label class="search-main">
+            <span>Tìm Shop hoặc sản phẩm</span>
+            <input id="q" type="search" placeholder="Tên sản phẩm, tên Shop, danh mục…">
+            <button class="search-submit" type="submit" aria-label="Tìm kiếm">⌕</button>
+          </label>
+          <label>
+            <span>Gian hàng (Shop)</span>
+            <select id="shop-filter"><option value="">Tất cả các Shop</option></select>
+          </label>
+          <label>
+            <span>Danh mục</span>
+            <select id="category"><option value="">Tất cả danh mục</option></select>
+          </label>
+          <label>
+            <span>Chế độ tính Sao</span>
+            <select id="rating-basis">
+              <option value="useful">Rating hữu ích (ML đã duyệt)</option>
+              <option value="all">Hiển thị tất cả (Mọi review)</option>
+            </select>
+          </label>
+          <label>
+            <span>Sắp xếp</span>
+            <select id="sort">
+              <option value="newest">Mới cập nhật</option>
+              <option value="rating_desc">Điểm đánh giá cao</option>
+              <option value="reviews_desc">Nhiều review nhất</option>
+              <option value="price_asc">Giá thấp → cao</option>
+              <option value="price_desc">Giá cao → thấp</option>
+            </select>
+          </label>
+          <details class="advanced-filter">
+            <summary>Lọc giá &amp; sao <span>＋</span></summary>
+            <div class="advanced-fields">
+              <label><span>Giá từ (₫)</span><input id="min-price" type="number" min="0" placeholder="0"></label>
+              <label><span>Đến (₫)</span><input id="max-price" type="number" min="0" placeholder="Không giới hạn"></label>
+              <label>
+                <span>Mức sao tối thiểu</span>
+                <select id="min-rating">
+                  <option value="0">Mọi mức sao</option>
+                  <option value="3">Từ 3 sao</option>
+                  <option value="4">Từ 4 sao</option>
+                  <option value="4.5">Từ 4.5 sao</option>
+                </select>
+              </label>
+            </div>
+          </details>
+          <button class="button button-light filter-button" type="submit">Áp dụng</button>
         </form>
-        <div class="results-meta"><p id="results-label">Đang tải sản phẩm…</p><button id="clear-filters" class="text-button">Xóa bộ lọc</button></div>
+
+        <div class="results-meta">
+          <p id="results-label">Đang tải danh sách sản phẩm…</p>
+          <button id="clear-filters" class="text-button" type="button">Đặt lại bộ lọc</button>
+        </div>
         <div id="product-grid" class="product-grid" aria-live="polite"></div>
+        <div id="product-pagination" class="store-pagination-slot"></div>
       </section>
-      <section class="registry-strip"><div><p class="eyebrow">TỪ DỮ LIỆU ĐẾN BẢN GHI</p><h2>Đơn hàng xác nhận.<br>Review được lưu vết.</h2></div><div class="registry-steps"><div><b>01</b><span>Mua sản phẩm</span></div><i></i><div><b>02</b><span>Xác nhận đã nhận</span></div><i></i><div><b>03</b><span>Gửi review &amp; phân loại</span></div></div></section>
+
+      <section class="registry-strip">
+        <div>
+          <p class="eyebrow">QUY TRÌNH MINH BẠCH 3 BƯỚC</p>
+          <h2>Khách mua đánh giá.<br>ML phân loại · Admin gắn tag.</h2>
+        </div>
+        <div class="registry-steps">
+          <div><b>01</b><span>Mua từ Shop &amp; nhận hàng</span></div>
+          <i></i>
+          <div><b>02</b><span>Gửi review lưu vết Hash</span></div>
+          <i></i>
+          <div><b>03</b><span>Admin quét ML &amp; duyệt Tag</span></div>
+        </div>
+      </section>
     </section>
 
     <section id="orders-view" class="view hidden">
-      <div class="page-head"><p class="eyebrow">TÀI KHOẢN CỦA BẠN</p><h1>Đơn hàng &amp; review</h1><p>Xác nhận đã nhận hàng trước khi gửi đánh giá. Mỗi review chỉ được gửi một lần cho mỗi sản phẩm trong đơn.</p></div>
-      <div class="orders-toolbar"><div class="section-tabs"><button class="section-tab selected" data-order-tab="orders">Đơn hàng</button><button class="section-tab" data-order-tab="favorites">Yêu thích</button></div><span id="orders-hint"></span></div>
-      <div id="orders-list" class="orders-list"></div>
-    </section>
-
-    <section id="admin-view" class="view hidden">
-      <div class="admin-head"><div><p class="eyebrow">REVIEW PROVENANCE REGISTRY</p><h1>Hoạt động sàn</h1><p>Theo dõi thay đổi, review, đơn hàng và nguồn gốc dữ liệu.</p></div><div class="sim-control"><span><b>Trình mô phỏng</b><small>Chu kỳ tuần tự · cách nhau 5 giây</small></span><label class="switch"><input id="simulation-toggle" type="checkbox"><span></span></label></div></div>
-      <div id="admin-stats" class="stats-grid"></div>
-      <div class="admin-grid">
-        <section class="admin-panel notifications-panel"><div class="panel-heading"><div><p class="eyebrow">CẬP NHẬT MỚI</p><h2>Thông báo Admin</h2></div><button id="read-all" class="text-button">Đánh dấu đã đọc</button></div><div id="notification-list" class="notification-list"></div></section>
-        <section class="admin-panel"><div class="panel-heading"><div><p class="eyebrow">CATALOGUE</p><h2>Thêm sản phẩm</h2></div></div><form id="admin-product-form" class="admin-form"><label>Tên sản phẩm<input name="name" required maxlength="160" placeholder="Ví dụ: Bình giữ nhiệt"></label><div class="form-row"><label>Danh mục<input name="category" placeholder="Đồ gia dụng"></label><label>Giá mô phỏng (₫)<input name="price" type="number" min="0" step="1000" value="199000"></label></div><button class="button button-dark" type="submit">Thêm vào sàn</button></form></section>
-        <section class="admin-panel wide-panel"><div class="panel-heading"><div><p class="eyebrow">SẢN PHẨM</p><h2>Trạng thái danh mục</h2></div><span class="muted">Xóa mềm · lưu 30 ngày</span></div><div class="table-wrap"><table><thead><tr><th>Sản phẩm</th><th>Nhóm</th><th>Giá</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody id="admin-products"></tbody></table></div></section>
-        <section class="admin-panel wide-panel"><div class="panel-heading"><div><p class="eyebrow">REVIEW &amp; ML</p><h2>Review mới nhất</h2></div><span class="muted">Nhãn CSV được giữ riêng với dự đoán</span></div><div id="admin-reviews" class="admin-review-list"></div></section>
-        <section class="admin-panel wide-panel"><div class="panel-heading"><div><p class="eyebrow">PHẢN HỒI KHÁCH HÀNG</p><h2>Khiếu nại review</h2></div></div><div id="admin-complaints" class="admin-review-list"></div></section>
-        <section class="admin-panel wide-panel"><div class="panel-heading"><div><p class="eyebrow">LỊCH SỬ</p><h2>Sự kiện provenance</h2></div><div><span id="provenance-result" class="muted"></span><button id="verify-provenance" class="text-button">Kiểm tra chuỗi hash</button><button id="reload-audit" class="text-button">Làm mới</button></div></div><div id="audit-list" class="audit-list"></div></section>
+      <div class="page-head">
+        <p class="eyebrow">TÀI KHOẢN KHÁCH HÀNG ĐỊNH DANH BLOCKCHAIN</p>
+        <h1>Đơn hàng &amp; đánh giá của bạn</h1>
+        <p>Xác nhận đã nhận hàng để viết review. Bài review mới sẽ ở trạng thái chờ quét cho tới khi Quản trị viên chạy mô hình Học máy và phê duyệt gắn tag phân loại.</p>
       </div>
+      <div class="orders-toolbar">
+        <div class="section-tabs">
+          <button class="section-tab selected" data-order-tab="orders" type="button">Đơn hàng đã mua</button>
+          <button class="section-tab" data-order-tab="favorites" type="button">Sản phẩm yêu thích</button>
+        </div>
+        <span id="orders-hint"></span>
+      </div>
+      <div id="orders-list" class="orders-list"></div>
+      <div id="orders-pagination" class="orders-pagination-slot"></div>
     </section>
   </main>
 
-  <footer class="footer"><span>© Mạch Review · Sàn giả lập nguồn gốc review</span><span>CSV · Machine learning · Hash registry</span></footer>
+  <footer class="footer">
+    <span>© Mạch Review · Sàn thương mại giả lập ứng dụng Học máy nâng cao &amp; Lập trình Blockchain</span>
+    <span>5 Lớp Phân Loại ML · Duyệt Tag Quản Trị · Định Danh Ví 0x &amp; SHA-256</span>
+  </footer>
 
-  <dialog id="auth-dialog" class="modal auth-modal"><form id="auth-form" method="dialog"><button type="button" class="modal-close" data-close="auth-dialog" aria-label="Đóng">×</button><p class="eyebrow">TÀI KHOẢN SÀN</p><h2 id="auth-title">Đăng nhập</h2><div id="register-name-wrap" class="hidden"><label>Họ tên<input id="auth-name" autocomplete="name"></label></div><label>Email<input id="auth-email" type="email" autocomplete="username" required></label><label>Mật khẩu<input id="auth-password" type="password" autocomplete="current-password" required minlength="8"></label><button class="button button-dark full-button" type="submit">Tiếp tục</button><button id="auth-mode" class="text-button" type="button">Tạo tài khoản khách hàng</button><div class="demo-credentials"><b>Tài khoản demo</b><span>Admin: admin@review.local · Admin@Review2026!</span><span>Khách: khach@review.local · Review@1234</span></div></form></dialog>
-  <dialog id="product-dialog" class="modal product-modal"><button class="modal-close" data-close="product-dialog" aria-label="Đóng">×</button><div id="product-detail"></div></dialog>
-  <dialog id="review-dialog" class="modal review-modal"><form id="review-form" method="dialog"><button type="button" class="modal-close" data-close="auth-dialog" aria-label="Đóng">×</button><p class="eyebrow">REVIEW ĐÃ XÁC MINH</p><h2>Chia sẻ trải nghiệm</h2><input id="review-order-item" type="hidden"><label>Đánh giá<select id="review-rating"><option value="5">5 sao · Rất hài lòng</option><option value="4">4 sao · Hài lòng</option><option value="3">3 sao · Bình thường</option><option value="2">2 sao · Chưa hài lòng</option><option value="1">1 sao · Không hài lòng</option></select></label><label>Nội dung<textarea id="review-content" rows="5" required maxlength="5000" placeholder="Điều gì khiến bạn hài lòng hoặc chưa hài lòng?"></textarea></label><p class="form-note">Review sẽ được phân tích bằng mô hình phát hiện review giả. Kết quả là tín hiệu hỗ trợ Admin rà soát.</p><button class="button button-dark full-button" type="submit">Gửi review</button></form></dialog>
-  <dialog id="complaint-dialog" class="modal review-modal"><form id="complaint-form" method="dialog"><button type="button" class="modal-close" data-close="auth-dialog" aria-label="Đóng">×</button><p class="eyebrow">GỬI ĐẾN ADMIN</p><h2>Báo cáo review</h2><input id="complaint-review-id" type="hidden"><label>Lý do<textarea id="complaint-reason" rows="4" required maxlength="500" placeholder="Mô tả ngắn gọn vấn đề"></textarea></label><button class="button button-dark full-button" type="submit">Gửi khiếu nại</button></form></dialog>
-  <div id="toast" class="toast" popover="manual" role="status" aria-live="polite"><span class="toast-message"></span><button id="toast-close" class="toast-close" type="button" aria-label="Đóng thông báo">×</button></div>
+  <!-- Đăng nhập / Đăng ký -->
+  <dialog id="auth-dialog" class="modal auth-modal">
+    <form id="auth-form" method="dialog">
+      <button type="button" class="modal-close" data-close="auth-dialog" aria-label="Đóng">×</button>
+      <p class="eyebrow">ĐỊNH DANH BLOCKCHAIN TRÊN SÀN</p>
+      <h2 id="auth-title">Đăng nhập</h2>
+      <div id="register-name-wrap" class="hidden">
+        <label>Họ tên hiển thị<input id="auth-name" autocomplete="name" placeholder="Ví dụ: Nguyễn Minh Anh"></label>
+      </div>
+      <label>Email<input id="auth-email" type="email" autocomplete="username" required></label>
+      <label>Mật khẩu<input id="auth-password" type="password" autocomplete="current-password" required minlength="6"></label>
+      <button class="button button-dark full-button" type="submit">Tiếp tục</button>
+      <button id="auth-mode" class="text-button" type="button">Tạo tài khoản khách hàng mới</button>
+      <div class="demo-credentials">
+        <b>Tài khoản mẫu có sẵn (Bấm để điền nhanh)</b>
+        <button type="button" class="cred-fill-btn" data-fill-email="khachhang@marketplace.local" data-fill-pass="KhachHang@123">
+          Khách hàng: khachhang@marketplace.local · KhachHang@123
+        </button>
+        <button type="button" class="cred-fill-btn" data-fill-email="admin@marketplace.local" data-fill-pass="Admin@123">
+          Quản trị viên: admin@marketplace.local · Admin@123
+        </button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Chi tiết Sản phẩm + Bộ lọc Review ML (Thu gọn 10 bài) -->
+  <dialog id="product-dialog" class="modal product-modal">
+    <button class="modal-close" data-close="product-dialog" type="button" aria-label="Đóng">×</button>
+    <div id="product-detail"></div>
+  </dialog>
+
+  <!-- Toàn bộ Review gắn cho Sản phẩm -->
+  <dialog id="all-reviews-dialog" class="modal all-reviews-modal">
+    <button class="modal-close" data-close="all-reviews-dialog" type="button" aria-label="Đóng">×</button>
+    <div id="all-reviews-body"></div>
+  </dialog>
+
+  <!-- Hồ sơ Blockchain & Lịch sử Review mang tên Khách hàng -->
+  <dialog id="customer-history-dialog" class="modal all-reviews-modal">
+    <button class="modal-close" data-close="customer-history-dialog" type="button" aria-label="Đóng">×</button>
+    <div id="customer-history-body"></div>
+  </dialog>
+
+  <!-- Viết Review sau khi mua hàng -->
+  <dialog id="review-dialog" class="modal review-modal">
+    <form id="review-form" method="dialog">
+      <button type="button" class="modal-close" data-close="review-dialog" aria-label="Đóng">×</button>
+      <p class="eyebrow">ĐÁNH GIÁ ĐƠN HÀNG ĐÃ NHẬN</p>
+      <h2>Gửi bài đánh giá mới</h2>
+      <input id="review-order-item" type="hidden">
+      <label>Mức sao đánh giá
+        <select id="review-rating">
+          <option value="5">5 sao · Rất hài lòng</option>
+          <option value="4">4 sao · Hài lòng</option>
+          <option value="3">3 sao · Bình thường</option>
+          <option value="2">2 sao · Chưa hài lòng</option>
+          <option value="1">1 sao · Không hài lòng</option>
+        </select>
+      </label>
+      <label>Nội dung trải nghiệm
+        <textarea id="review-content" rows="5" required maxlength="5000" placeholder="Chia sẻ chi tiết trải nghiệm thực tế của bạn với sản phẩm và Shop…"></textarea>
+      </label>
+      <p class="form-note">
+        Bài đánh giá mới sẽ được băm SHA-256 ghi vào sổ Provenance ở trạng thái chờ quét. Sau khi Admin quét sàn bằng mô hình Học máy và phê duyệt, tag phân loại chính thức sẽ được gắn lên bài viết.
+      </p>
+      <button class="button button-dark full-button" type="submit">Gửi review lên sàn</button>
+    </form>
+  </dialog>
+
+  <!-- Báo cáo / Khiếu nại bài Review tới Admin -->
+  <dialog id="complaint-dialog" class="modal review-modal">
+    <form id="complaint-form" method="dialog">
+      <button type="button" class="modal-close" data-close="complaint-dialog" aria-label="Đóng">×</button>
+      <p class="eyebrow">BÁO CÁO TỚI QUẢN TRỊ VIÊN</p>
+      <h2>Gửi Report bài review</h2>
+      <input id="complaint-review-id" type="hidden">
+      <label>Lý do khiếu nại
+        <textarea id="complaint-reason" rows="4" required maxlength="500" placeholder="Ví dụ: Nghi ngờ bài review quảng cáo/bot nâng sao hoặc trùng lặp…"></textarea>
+      </label>
+      <button class="button button-dark full-button" type="submit">Gửi Report cho Admin duyệt</button>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite">
+    <span class="toast-message"></span>
+    <button id="toast-close" class="toast-close" type="button" aria-label="Đóng thông báo">×</button>
+  </div>
+
   <script src="/marketplace/app.js" defer></script>
 </body>
 </html>

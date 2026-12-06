@@ -1,0 +1,7 @@
+{
+  "python.analysis.extraPaths": [
+    "${workspaceFolder}/MaNguon",
+    "${workspaceFolder}/MaNguon/HocMayNangCao",
+    "${workspaceFolder}/MaNguon/BlockChain"
+  ]
+}

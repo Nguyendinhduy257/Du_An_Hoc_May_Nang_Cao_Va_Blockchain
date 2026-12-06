@@ -1,1215 +1,2882 @@
-"""Review Provenance Registry marketplace: PostgreSQL-backed demo APIs and workers."""
+"""Backend cho sàn thương mại điện tử giả lập tích hợp phân loại Review ML & lưu vết Blockchain."""
 
-import _bootstrap
 import csv
 import hashlib
+import hmac
 import json
+import math
 import os
-import random
-import re
 import secrets
 import threading
 import time
+import unicodedata
 from datetime import datetime, timezone
-from http.cookies import SimpleCookie
+from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import db
-from classify import normalize_text
-from config import (
-    MARKETPLACE_DIR,
-    MARKETPLACE_ASSETS_DIR,
-    MARKETPLACE_RAW_CSV_PATH,
-    MARKETPLACE_SCHEMA_PATH,
-    MARKETPLACE_TRAIN_CSV_PATH,
-    MODEL_PATH,
-    BLOCKCHAIN_SAMPLE_BATCH_DIR,
+from classify import (
+    CATEGORY_BOT_BOOST,
+    CATEGORY_DUPLICATE,
+    CATEGORY_FAKE,
+    CATEGORY_GENUINE,
+    CATEGORY_LOW_CONTENT,
+    classify_review,
+    normalize_text,
+    render_reason,
 )
-from marketplace_catalog import CATALOG as TECH_CATALOG, pick_price, image_url as catalog_image_url, get_random_catalog_item
+from config import (
+    CALIBRATION_EPSILON,
+    MARKETPLACE_SCHEMA_PATH,
+    MIN_KNOWN_TOKEN_RATIO,
+    RAW_CSV_PATH,
+    TRANSLATE_ENABLED,
+)
+from marketplace_catalog import (
+    CATALOG as TECH_CATALOG,
+    deterministic_price,
+    get_shop_for_category,
+    image_url as catalog_image_url,
+)
+from marketplace_ml import leaf_hash as ml_leaf_hash, merkle_root as ml_merkle_root
+from translate import text_similarity, translate_to_english
 
-SCHEMA_PATH = MARKETPLACE_SCHEMA_PATH
-SESSION_COOKIE = "marketplace_session"
 SESSIONS = {}
 SESSION_LOCK = threading.Lock()
+PROVENANCE_LOCK = threading.Lock()
 WORKER_STOP = threading.Event()
-WORKERS = []
+
 MODEL_BUNDLE = None
 PREDICTOR = None
-MAX_ACTIVE_REVIEWS_PER_TEXT = 3
-SCAN_INTERVAL_SECONDS = 30
-SIMULATION_INTERVAL_SECONDS = 30
-ACTION_GAP_SECONDS = 5
-SIMULATED_REVIEW_LIMIT = 200
-SIMULATED_EVENT_RETENTION_DAYS = 30
-SIMULATED_PRICE_CAP = 2_000_000
+MODEL_VERSION = "baseline_lr_tfidf"
+
+SCAN_CHUNK_SIZE = 500
+BATCH_MAX_REVIEWS = 1000
+SCAN_LOCK = threading.Lock()
+SCAN_THREAD = None
+SCAN_STATE = {
+    "running": False,
+    "phase": "idle",
+    "processed": 0,
+    "total": 0,
+    "percent": 0.0,
+    "batches_created": 0,
+    "last_batch_id": None,
+    "last_batch_key": None,
+    "proposed_counts": {},
+    "started_at": None,
+    "finished_at": None,
+    "message": "Sẵn sàng quét các bài review mới chưa phân loại.",
+    "error": None,
+}
+
+ML_CATEGORY_LABELS = {
+    CATEGORY_GENUINE: "Review thật · Hữu ích",
+    CATEGORY_FAKE: "Nghi review giả",
+    CATEGORY_BOT_BOOST: "Nghi bot · Nâng sao",
+    CATEGORY_DUPLICATE: "Spam · Trùng lặp",
+    CATEGORY_LOW_CONTENT: "Ít nội dung",
+}
+
+ALL_ML_CATEGORIES = (
+    CATEGORY_GENUINE,
+    CATEGORY_FAKE,
+    CATEGORY_BOT_BOOST,
+    CATEGORY_DUPLICATE,
+    CATEGORY_LOW_CONTENT,
+)
+
+# Ánh xạ danh mục gốc trong dataset tiếng Anh sang 8 nhóm sản phẩm công nghệ của sàn
+CSV_CATEGORY_TO_TECH = {
+    "Electronics_5": "Thiết bị di động & máy tính cá nhân",
+    "Books_5": "Thiết bị di động & máy tính cá nhân",
+    "Kindle_Store_5": "Thiết bị di động & máy tính cá nhân",
+    "Movies_and_TV_5": "Thiết bị âm thanh & hình ảnh",
+    "Home_and_Kitchen_5": "Nhà thông minh & an ninh",
+    "Tools_and_Home_Improvement_5": "Nhà thông minh & an ninh",
+    "Sports_and_Outdoors_5": "Thiết bị đeo thông minh",
+    "Clothing_Shoes_and_Jewelry_5": "Thiết bị đeo thông minh",
+    "Toys_and_Games_5": "Linh kiện & phụ kiện máy tính",
+    "Pet_Supplies_5": "Sức khỏe & giao thông thông minh",
+}
+
+DATASET_CUSTOMER_NAMES = [
+    "Trần Hoàng Nam", "Lê Thu Hà", "Phạm Quốc Bảo", "Võ Minh Khôi", "Đặng Ngọc Ánh",
+    "Bùi Thanh Tùng", "Hoàng Gia Huy", "Ngô Phương Thảo", "Đỗ Tuấn Kiệt", "Dương Khánh Linh",
+    "Lý Minh Tuấn", "Vũ Hải Yến", "Phan Đức Anh", "Trịnh Bảo Châu", "Đinh Quang Vinh",
+    "Hồ Thanh Trúc", "Mai Xuân Trường", "Cao Nhật Minh", "Lương Mỹ Duyên", "Tạ Quốc Hưng",
+    "Nguyễn Hải Đăng", "Trần Khánh Vy", "Lê Minh Nhật", "Phạm Thanh Hằng", "Võ Quốc Khánh",
+    "Đặng Tuấn Anh", "Bùi Ngọc Mai", "Hoàng Minh Đức", "Ngô Gia Bảo", "Đỗ Thu Trang",
+    "Dương Hoàng Long", "Lý Thảo Nhi", "Vũ Quốc Toàn", "Phan Minh Châu", "Trịnh Hoàng Quân",
+    "Đinh Thu Thủy", "Hồ Anh Tuấn", "Mai Phương Anh", "Cao Minh Triết", "Lương Quốc Việt",
+    "Tạ Bích Ngọc", "Nguyễn Quốc Đạt", "Trần Minh Thư", "Lê Hoàng Phúc", "Phạm Bảo Ngọc",
+    "Võ Thanh Sơn", "Đặng Minh Tâm", "Bùi Khánh Hòa", "Hoàng Thảo Vy", "Ngô Quốc Trung",
+    "Đỗ Minh Khang", "Dương Thu Hiền", "Lý Gia Hưng", "Vũ Ngọc Hân", "Phan Tuấn Dũng",
+    "Trịnh Thanh Hương", "Đinh Minh Quân", "Hồ Bảo Trâm", "Mai Quốc Huy", "Cao Thu Phương",
+]
 
 
-def _say(stage, message):
-    print(f"[SAN:{stage}] {message}", flush=True)
+def _say(step, detail):
+    print(f"[MARKETPLACE:{step}] {detail}", flush=True)
 
 
-def configure_model(bundle, predict_function):
+def configure_model(bundle, predictor):
     global MODEL_BUNDLE, PREDICTOR
     MODEL_BUNDLE = bundle
-    PREDICTOR = predict_function
+    PREDICTOR = predictor
 
 
-def _password_hash(password, salt=None):
-    salt = salt or secrets.token_bytes(16)
-    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, 160_000)
-    return f"pbkdf2_sha256${salt.hex()}${digest.hex()}"
+def _hash_password(password, salt=None):
+    salt = salt or secrets.token_hex(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 120_000).hex()
+    return f"{salt}${digest}"
 
 
-def _verify_password(password, encoded):
-    try:
-        algorithm, salt_hex, digest_hex = encoded.split("$", 2)
-        if algorithm != "pbkdf2_sha256":
-            return False
-        candidate = _password_hash(password, bytes.fromhex(salt_hex)).split("$")[-1]
-        return secrets.compare_digest(candidate, digest_hex)
-    except (ValueError, TypeError):
+def _verify_password(password, stored):
+    if "$" not in str(stored):
         return False
+    salt, expected = stored.split("$", 1)
+    return hmac.compare_digest(_hash_password(password, salt), f"{salt}${expected}")
 
 
-def _hash_text(text):
-    normalized = " ".join(str(text).split()).casefold()
-    return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+def _user_blockchain_identity(email, role="customer", account_kind="human"):
+    """Sinh địa chỉ ví 0x... và mã định danh SHA-256 tất định cho tài khoản người dùng."""
+    normalized_email = str(email or "").strip().lower()
+    seed = f"trustreview-user:v1:{normalized_email}:{role}:{account_kind}".encode("utf-8")
+    identity_hash = hashlib.sha256(seed).hexdigest()
+    wallet_address = "0x" + hashlib.sha256(b"wallet:" + seed).hexdigest()[:40]
+    return wallet_address, identity_hash
 
 
-TECH_CATALOG_NAMES = [item["name"] for item in TECH_CATALOG]
+def _review_hash(text):
+    cleaned = unicodedata.normalize("NFC", normalize_text(text))
+    return hashlib.sha256(cleaned.encode("utf-8")).hexdigest()
 
 
-def _category_label(raw):
-    value = re.sub(r"_\d+$", "", str(raw or "")).replace("_", " ").strip()
-    return value.title() if value else "Sản phẩm tổng hợp"
-
-
-def _product_title(category):
-    normalized = category.casefold()
-    names = {
-        "books": "Tuyển chọn sách và ấn phẩm",
-        "home and kitchen": "Đồ dùng gia đình tuyển chọn",
-        "electronics": "Thiết bị điện tử tuyển chọn",
-        "beauty": "Chăm sóc cá nhân tuyển chọn",
-        "clothing shoes and jewelry": "Thời trang và phụ kiện",
-        "pet supplies": "Đồ dùng cho thú cưng",
-        "sports and outdoors": "Dụng cụ thể thao và dã ngoại",
-        "tools and home improvement": "Dụng cụ gia đình tiện ích",
-        "toys and games": "Đồ chơi và trò chơi",
-        "grocery and gourmet food": "Thực phẩm và đặc sản",
-        "kindle store": "Sách điện tử tuyển chọn",
-    }
-    return names.get(normalized, f"Sản phẩm {category}")
-
-
-def _tech_catalog_id_map(cursor):
-    cursor.execute(
-        "SELECT id, name FROM marketplace_products WHERE name = ANY(%s)",
-        (TECH_CATALOG_NAMES,),
-    )
-    return {str(name): int(pid) for pid, name in cursor.fetchall()}
-
-
-def _ensure_tech_catalog(cursor, connection):
-    """Tạo/đồng bộ 50 sản phẩm công nghệ cho storefront và mô phỏng."""
-    existing = _tech_catalog_id_map(cursor)
-    for item in TECH_CATALOG:
-        if item["name"] in existing:
-            cursor.execute(
-                """UPDATE marketplace_products
-                   SET category=%s, description=%s, image_url=%s, status='active',
-                       is_simulated=FALSE, updated_at=now(), deleted_at=NULL
-                   WHERE id=%s""",
-                (item["category"], item["desc"], catalog_image_url(item["img"]), existing[item["name"]]),
-            )
-            continue
-        cursor.execute(
-            """INSERT INTO marketplace_products(category,name,description,price,image_url,status,is_simulated)
-               VALUES (%s,%s,%s,%s,%s,'active',FALSE) RETURNING id""",
-            (
-                item["category"],
-                item["name"],
-                item["desc"],
-                pick_price(*item["price"]),
-                catalog_image_url(item["img"]),
-            ),
-        )
-        existing[item["name"]] = int(cursor.fetchone()[0])
-    # Ẩn sản phẩm mô phỏng/cũ không thuộc danh mục 50 sản phẩm công nghệ
-    cursor.execute(
-        """UPDATE marketplace_products
-           SET status='hidden', updated_at=now()
-           WHERE status='active' AND name <> ALL(%s)""",
-        (TECH_CATALOG_NAMES,),
-    )
-    connection.commit()
-    return existing
-
-
-def _pick_tech_product_id(existing_map, seed_value):
-    names = sorted(existing_map)
-    if not names:
-        return None
-    idx = int(hashlib.sha256(str(seed_value).encode("utf-8")).hexdigest(), 16) % len(names)
-    return existing_map[names[idx]]
-
-
-def _sync_existing_review_products(cursor, tech_map):
-    cursor.execute(
-        """SELECT id, source_row, product_id
-           FROM marketplace_reviews
-           WHERE source='csv' AND source_row < 1000000 AND product_id IS NOT NULL"""
-    )
-    updates = []
-    for review_id, source_row, current_product_id in cursor.fetchall():
-        product_id = _pick_tech_product_id(tech_map, source_row or review_id)
-        if current_product_id != product_id:
-            updates.append((review_id, product_id))
-
-    batch_size = 1000
-    for offset in range(0, len(updates), batch_size):
-        batch = updates[offset:offset + batch_size]
-        values = ",".join(["(%s::bigint,%s::bigint)"] * len(batch))
-        parameters = [value for row in batch for value in row]
-        cursor.execute(
-            f"""UPDATE marketplace_reviews AS review
-                SET product_id = mapping.product_id
-                FROM (VALUES {values}) AS mapping(review_id, product_id)
-                WHERE review.id = mapping.review_id
-                  AND review.product_id IS DISTINCT FROM mapping.product_id""",
-            parameters,
-        )
-
-
-def _notify(cursor, event_type, title, message, entity_type=None, entity_id=None):
-    cursor.execute(
-        """INSERT INTO marketplace_notifications
-           (event_type,title,message,entity_type,entity_id)
-           VALUES (%s,%s,%s,%s,%s)""",
-        (event_type, title, message, entity_type, entity_id),
-    )
-
-
-def _event(cursor, event_type, details, review_id=None, product_id=None, actor_id=None,
-           old_status=None, new_status=None):
-    cursor.execute(
-        """INSERT INTO marketplace_review_events
-           (review_id,product_id,actor_id,event_type,old_status,new_status,details)
-           VALUES (%s,%s,%s,%s,%s,%s,%s::jsonb) RETURNING id""",
-        (review_id, product_id, actor_id, event_type, old_status, new_status,
-         json.dumps(details, ensure_ascii=False)),
-    )
-    return int(cursor.fetchone()[0])
-
-
-def _provenance(cursor, event_id, event_type, digest, review_id=None):
-    cursor.execute("SELECT pg_advisory_xact_lock(403912771)")
-    cursor.execute("SELECT record_hash FROM marketplace_provenance ORDER BY id DESC LIMIT 1")
-    row = cursor.fetchone()
-    previous = row[0] if row else None
-    timestamp = datetime.now(timezone.utc).isoformat(timespec="microseconds")
-    payload = f"{previous or ''}|{digest}|{event_type}|{event_id}|{timestamp}"
-    record_hash = hashlib.sha256(payload.encode("utf-8")).hexdigest()
-    cursor.execute(
-        """INSERT INTO marketplace_provenance
-           (review_id,event_id,content_hash,previous_record_hash,record_hash,event_type,payload_text)
-           VALUES (%s,%s,%s,%s,%s,%s,%s)""",
-        (review_id, event_id, digest, previous, record_hash, event_type, payload),
-    )
-    return record_hash
-
-
-def initialize(connection):
-    """Create the dedicated schema and seed CSV reviews once, with visible boot stages."""
-    _say("DB 1/5", "Tạo/đối chiếu các bảng marketplace riêng")
-    sql = SCHEMA_PATH.read_text(encoding="utf-8")
-    cursor = connection.cursor()
-    try:
-        for statement in db.split_sql_statements(sql):
-            cursor.execute(statement)
-        cursor.execute(
-            "UPDATE marketplace_products SET price=%s,updated_at=now() WHERE is_simulated AND price>%s",
-            (SIMULATED_PRICE_CAP, SIMULATED_PRICE_CAP),
-        )
-        connection.commit()
-    finally:
-        cursor.close()
-
-    _say("DB 2/5", "Tạo tài khoản demo và cấu hình giới hạn mô phỏng")
-    cursor = connection.cursor()
-    try:
-        samples = [
-            ("Quản trị viên Review Registry", "admin@review.local", "Admin@Review2026!", "admin", "sample"),
-            ("Khách hàng mẫu", "khach@review.local", "Review@1234", "customer", "sample"),
-        ]
-        for name, email, password, role, kind in samples:
-            cursor.execute(
-                """INSERT INTO marketplace_users(display_name,email,password_hash,role,account_kind)
-                   VALUES (%s,%s,%s,%s,%s) ON CONFLICT(email) DO NOTHING""",
-                (name, email, _password_hash(password), role, kind),
-            )
-        cursor.execute(
-            """INSERT INTO marketplace_simulation_state(singleton_id)
-               VALUES (1) ON CONFLICT(singleton_id) DO NOTHING"""
-        )
-        connection.commit()
-    finally:
-        cursor.close()
-
-    _say("DB 3/5", "Nạp review từ CSV gốc (chạy một lần, bỏ qua dòng đã có)")
-    _import_original_csv(connection)
-    _say("DB 4/5", "Loading sample CSV batches and running model predictions")
-    _import_sample_batches(connection)
-    _say("DB 5/5", "Hoàn tất khởi tạo dữ liệu sàn")
-
-
-def _import_original_csv(connection):
-    if not MARKETPLACE_RAW_CSV_PATH.is_file():
-        raise FileNotFoundError(f"Không tìm thấy CSV nguồn: {MARKETPLACE_RAW_CSV_PATH}")
-    cursor = connection.cursor()
-    try:
-        _say("CSV", "Đảm bảo danh mục 50 sản phẩm công nghệ cho sàn")
-        tech_map = _ensure_tech_catalog(cursor, connection)
-        if not tech_map:
-            raise RuntimeError("Không tạo được danh mục sản phẩm công nghệ")
-
-        cursor.execute("""SELECT count(*),min(source_row),max(source_row)
-                          FROM marketplace_reviews WHERE source='csv' AND source_row < 1000000""")
-        existing, first_source_row, last_source_row = cursor.fetchone()
-        existing = int(existing)
-        if existing:
-            _say("CSV", f"Đã có {existing:,} review CSV; đối chiếu các dòng còn thiếu")
-
-        source_row_count = 0
-        with MARKETPLACE_RAW_CSV_PATH.open("r", encoding="utf-8-sig", newline="") as handle:
-            reader = csv.DictReader(handle)
-            if not {"text_", "category"}.issubset(set(reader.fieldnames or [])):
-                raise ValueError("CSV nguồn cần có các cột category và text_")
-            for _ in reader:
-                source_row_count += 1
-
-        if existing == source_row_count and first_source_row == 1 and last_source_row == source_row_count:
-            cursor.execute("""SELECT count(*) FROM marketplace_reviews r
-                              LEFT JOIN marketplace_provenance p ON p.review_id=r.id
-                              WHERE r.source='csv' AND r.source_row < 1000000 AND p.id IS NULL""")
-            if int(cursor.fetchone()[0]) == 0:
-                _say("CSV", f"Đã đồng bộ đủ {existing:,} review và provenance; bỏ qua ghi lại CSV")
-                _sync_existing_review_products(cursor, tech_map)
-                # Hide legacy category products
-                cursor.execute(
-                    "UPDATE marketplace_products SET status='hidden', updated_at=now() "
-                    "WHERE is_simulated=FALSE AND status='active' AND name <> ALL(%s) AND description LIKE %s",
-                    (list(TECH_CATALOG_NAMES), "%danh mục trong bộ dữ liệu review%"),
-                )
-                connection.commit()
-                return
-
-        insert = """INSERT INTO marketplace_reviews
-            (product_id,source,source_row,content,normalized_hash,rating,source_label,
-             verification_status,ml_status)
-            VALUES (%s,'csv',%s,%s,%s,%s,%s,'dataset_import','not_processed')
-            ON CONFLICT(source,source_row) DO NOTHING"""
-        row_index = 0
-        batch = []
-        with MARKETPLACE_RAW_CSV_PATH.open("r", encoding="utf-8-sig", newline="") as handle:
-            reader = csv.DictReader(handle)
-            for row_index, row in enumerate(reader, 1):
-                text = " ".join(str(row.get("text_") or "").split())
-                if not text:
-                    continue
-                rating = 5
-                try:
-                    rating = max(1, min(5, round(float(row.get("rating") or 5))))
-                except (TypeError, ValueError):
-                    pass
-                pid = _pick_tech_product_id(tech_map, row_index)
-                batch.append((pid, row_index, text, _hash_text(text),
-                              rating, str(row.get("label") or "OR/CG")))
-                if len(batch) >= 1000:
-                    cursor.executemany(insert, batch)
-                    connection.commit()
-                    batch.clear()
-                    if row_index % 10_000 == 0:
-                        _say("CSV", f"Đã đọc {row_index:,} dòng")
-        if batch:
-            cursor.executemany(insert, batch)
-            connection.commit()
-
-        cursor.execute("""SELECT r.id,r.source_row,r.normalized_hash FROM marketplace_reviews r
-                       LEFT JOIN marketplace_provenance p ON p.review_id=r.id
-                       WHERE r.source='csv' AND r.source_row < 1000000 AND p.id IS NULL""")
-        provenance_rows = []
-        for review_id, source_row, digest in cursor.fetchall():
-            payload = f"csv|{source_row}|{digest}"
-            record_hash = hashlib.sha256(payload.encode("utf-8")).hexdigest()
-            provenance_rows.append((review_id, digest, record_hash, payload))
-        cursor.executemany(
-            """INSERT INTO marketplace_provenance(review_id,content_hash,record_hash,event_type,payload_text)
-               VALUES (%s,%s,%s,'csv_import',%s) ON CONFLICT(record_hash) DO NOTHING""",
-            provenance_rows,
-        )
-
-        cursor.execute("SELECT count(*) FROM marketplace_reviews WHERE source='csv' AND source_row < 1000000")
-        imported = int(cursor.fetchone()[0])
-        newly_added = max(0, imported - existing)
-        if newly_added:
-            _notify(cursor, "csv_import", "Đã đồng bộ dữ liệu review",
-                    f"Đã nạp thêm {newly_added:,} review từ CSV gốc.", "import", None)
-        # Hide legacy category products
-        cursor.execute(
-            "UPDATE marketplace_products SET status='hidden', updated_at=now() "
-            "WHERE is_simulated=FALSE AND status='active' AND name <> ALL(%s)",
-            (list(TECH_CATALOG_NAMES),),
-        )
-        connection.commit()
-        _say("CSV", f"Tổng {imported:,} review CSV sau đối chiếu {row_index:,} dòng nguồn")
-    except Exception:
-        connection.rollback()
-        raise
-    finally:
-        cursor.close()
-
-
-def _import_sample_batches(connection):
-    files = sorted(BLOCKCHAIN_SAMPLE_BATCH_DIR.glob("*.csv"))
-    if not files:
-        _say("BATCH CSV", f"No sample CSV files found in {BLOCKCHAIN_SAMPLE_BATCH_DIR}")
-        return
-    if MODEL_BUNDLE is None or PREDICTOR is None:
-        raise RuntimeError("The model must be loaded before sample batches are imported")
-
-    for file_index, path in enumerate(files):
-        file_hash = hashlib.sha256(path.read_bytes()).hexdigest()
-        batch_key = f"csv-{path.stem.lower()}-{file_hash[:10]}"
-        cursor = connection.cursor()
-        try:
-            cursor.execute("SELECT 1 FROM marketplace_prediction_batches WHERE batch_key=%s", (batch_key,))
-            exists = cursor.fetchone() is not None
-        finally:
-            cursor.close()
-        if exists:
-            _say("BATCH CSV", f"Skipped already loaded file {path.name}")
-            continue
-        with path.open("r", encoding="utf-8-sig", newline="") as handle:
-            reader = csv.DictReader(handle)
-            if not {"category", "text_"}.issubset(set(reader.fieldnames or [])):
-                raise ValueError(f"Sample batch {path.name} needs category and text_ columns")
-            rows = []
-            for row_index, row in enumerate(reader, 1):
-                text = " ".join(str(row.get("text_") or "").split())
-                if not text:
-                    continue
-                rating = 5
-                try:
-                    rating = max(1, min(5, round(float(row.get("rating") or 5))))
-                except (TypeError, ValueError):
-                    pass
-                rows.append((row_index, _category_label(row.get("category")), text, rating,
-                             str(row.get("label") or ""), PREDICTOR(MODEL_BUNDLE, text)))
-        if not rows:
-            raise ValueError(f"Sample batch {path.name} contains no valid review rows")
-
-        cursor = connection.cursor()
-        try:
-            cursor.execute(
-                """INSERT INTO marketplace_prediction_batches
-                   (batch_key,source_file,file_sha256,model_version,source,review_count)
-                   VALUES (%s,%s,%s,%s,'csv',%s)
-                   ON CONFLICT(batch_key) DO NOTHING RETURNING id""",
-                (batch_key, path.name, file_hash, MODEL_PATH.name, len(rows)),
-            )
-            batch = cursor.fetchone()
-            if not batch:
-                connection.rollback()
-                _say("BATCH CSV", f"Skipped already loaded file {path.name}")
-                continue
-            batch_id = int(batch[0])
-
-            cursor.execute("SELECT category,id FROM marketplace_products WHERE status='active'")
-            products = {str(category): int(product_id) for category, product_id in cursor.fetchall()}
-            image_files = sorted(MARKETPLACE_ASSETS_DIR.glob("product-*.png"))
-            categories = list(dict.fromkeys(row[1] for row in rows))
-            for index, category in enumerate(categories):
-                if category in products:
-                    continue
-                image = f"/marketplace/assets/{image_files[index % len(image_files)].name}" if image_files else "/marketplace/assets/no-image.png"
-                cursor.execute(
-                    """INSERT INTO marketplace_products(category,name,description,price,image_url,status)
-                       VALUES (%s,%s,%s,%s,%s,'active') RETURNING id""",
-                    (category, _product_title(category), "Sample product for review batch.",
-                     99_000 + index * 75_000, image),
-                )
-                products[category] = int(cursor.fetchone()[0])
-
-            for row_index, category, text, rating, source_label, prediction in rows:
-                digest = _hash_text(text)
-                status = "processed_suspected_fake" if prediction["label"] == 1 else "processed_real"
-                source_row = 1_000_000 + file_index * 100_000 + row_index
-                cursor.execute(
-                    """INSERT INTO marketplace_reviews
-                       (product_id,source,source_row,content,normalized_hash,rating,source_label,
-                        verification_status,ml_status,ml_probability,model_version)
-                       VALUES (%s,'csv',%s,%s,%s,%s,%s,'dataset_import',%s,%s,%s)
-                       RETURNING id""",
-                    (products[category], source_row, text, digest, rating, source_label,
-                     status, prediction["probability_fake_raw"], MODEL_PATH.name),
-                )
-                review_id = int(cursor.fetchone()[0])
-                cursor.execute(
-                    """INSERT INTO marketplace_predictions
-                       (review_id,batch_id,model_version,predicted_label,fake_probability)
-                       VALUES (%s,%s,%s,%s,%s)""",
-                    (review_id, batch_id, MODEL_PATH.name, prediction["label"],
-                     prediction["probability_fake_raw"]),
-                )
-                event_id = _event(
-                    cursor, "review_ml_processed",
-                    {"batch_id": batch_key, "source_file": path.name, "prediction": status},
-                    review_id=review_id, product_id=products[category], new_status=status,
-                )
-                _provenance(cursor, event_id, "review_ml_processed", digest, review_id)
-
-            _notify(cursor, "csv_batch_imported", "Sample review batch classified",
-                    f"{path.name}: {len(rows)} review predictions stored in PostgreSQL.", "batch", batch_id)
-            connection.commit()
-            _say("BATCH CSV", f"Imported {path.name}: {len(rows)} reviews as {batch_key}")
-        except Exception:
-            connection.rollback()
-            raise
-        finally:
-            cursor.close()
-
-
-def start_workers():
-    if WORKERS:
-        return
-    WORKER_STOP.clear()
-    for target, name in ((_scan_loop, "marketplace-duplicate-scan"),
-                         (_simulation_loop, "marketplace-simulation"),
-                         (_product_retention_loop, "marketplace-product-retention")):
-        thread = threading.Thread(target=target, name=name, daemon=True)
-        thread.start()
-        WORKERS.append(thread)
-    _say("WORKER", "Bật quét trùng 30 giây, mô phỏng tuần tự và dọn sản phẩm quá hạn")
-
-
-def stop_workers():
-    WORKER_STOP.set()
-    for thread in WORKERS:
-        thread.join(timeout=2)
-    WORKERS.clear()
-
-
-def _scan_loop():
-    while not WORKER_STOP.wait(SCAN_INTERVAL_SECONDS):
-        connection = None
-        try:
-            connection = db.connect()
-            cursor = connection.cursor()
-            cursor.execute(
-                """SELECT normalized_hash, count(*)
-                   FROM marketplace_reviews WHERE removed_at IS NULL
-                   GROUP BY normalized_hash HAVING count(*) > %s""",
-                (MAX_ACTIVE_REVIEWS_PER_TEXT,),
-            )
-            groups = cursor.fetchall()
-            removed = 0
-            for digest, count in groups:
-                cursor.execute(
-                    """SELECT id,content,product_id,source FROM marketplace_reviews
-                       WHERE normalized_hash=%s AND removed_at IS NULL
-                       ORDER BY registered_at,id LIMIT 1""",
-                    (digest,),
-                )
-                item = cursor.fetchone()
-                if item is None:
-                    continue
-                oldest_id, content, product_id, source = item
-                event_id = _event(cursor, "duplicate_review_removed",
-                                  {"deleted_review_id": int(oldest_id), "hash": digest,
-                                   "source": source, "content_excerpt": content[:140],
-                                   "duplicate_count_before_removal": int(count)},
-                                  product_id=product_id, old_status="active", new_status="removed")
-                _provenance(cursor, event_id, "duplicate_review_removed", digest)
-                cursor.execute("DELETE FROM marketplace_reviews WHERE id=%s", (oldest_id,))
-                _notify(cursor, "duplicate_review_removed", "Đã dọn review trùng",
-                        f"Đã xóa bản cũ nhất của nội dung lặp ({int(count)} bản trước khi dọn).",
-                        "review", int(oldest_id))
-                removed += 1
-            cursor.execute("UPDATE marketplace_simulation_state SET last_scan_at=now() WHERE singleton_id=1")
-            cursor.execute(
-                "DELETE FROM marketplace_notifications WHERE created_at < now() - (%s * interval '1 day')",
-                (SIMULATED_EVENT_RETENTION_DAYS,),
-            )
-            cursor.execute(
-                """DELETE FROM marketplace_review_events
-                   WHERE occurred_at < now() - (%s * interval '1 day')
-                     AND event_type NOT IN ('review_marked_suspected_fake',
-                                            'review_complaint_created',
-                                            'duplicate_review_removed')""",
-                (SIMULATED_EVENT_RETENTION_DAYS,),
-            )
-            connection.commit()
-            _say("SCAN", f"Quét xong: {len(groups)} nhóm vượt ngưỡng; đã xóa bản cũ nhất ở {removed} nhóm")
-            if not groups:
-                _say("SCAN", "Không có review trùng vượt ngưỡng; thao tác xóa theo lịch mô phỏng vẫn chạy độc lập")
-        except Exception as error:
-            if connection:
-                connection.rollback()
-            _say("SCAN ERROR", f"DB/review-dedup: {error}")
-        finally:
-            if connection:
-                connection.close()
-
-
-def _simulation_loop():
-    while not WORKER_STOP.wait(SIMULATION_INTERVAL_SECONDS):
-        connection = None
-        try:
-            connection = db.connect()
-            cursor = connection.cursor()
-            cursor.execute("SELECT enabled FROM marketplace_simulation_state WHERE singleton_id=1")
-            state = cursor.fetchone()
-            connection.commit()
-            cursor.close()
-            if not state or not state[0]:
-                continue
-            connection.close()
-            connection = None
-            _say("SIM", "Bắt đầu chu kỳ giả lập; mỗi hành động cách nhau 5 giây")
-            user_id = _sim_add_user()
-            if WORKER_STOP.wait(ACTION_GAP_SECONDS):
-                break
-            product_id = _sim_add_product()
-            if WORKER_STOP.wait(ACTION_GAP_SECONDS):
-                break
-            _sim_update_product(product_id)
-            if WORKER_STOP.wait(ACTION_GAP_SECONDS):
-                break
-            _sim_hide_old_product(product_id)
-            if WORKER_STOP.wait(ACTION_GAP_SECONDS):
-                break
-            order_id, item_id, bought_product = _sim_place_order(user_id, product_id)
-            if WORKER_STOP.wait(ACTION_GAP_SECONDS):
-                break
-            _sim_deliver_order(order_id)
-            if WORKER_STOP.wait(ACTION_GAP_SECONDS):
-                break
-            _sim_publish_review(user_id, item_id, bought_product)
-            _say("SIM", "Chu kỳ hoàn tất: tài khoản → sản phẩm → cập nhật/ẩn → mua → giao thành công → review")
-            connection = db.connect()
-            cursor = connection.cursor()
-            cursor.execute("UPDATE marketplace_simulation_state SET last_cycle_at=now(), cycle_count=cycle_count+1, updated_at=now() WHERE singleton_id=1")
-            connection.commit()
-            cursor.close()
-        except Exception as error:
-            if connection:
-                connection.rollback()
-            _say("SIM ERROR", f"simulation/workflow: {error}")
-        finally:
-            if connection:
-                connection.close()
-
-
-def _with_cursor(action):
-    connection = db.connect()
-    cursor = connection.cursor()
-    try:
-        result = action(connection, cursor)
-        connection.commit()
-        return result
-    except Exception:
-        connection.rollback()
-        raise
-    finally:
-        cursor.close()
-        connection.close()
-
-
-def _sim_add_user():
-    def work(conn, cur):
-        cur.execute("SELECT id FROM marketplace_users WHERE account_kind='simulated' ORDER BY id DESC LIMIT 1")
-        last = cur.fetchone()
-        cur.execute("SELECT count(*) FROM marketplace_users WHERE account_kind='simulated'")
-        if int(cur.fetchone()[0]) >= 50:
-            if last:
-                _say("SIM", "Giới hạn 50 tài khoản đạt; tái sử dụng tài khoản giả lập gần nhất")
-                return int(last[0])
-        label = secrets.token_hex(3)
-        email = f"khach-{label}@simulation.local"
-        cur.execute("INSERT INTO marketplace_users(display_name,email,password_hash,role,account_kind) VALUES (%s,%s,%s,'customer','simulated') RETURNING id",
-                    (f"Khách mô phỏng {label.upper()}", email, _password_hash(secrets.token_urlsafe(12))))
-        user_id = int(cur.fetchone()[0])
-        _notify(cur, "user_created", "Tài khoản mô phỏng mới", f"{email} vừa được tạo trong sàn.", "user", user_id)
-        return user_id
-    return _with_cursor(work)
-
-
-def _sim_add_product():
-    def work(conn, cur):
-        item = get_random_catalog_item()
-        cur.execute("SELECT id, status FROM marketplace_products WHERE name=%s", (item["name"],))
-        row = cur.fetchone()
-        if row:
-            pid, status = int(row[0]), str(row[1])
-            if status != "active":
-                cur.execute(
-                    "UPDATE marketplace_products SET status='active', deleted_at=NULL, updated_at=now(), "
-                    "category=%s, description=%s, image_url=%s, is_simulated=FALSE WHERE id=%s",
-                    (item["category"], item["desc"], catalog_image_url(item["img"]), pid),
-                )
-            return pid
-        cur.execute(
-            """INSERT INTO marketplace_products(category,name,description,price,image_url,status,is_simulated)
-               VALUES (%s,%s,%s,%s,%s,'active',FALSE) RETURNING id""",
-            (item["category"], item["name"], item["desc"], pick_price(*item["price"]), catalog_image_url(item["img"])),
-        )
-        product_id = int(cur.fetchone()[0])
-        _event(cur, "product_created", {"name": item["name"], "category": item["category"]}, product_id=product_id, new_status="active")
-        _notify(cur, "product_created", "Sản phẩm mới được thêm", f"{item['name']} vừa được thêm vào sàn.", "product", product_id)
-        return product_id
-    return _with_cursor(work)
-
-
-def _sim_update_product(product_id):
-    if not product_id:
-        return
-    def work(conn, cur):
-        cur.execute("UPDATE marketplace_products SET price=LEAST(round((price * 1.03)::numeric,2),%s), updated_at=now() WHERE id=%s AND status='active' AND price<%s RETURNING name,price", (SIMULATED_PRICE_CAP, product_id, SIMULATED_PRICE_CAP))
-        row = cur.fetchone()
-        if row:
-            _event(cur, "product_updated", {"name": row[0], "new_price": float(row[1])}, product_id=product_id, old_status="active", new_status="updated")
-            _notify(cur, "product_updated", "Thông tin sản phẩm được cập nhật", f"{row[0]} · Giá mới {row[1]}.", "product", product_id)
-    _with_cursor(work)
-
-
-def _sim_hide_old_product(new_product_id):
-    def work(conn, cur):
-        cur.execute("SELECT id,name FROM marketplace_products WHERE is_simulated AND status='active' AND id<>%s ORDER BY created_at LIMIT 1", (new_product_id or -1,))
-        row = cur.fetchone()
-        if not row:
-            return
-        cur.execute("UPDATE marketplace_products SET status='deleted', deleted_at=now(), updated_at=now() WHERE id=%s", (row[0],))
-        _event(cur, "product_soft_deleted", {"name": row[1], "purge_after_days": 30}, product_id=int(row[0]), old_status="active", new_status="deleted")
-        _notify(cur, "product_deleted", "Sản phẩm đã được ẩn", f"{row[1]} chuyển sang trạng thái đã xóa; sẽ dọn sau 30 ngày.", "product", int(row[0]))
-    _with_cursor(work)
-
-
-def _sim_place_order(user_id, preferred_product_id=None):
-    def work(conn, cur):
-        product = None
-        if preferred_product_id:
-            cur.execute("SELECT id,name,price FROM marketplace_products WHERE id=%s AND status='active'", (preferred_product_id,))
-            product = cur.fetchone()
-        if not product:
-            cur.execute("SELECT id,name,price FROM marketplace_products WHERE status='active' AND is_simulated=FALSE ORDER BY id LIMIT 1")
-            product = cur.fetchone()
-        if not product:
-            cur.execute("SELECT id,name,price FROM marketplace_products WHERE status='active' ORDER BY id LIMIT 1")
-            product = cur.fetchone()
-        if not product:
-            raise RuntimeError("Không có sản phẩm hoạt động để tạo đơn mô phỏng")
-        cur.execute("SELECT max_simulated_orders FROM marketplace_simulation_state WHERE singleton_id=1")
-        cap = int(cur.fetchone()[0])
-        cur.execute("SELECT count(*) FROM marketplace_orders WHERE is_simulated")
-        if int(cur.fetchone()[0]) >= cap:
-            cur.execute("DELETE FROM marketplace_orders WHERE id=(SELECT id FROM marketplace_orders WHERE is_simulated ORDER BY placed_at LIMIT 1)")
-        cur.execute("INSERT INTO marketplace_orders(buyer_id,status,total_amount,is_simulated) VALUES (%s,'placed',%s,TRUE) RETURNING id", (user_id, product[2]))
-        order_id = int(cur.fetchone()[0])
-        cur.execute("INSERT INTO marketplace_order_items(order_id,product_id,product_name_snapshot,unit_price) VALUES (%s,%s,%s,%s) RETURNING id", (order_id, product[0], product[1], product[2]))
-        item_id = int(cur.fetchone()[0])
-        _notify(cur, "order_placed", "Đơn hàng mô phỏng mới", f"Đơn #{order_id} đang chờ giao đến khách.", "order", order_id)
-        return order_id, item_id, int(product[0])
-    return _with_cursor(work)
-
-
-def _sim_deliver_order(order_id):
-    def work(conn, cur):
-        cur.execute("UPDATE marketplace_orders SET status='delivered', delivered_at=now() WHERE id=%s RETURNING buyer_id", (order_id,))
-        row = cur.fetchone()
-        if row:
-            _event(cur, "order_delivered", {"order_id": order_id, "buyer_id": int(row[0])}, actor_id=int(row[0]), old_status="placed", new_status="delivered")
-            _notify(cur, "order_delivered", "Đơn hàng đã giao thành công", f"Đơn #{order_id} đủ điều kiện gửi review.", "order", order_id)
-    _with_cursor(work)
-
-
-def _daily_prediction_batch(cursor, family):
-    batch_key = f"{family}-{datetime.now(timezone.utc):%Y%m%d}"
-    cursor.execute(
-        """INSERT INTO marketplace_prediction_batches
-           (batch_key,model_version,source,review_count)
-           VALUES (%s,%s,'model',1)
-           ON CONFLICT(batch_key) DO UPDATE
-           SET review_count=marketplace_prediction_batches.review_count+1
-           RETURNING id""",
-        (batch_key, MODEL_PATH.name),
-    )
-    return int(cursor.fetchone()[0]), batch_key
-
-
-def _sample_training_review():
-    if not MARKETPLACE_TRAIN_CSV_PATH.is_file():
-        raise FileNotFoundError(f"Thiếu tập huấn luyện: {MARKETPLACE_TRAIN_CSV_PATH}")
-    # Use reservoir sampling so the worker does not load the training split into memory.
-    chosen = None
-    with MARKETPLACE_TRAIN_CSV_PATH.open("r", encoding="utf-8-sig", newline="") as handle:
-        reader = csv.DictReader(handle)
-        for index, row in enumerate(reader, 1):
-            text = " ".join(str(row.get("text_") or row.get("text") or "").split())
-            if text and random.randrange(index) == 0:
-                chosen = (text, row.get("label"), row.get("rating"))
-    if not chosen:
-        raise ValueError("Không tìm thấy nội dung review trong train.csv")
-    return chosen
-
-
-def _sim_publish_review(user_id, item_id, product_id):
-    text, label, rating = _sample_training_review()
-    if PREDICTOR is None or MODEL_BUNDLE is None:
-        raise RuntimeError("Mô hình dự đoán chưa được nạp")
-    prediction = PREDICTOR(MODEL_BUNDLE, text)
-    ml_status = "processed_suspected_fake" if prediction["label"] == 1 else "processed_real"
-    try:
-        rating = max(1, min(5, round(float(rating)))) if rating else 5
-    except (TypeError, ValueError):
-        rating = 5
-    def work(conn, cur):
-        cur.execute("SELECT count(*) FROM marketplace_reviews WHERE source='simulation'")
-        if int(cur.fetchone()[0]) >= SIMULATED_REVIEW_LIMIT:
-            cur.execute("SELECT id FROM marketplace_reviews WHERE source='simulation' ORDER BY registered_at LIMIT 1")
-            oldest = cur.fetchone()
-            if oldest:
-                _event(cur, "simulation_review_rotated", {"removed_review_id": int(oldest[0]), "reason": "retention_cap"}, product_id=product_id, old_status="active", new_status="removed")
-                cur.execute("DELETE FROM marketplace_reviews WHERE id=%s", (oldest[0],))
-        digest = _hash_text(text)
-        cur.execute("INSERT INTO marketplace_reviews(product_id,user_id,order_item_id,source,content,normalized_hash,rating,source_label,verification_status,ml_status,ml_probability,model_version) VALUES (%s,%s,%s,'simulation',%s,%s,%s,%s,'verified_purchase',%s,%s,%s) RETURNING id", (product_id,user_id,item_id,text,digest,rating,str(label or "không có nhãn"),ml_status,prediction["probability_fake_raw"],MODEL_PATH.name))
-        review_id = int(cur.fetchone()[0])
-        batch_id, batch_key = _daily_prediction_batch(cur, "simulation")
-        cur.execute("INSERT INTO marketplace_predictions(review_id,batch_id,predicted_label,fake_probability,model_version) VALUES (%s,%s,%s,%s,%s)", (review_id,batch_id,prediction["label"],prediction["probability_fake_raw"],MODEL_PATH.name))
-        event_id = _event(cur, "review_registered", {"review_id": review_id, "hash": digest, "verification": "verified_purchase"}, review_id=review_id, product_id=product_id, actor_id=user_id, new_status="registered")
-        _provenance(cur, event_id, "review_registered", digest, review_id)
-        prediction_event = _event(cur, "review_ml_processed", {"batch_id": batch_key, "prediction": ml_status, "probability_fake": prediction["probability_fake"]}, review_id=review_id, product_id=product_id, actor_id=user_id, old_status="not_processed", new_status=ml_status)
-        _provenance(cur, prediction_event, "review_ml_processed", digest, review_id)
-        _notify(cur, "review_created", "Review mới được đăng ký", "Khách đã nhận hàng và gửi review từ tập huấn luyện.", "review", review_id)
-    _with_cursor(work)
-
-
-def _product_retention_loop():
-    while not WORKER_STOP.wait(60):
-        connection = None
-        try:
-            connection = db.connect()
-            cursor = connection.cursor()
-            cursor.execute("SELECT id,name FROM marketplace_products WHERE status='deleted' AND deleted_at < now() - interval '30 days' ORDER BY deleted_at LIMIT 200")
-            rows = cursor.fetchall()
-            for product_id, name in rows:
-                _event(cursor, "product_permanently_deleted", {"name": name, "product_id": int(product_id), "retention_days": 30}, product_id=int(product_id), old_status="deleted", new_status="purged")
-                cursor.execute("DELETE FROM marketplace_products WHERE id=%s", (product_id,))
-            if rows:
-                _notify(cursor, "products_purged", "Đã dọn sản phẩm hết hạn lưu trữ", f"Đã xóa vĩnh viễn {len(rows)} sản phẩm quá hạn 30 ngày.", "product", None)
-            connection.commit()
-            if rows:
-                _say("RETENTION", f"Đã xóa vĩnh viễn {len(rows)} sản phẩm quá 30 ngày")
-        except Exception as error:
-            if connection:
-                connection.rollback()
-            _say("RETENTION ERROR", f"DB/product-retention: {error}")
-        finally:
-            if connection:
-                connection.close()
-
-
-def _read_session(handler):
-    cookie = SimpleCookie()
-    cookie.load(handler.headers.get("Cookie", ""))
-    morsel = cookie.get(SESSION_COOKIE)
-    token = morsel.value if morsel else ""
-    with SESSION_LOCK:
-        return SESSIONS.get(token)
-
-
-def _set_session(handler, user):
-    token = secrets.token_urlsafe(32)
-    with SESSION_LOCK:
-        SESSIONS[token] = user
-    handler.send_header("Set-Cookie", f"{SESSION_COOKIE}={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400")
-
-
-def _clear_session(handler):
-    cookie = SimpleCookie()
-    cookie.load(handler.headers.get("Cookie", ""))
-    morsel = cookie.get(SESSION_COOKIE)
-    if morsel:
-        with SESSION_LOCK:
-            SESSIONS.pop(morsel.value, None)
-    handler.send_header("Set-Cookie", f"{SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0")
-
-
-def _json(handler, status, payload, cookie_callback=None):
+def _json(handler, status, payload):
     body = json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8")
     handler.send_response(status)
     handler.send_header("Content-Type", "application/json; charset=utf-8")
     handler.send_header("Cache-Control", "no-store")
-    if cookie_callback:
-        cookie_callback()
     handler.send_header("Content-Length", str(len(body)))
     handler.end_headers()
     handler.wfile.write(body)
 
 
-def _body(handler):
-    length = int(handler.headers.get("Content-Length", 0))
+def _read_body(handler):
+    length = min(int(handler.headers.get("Content-Length", "0") or 0), 2_000_000)
     raw = handler.rfile.read(length) if length else b"{}"
+    data = json.loads(raw.decode("utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError("Payload JSON phải là object")
+    return data
+
+
+def _token(handler):
+    auth = handler.headers.get("Authorization", "")
+    if auth.lower().startswith("bearer "):
+        return auth[7:].strip()
+    return handler.headers.get("X-Marketplace-Token", "").strip()
+
+
+def _current_user(cursor, handler):
+    token = _token(handler)
+    if not token:
+        return None
+    with SESSION_LOCK:
+        user_id = SESSIONS.get(token)
+    if not user_id:
+        return None
+    cursor.execute(
+        """SELECT id, display_name, email, role, account_kind, is_active, wallet_address, identity_hash
+           FROM marketplace_users WHERE id = %s""",
+        (user_id,),
+    )
+    row = cursor.fetchone()
+    if not row or not row[5]:
+        return None
+    wallet, id_hash = row[6], row[7]
+    if not wallet or not id_hash:
+        wallet, id_hash = _user_blockchain_identity(row[2], row[3], row[4])
+    return {
+        "id": int(row[0]),
+        "display_name": row[1],
+        "email": row[2],
+        "role": row[3],
+        "account_kind": row[4],
+        "wallet_address": wallet,
+        "identity_hash": (id_hash or "").strip(),
+    }
+
+
+def _require_user(cursor, handler, role=None):
+    user = _current_user(cursor, handler)
+    if user is None:
+        return None, (401, {"error": "Bạn cần đăng nhập để thực hiện thao tác này."})
+    if role and user["role"] != role:
+        return None, (403, {"error": "Tài khoản hiện tại không có quyền quản trị chức năng này."})
+    return user, None
+
+
+def _public_user(user):
+    return {
+        "id": user["id"],
+        "display_name": user["display_name"],
+        "email": user["email"],
+        "role": user["role"],
+        "account_kind": user.get("account_kind", "human"),
+        "wallet_address": user.get("wallet_address"),
+        "identity_hash": user.get("identity_hash"),
+    }
+
+
+def _get_meta(cursor, key):
+    cursor.execute("SELECT value FROM marketplace_system_meta WHERE key = %s", (key,))
+    row = cursor.fetchone()
+    return row[0] if row else None
+
+
+def _set_meta(cursor, key, value):
+    cursor.execute(
+        """INSERT INTO marketplace_system_meta(key, value, updated_at)
+           VALUES (%s, %s, now())
+           ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()""",
+        (key, str(value)),
+    )
+
+
+def _notify(cursor, event_type, title, message, entity_type=None, entity_id=None):
+    cursor.execute(
+        """INSERT INTO marketplace_notifications(event_type, title, message, entity_type, entity_id)
+           VALUES (%s, %s, %s, %s, %s) RETURNING id""",
+        (event_type, title, message, entity_type, entity_id),
+    )
+    row = cursor.fetchone()
+    return int(row[0]) if row else None
+
+
+def _notify_blockchain(cursor, level, title, message, source="marketplace", ref_kind=None, ref_id=None):
+    cursor.execute(
+        """CREATE TABLE IF NOT EXISTS blockchain_notifications (
+            id BIGSERIAL PRIMARY KEY,
+            level TEXT NOT NULL DEFAULT 'info',
+            title TEXT NOT NULL,
+            message TEXT NOT NULL,
+            source TEXT,
+            ref_kind TEXT,
+            ref_id TEXT,
+            is_read BOOLEAN NOT NULL DEFAULT FALSE,
+            resolved_at TIMESTAMPTZ,
+            resolution_action TEXT,
+            resolution_note TEXT,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )"""
+    )
+    cursor.execute(
+        """INSERT INTO blockchain_notifications(level, title, message, source, ref_kind, ref_id)
+           VALUES (%s, %s, %s, %s, %s, %s)""",
+        (level, str(title)[:200], str(message), source, ref_kind, str(ref_id) if ref_id is not None else None),
+    )
+
+
+def _notification_query_link(event_type, entity_type, entity_id):
+    """Sinh đường dẫn truy vấn trực tiếp đính kèm cho từng thông báo của Admin."""
+    etype = str(entity_type or "").strip()
+    eid = int(entity_id) if entity_id is not None else None
+
+    if event_type == "ml_scan_report" or etype == "scan_batch":
+        return {
+            "tab": "reviews",
+            "label": f"Mở danh sách duyệt ML{f' (Lô #{eid})' if eid else ''}",
+            "params": {"batch_id": eid} if eid else {},
+        }
+    if etype == "complaint" or event_type.startswith("complaint"):
+        return {
+            "tab": "complaints",
+            "label": f"Mở Report #{eid}" if eid else "Mở danh sách Report",
+            "params": {"complaint_id": eid} if eid else {},
+        }
+    if etype == "review" and eid:
+        return {
+            "tab": "provenance",
+            "label": f"Truy vấn nguồn gốc Review #{eid}",
+            "params": {"review_id": eid},
+        }
+    if etype == "product" and eid:
+        return {
+            "tab": "provenance",
+            "label": f"Truy vấn Shop & Sản phẩm #{eid}",
+            "params": {"product_id": eid},
+        }
+    if etype == "user" and eid:
+        return {
+            "tab": "provenance",
+            "label": f"Truy vấn tài khoản KH #{eid}",
+            "params": {"user_id": eid},
+        }
+    if etype == "order" and eid:
+        return {
+            "tab": "provenance",
+            "label": f"Truy vấn khách đặt Đơn #{eid}",
+            "params": {"order_id": eid},
+        }
+    if event_type == "reviews_reset":
+        return {
+            "tab": "reviews",
+            "label": "Mở Quét sàn & Dự đoán ML",
+            "params": {},
+        }
+    return {
+        "tab": "provenance",
+        "label": "Mở tra cứu nguồn gốc",
+        "params": {},
+    }
+
+
+def _event_and_provenance(cursor, review_id, product_id, actor_id, event_type, content_hash, old_status=None, new_status=None, details=None):
+    payload_dict = details or {}
+    cursor.execute(
+        """INSERT INTO marketplace_review_events(review_id, product_id, actor_id, event_type, old_status, new_status, details)
+           VALUES (%s, %s, %s, %s, %s, %s, %s::jsonb) RETURNING id, occurred_at""",
+        (review_id, product_id, actor_id, event_type, old_status, new_status, json.dumps(payload_dict, ensure_ascii=False)),
+    )
+    event_id, occurred_at = cursor.fetchone()
+    with PROVENANCE_LOCK:
+        cursor.execute("SELECT record_hash FROM marketplace_provenance ORDER BY id DESC LIMIT 1")
+        prev = cursor.fetchone()
+        previous_hash = prev[0].strip() if prev and prev[0] else None
+        payload = json.dumps(
+            {
+                "review_id": review_id,
+                "event_id": int(event_id),
+                "content_hash": content_hash,
+                "previous_record_hash": previous_hash,
+                "event_type": event_type,
+                "occurred_at": occurred_at.astimezone(timezone.utc).isoformat(),
+            },
+            sort_keys=True,
+        )
+        record_hash = hashlib.sha256(payload.encode("utf-8")).hexdigest()
+        cursor.execute(
+            """INSERT INTO marketplace_provenance(review_id, event_id, content_hash, previous_record_hash, record_hash, event_type, payload_text)
+               VALUES (%s, %s, %s, %s, %s, %s, %s)""",
+            (review_id, event_id, content_hash, previous_hash, record_hash, event_type, payload),
+        )
+    return record_hash
+
+
+def _create_prediction_batch(cursor, source_file, source, review_count=0, file_sha256=None, batch_key=None):
+    key = batch_key or f"{source}-{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}-{secrets.token_hex(3)}"
+    cursor.execute(
+        """INSERT INTO marketplace_prediction_batches(batch_key, source_file, file_sha256, model_version, source, review_count, leaf_version)
+           VALUES (%s, %s, %s, %s, %s, %s, 2) RETURNING id, batch_key""",
+        (key, source_file, file_sha256, MODEL_VERSION, source, int(review_count)),
+    )
+    row = cursor.fetchone()
+    return int(row[0]), row[1]
+
+
+def _batch_leaves(cursor, batch_id):
+    cursor.execute(
+        """SELECT r.normalized_hash, r.ml_category, p.predicted_label, p.fake_probability, p.model_version
+           FROM marketplace_predictions p
+           JOIN marketplace_reviews r ON r.id = p.review_id
+           WHERE p.batch_id = %s AND r.removed_at IS NULL
+           ORDER BY p.id""",
+        (batch_id,),
+    )
+    return [
+        ml_leaf_hash(row[0], row[1], row[2], row[3], row[4])
+        for row in cursor.fetchall()
+    ]
+
+
+def _refresh_batch_merkle_root(cursor, batch_id):
+    if not batch_id:
+        return None
+    leaves = _batch_leaves(cursor, int(batch_id))
+    root = ml_merkle_root(leaves)
+    cursor.execute(
+        """UPDATE marketplace_prediction_batches
+           SET review_count = %s, leaf_version = 2, merkle_root = %s
+           WHERE id = %s""",
+        (len(leaves), root, int(batch_id)),
+    )
+    return root
+
+
+def _refresh_review_batch_merkle_roots(cursor, review_ids):
+    ids = sorted({int(rid) for rid in (review_ids or []) if rid is not None})
+    if not ids:
+        return
+    placeholders = ",".join(["%s"] * len(ids))
+    cursor.execute(
+        f"""SELECT DISTINCT batch_id
+            FROM marketplace_predictions
+            WHERE review_id IN ({placeholders}) AND batch_id IS NOT NULL""",
+        ids,
+    )
+    for (batch_id,) in cursor.fetchall():
+        _refresh_batch_merkle_root(cursor, int(batch_id))
+
+
+def _ensure_users_and_identities(cursor):
+    """Đảm bảo tài khoản Admin, Khách mẫu và 60 tài khoản khách hàng định danh Blockchain tồn tại."""
+    admin_wallet, admin_hash = _user_blockchain_identity("admin@marketplace.local", "admin", "sample")
+    customer_wallet, customer_hash = _user_blockchain_identity("khachhang@marketplace.local", "customer", "sample")
+
+    base_accounts = [
+        ("Quản trị sàn", "admin@marketplace.local", "Admin@123", "admin", "sample", admin_wallet, admin_hash),
+        ("Nguyễn Minh Anh", "khachhang@marketplace.local", "KhachHang@123", "customer", "sample", customer_wallet, customer_hash),
+    ]
+    for name, email, password, role, kind, wallet, id_hash in base_accounts:
+        cursor.execute(
+            """INSERT INTO marketplace_users(display_name, email, password_hash, role, account_kind, wallet_address, identity_hash, is_active)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, TRUE)
+               ON CONFLICT (email) DO UPDATE
+               SET wallet_address = COALESCE(marketplace_users.wallet_address, EXCLUDED.wallet_address),
+                   identity_hash = COALESCE(marketplace_users.identity_hash, EXCLUDED.identity_hash),
+                   is_active = TRUE""",
+            (name, email, _hash_password(password), role, kind, wallet, id_hash),
+        )
+
+    dataset_pwd = _hash_password("Dataset@123")
+    for idx, full_name in enumerate(DATASET_CUSTOMER_NAMES, start=1):
+        email = f"khach{idx:02d}@blockchain-id.local"
+        wallet, id_hash = _user_blockchain_identity(email, "customer", "dataset")
+        cursor.execute(
+            """INSERT INTO marketplace_users(display_name, email, password_hash, role, account_kind, wallet_address, identity_hash, is_active)
+               VALUES (%s, %s, %s, 'customer', 'dataset', %s, %s, TRUE)
+               ON CONFLICT (email) DO UPDATE
+               SET display_name = EXCLUDED.display_name,
+                   wallet_address = EXCLUDED.wallet_address,
+                   identity_hash = EXCLUDED.identity_hash""",
+            (full_name, email, dataset_pwd, wallet, id_hash),
+        )
+
+    # Bổ sung ví & identity_hash cho mọi tài khoản cũ chưa có
+    cursor.execute("SELECT id, email, role, account_kind FROM marketplace_users WHERE wallet_address IS NULL OR identity_hash IS NULL")
+    for uid, email, role, kind in cursor.fetchall():
+        wallet, id_hash = _user_blockchain_identity(email, role, kind)
+        cursor.execute(
+            "UPDATE marketplace_users SET wallet_address = %s, identity_hash = %s WHERE id = %s",
+            (wallet, id_hash, int(uid)),
+        )
+
+
+def _ensure_shops_and_catalog(cursor):
+    """Đảm bảo 50 sản phẩm công nghệ thuộc 8 Shop chính hãng luôn đầy đủ và gắn mã định danh Blockchain."""
+    cursor.execute("SELECT id FROM marketplace_users WHERE role = 'admin' ORDER BY id LIMIT 1")
+    admin_row = cursor.fetchone()
+    admin_id = int(admin_row[0]) if admin_row else None
+
+    # Gỡ dữ liệu mô phỏng cũ không kiểm soát được
+    cursor.execute("DELETE FROM marketplace_reviews WHERE source = 'simulation'")
+    cursor.execute("DELETE FROM marketplace_orders WHERE is_simulated = TRUE")
+    cursor.execute("DELETE FROM marketplace_products WHERE is_simulated = TRUE")
+    cursor.execute("DELETE FROM marketplace_users WHERE account_kind = 'simulated'")
+
+    cursor.execute("SELECT id, name, category FROM marketplace_products ORDER BY id")
+    existing_by_name = {row[1]: int(row[0]) for row in cursor.fetchall()}
+
+    for item in TECH_CATALOG:
+        shop = get_shop_for_category(item["category"])
+        price = deterministic_price(item["slug"], *item["price"])
+        img = catalog_image_url(item["img"])
+        if item["name"] in existing_by_name:
+            pid = existing_by_name[item["name"]]
+            cursor.execute(
+                """UPDATE marketplace_products
+                   SET category = %s,
+                       description = %s,
+                       image_url = %s,
+                       shop_code = %s,
+                       shop_name = %s,
+                       shop_wallet = %s,
+                       shop_hash = %s,
+                       status = 'active',
+                       is_simulated = FALSE,
+                       deleted_at = NULL
+                   WHERE id = %s""",
+                (
+                    item["category"],
+                    item["desc"],
+                    img,
+                    shop["shop_code"],
+                    shop["shop_name"],
+                    shop["shop_wallet"],
+                    shop["shop_hash"],
+                    pid,
+                ),
+            )
+        else:
+            cursor.execute(
+                """INSERT INTO marketplace_products(
+                       seller_id, shop_code, shop_name, shop_wallet, shop_hash,
+                       category, name, description, price, image_url, status, is_simulated
+                   )
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'active', FALSE)""",
+                (
+                    admin_id,
+                    shop["shop_code"],
+                    shop["shop_name"],
+                    shop["shop_wallet"],
+                    shop["shop_hash"],
+                    item["category"],
+                    item["name"],
+                    item["desc"],
+                    price,
+                    img,
+                ),
+            )
+
+    # Cập nhật mọi sản phẩm còn thiếu thông tin shop
+    cursor.execute("SELECT id, category FROM marketplace_products WHERE shop_code IS NULL OR shop_hash IS NULL")
+    for pid, category in cursor.fetchall():
+        shop = get_shop_for_category(category)
+        cursor.execute(
+            """UPDATE marketplace_products
+               SET shop_code = %s, shop_name = %s, shop_wallet = %s, shop_hash = %s
+               WHERE id = %s""",
+            (shop["shop_code"], shop["shop_name"], shop["shop_wallet"], shop["shop_hash"], int(pid)),
+        )
+
+
+def _seed_sample_customer_order(cursor):
+    """Đảm bảo tài khoản khách mẫu có sẵn 1 đơn hàng đã giao để trải nghiệm viết review ngay."""
+    cursor.execute("SELECT id FROM marketplace_users WHERE email = 'khachhang@marketplace.local'")
+    buyer_row = cursor.fetchone()
+    if not buyer_row:
+        return
+    buyer_id = int(buyer_row[0])
+    cursor.execute("SELECT count(*) FROM marketplace_orders WHERE buyer_id = %s", (buyer_id,))
+    if int(cursor.fetchone()[0]) > 0:
+        return
+    cursor.execute("SELECT id, name, price FROM marketplace_products WHERE status = 'active' ORDER BY id LIMIT 2")
+    products = cursor.fetchall()
+    if not products:
+        return
+    total = sum(float(p[2]) for p in products)
+    cursor.execute(
+        """INSERT INTO marketplace_orders(buyer_id, status, total_amount, is_simulated, delivered_at)
+           VALUES (%s, 'delivered', %s, FALSE, now()) RETURNING id""",
+        (buyer_id, total),
+    )
+    order_id = int(cursor.fetchone()[0])
+    for pid, pname, price in products:
+        cursor.execute(
+            """INSERT INTO marketplace_order_items(order_id, product_id, product_name_snapshot, quantity, unit_price)
+               VALUES (%s, %s, %s, 1, %s)""",
+            (order_id, int(pid), pname, price),
+        )
+
+
+def _import_csv_reviews_unscanned(connection):
+    """Đọc toàn bộ review từ CSV gốc vào sàn ở trạng thái CHƯA QUÉT ML (not_processed, ml_category=NULL)."""
+    if not RAW_CSV_PATH.exists():
+        _say("CSV", f"Không tìm thấy {RAW_CSV_PATH}; bỏ qua nạp CSV.")
+        return 0
+
+    cursor = connection.cursor()
     try:
-        value = json.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError):
-        raise ValueError("Nội dung gửi lên không phải JSON hợp lệ")
-    if not isinstance(value, dict):
-        raise ValueError("Dữ liệu gửi lên cần là JSON object")
-    return value
+        cursor.execute("SELECT id, category FROM marketplace_products WHERE status = 'active' ORDER BY id")
+        product_rows = cursor.fetchall()
+        if not product_rows:
+            return 0
+        all_product_ids = [int(r[0]) for r in product_rows]
+        products_by_cat = {}
+        for pid, cat in product_rows:
+            products_by_cat.setdefault(cat, []).append(int(pid))
+
+        cursor.execute("SELECT id FROM marketplace_users WHERE account_kind = 'dataset' ORDER BY id")
+        dataset_user_ids = [int(r[0]) for r in cursor.fetchall()]
+        if not dataset_user_ids:
+            cursor.execute("SELECT id FROM marketplace_users WHERE role = 'customer' ORDER BY id")
+            dataset_user_ids = [int(r[0]) for r in cursor.fetchall()]
+
+        inserted = 0
+        chunk_rows = []
+        with open(RAW_CSV_PATH, "r", encoding="utf-8", newline="") as file:
+            reader = csv.DictReader(file)
+            for row_number, row in enumerate(reader, start=1):
+                content = " ".join(str(row.get("text_") or row.get("text") or "").split())
+                if not content:
+                    continue
+                try:
+                    rating = max(1, min(5, int(round(float(row.get("rating", 5))))))
+                except (TypeError, ValueError):
+                    rating = 5
+
+                raw_cat = str(row.get("category") or "").strip()
+                tech_cat = CSV_CATEGORY_TO_TECH.get(raw_cat)
+                candidate_pids = products_by_cat.get(tech_cat) or all_product_ids
+                digest = _review_hash(content)
+                digest_num = int(digest[:8], 16)
+                product_id = candidate_pids[(row_number + digest_num) % len(candidate_pids)]
+                user_id = dataset_user_ids[(row_number * 7 + digest_num) % len(dataset_user_ids)] if dataset_user_ids else None
+                source_label = str(row.get("label") or "").strip() or None
+
+                chunk_rows.append((product_id, user_id, row_number, content, digest, rating, source_label))
+                if len(chunk_rows) >= 1000:
+                    inserted += _flush_csv_chunk(cursor, chunk_rows)
+                    connection.commit()
+                    chunk_rows.clear()
+
+            if chunk_rows:
+                inserted += _flush_csv_chunk(cursor, chunk_rows)
+                connection.commit()
+                chunk_rows.clear()
+
+        _say("CSV", f"Đã nạp {inserted} bài review gốc ở trạng thái chờ quét ML (not_processed).")
+        return inserted
+    finally:
+        cursor.close()
+
+
+def _flush_csv_chunk(cursor, rows):
+    values_sql = ",".join(["(%s, %s, 'csv', %s, %s, %s, %s, %s, 'dataset_import', 'not_processed', 'pending')"] * len(rows))
+    params = []
+    for product_id, user_id, row_number, content, digest, rating, source_label in rows:
+        params.extend([product_id, user_id, row_number, content, digest, rating, source_label])
+
+    cursor.execute(
+        f"""INSERT INTO marketplace_reviews(
+                product_id, user_id, source, source_row, content, normalized_hash,
+                rating, source_label, verification_status, ml_status, moderation_status
+            )
+            VALUES {values_sql}
+            ON CONFLICT (source, source_row) DO NOTHING
+            RETURNING id, normalized_hash, source_row""",
+        params,
+    )
+    inserted_rows = cursor.fetchall()
+    if not inserted_rows:
+        return 0
+
+    prov_sql = []
+    prov_params = []
+    for review_id, digest, source_row in inserted_rows:
+        clean_digest = str(digest).strip()
+        payload = json.dumps(
+            {
+                "event_type": "csv_import",
+                "review_id": int(review_id),
+                "source_row": int(source_row),
+                "content_hash": clean_digest,
+            },
+            sort_keys=True,
+        )
+        rec_hash = hashlib.sha256(payload.encode("utf-8")).hexdigest()
+        prov_sql.append("(%s, %s, NULL, %s, 'csv_import', %s)")
+        prov_params.extend([int(review_id), clean_digest, rec_hash, payload])
+
+    cursor.execute(
+        f"""INSERT INTO marketplace_provenance(review_id, content_hash, previous_record_hash, record_hash, event_type, payload_text)
+            VALUES {",".join(prov_sql)}
+            ON CONFLICT (record_hash) DO NOTHING""",
+        prov_params,
+    )
+    return len(inserted_rows)
+
+
+def _wipe_and_recreate_reviews(connection, actor_id=None):
+    """Gỡ bỏ hoàn toàn các bài review, tag và dự đoán cũ rồi tạo lại từ đầu để ML quét lại toàn bộ."""
+    cursor = connection.cursor()
+    try:
+        _ensure_users_and_identities(cursor)
+        _ensure_shops_and_catalog(cursor)
+        cursor.execute("DELETE FROM marketplace_predictions")
+        cursor.execute("DELETE FROM marketplace_prediction_batches")
+        cursor.execute("DELETE FROM marketplace_complaints")
+        cursor.execute("DELETE FROM marketplace_provenance")
+        cursor.execute("DELETE FROM marketplace_review_events")
+        cursor.execute("DELETE FROM marketplace_reviews")
+        cursor.execute(
+            """DELETE FROM marketplace_notifications
+               WHERE event_type IN ('ml_scan_report', 'duplicate_removed', 'suspected_fake', 'simulation_toggle')"""
+        )
+        _seed_sample_customer_order(cursor)
+        connection.commit()
+    finally:
+        cursor.close()
+
+    inserted = _import_csv_reviews_unscanned(connection)
+
+    cursor = connection.cursor()
+    try:
+        _set_meta(cursor, "reviews_reset_v2", datetime.now(timezone.utc).isoformat())
+        _notify(
+            cursor,
+            "reviews_reset",
+            "Đã tạo lại toàn bộ Review về trạng thái chờ quét ML",
+            f"Hệ thống đã gỡ bỏ dữ liệu phân loại cũ và nạp mới {inserted} bài review (chưa gắn tag). Admin có thể bấm Quét sàn để mô hình ML dự đoán ngầm.",
+            "review",
+            None,
+        )
+        connection.commit()
+    finally:
+        cursor.close()
+    return inserted
+
+
+def initialize(connection):
+    _say("SCHEMA", f"Nạp schema marketplace từ {MARKETPLACE_SCHEMA_PATH.name}")
+    sql = Path(MARKETPLACE_SCHEMA_PATH).read_text(encoding="utf-8")
+    cursor = connection.cursor()
+    try:
+        for statement in [part.strip() for part in sql.split(";") if part.strip()]:
+            cursor.execute(statement)
+        _ensure_users_and_identities(cursor)
+        _ensure_shops_and_catalog(cursor)
+        _seed_sample_customer_order(cursor)
+        reset_marker = _get_meta(cursor, "reviews_reset_v2")
+        cursor.execute("SELECT count(*) FROM marketplace_reviews")
+        existing_reviews = int(cursor.fetchone()[0])
+        connection.commit()
+    finally:
+        cursor.close()
+
+    if not reset_marker:
+        _say("RESET", "Khởi tạo sạch toàn bộ review lần đầu cho kiến trúc duyệt ML v2...")
+        _wipe_and_recreate_reviews(connection)
+    elif existing_reviews == 0:
+        _import_csv_reviews_unscanned(connection)
+
+    _say("READY", "Marketplace đã sẵn sàng (đã khai tử mô phỏng tự động).")
+
+
+def _predict_batch_items(items, seen_hashes):
+    """
+    Dự đoán theo lô cho danh sách review: [(review_id, content, rating, source, normalized_hash), ...].
+    Trả về danh sách kết quả phân loại đầy đủ 5 lớp để trình Admin phê duyệt.
+    """
+    if not items:
+        return []
+
+    vectorizer = MODEL_BUNDLE.get("vectorizer") if isinstance(MODEL_BUNDLE, dict) else None
+    classifier = MODEL_BUNDLE.get("classifier") if isinstance(MODEL_BUNDLE, dict) else None
+
+    prepared = []
+    for review_id, content, rating, source, norm_hash in items:
+        english_text = content
+        used_translation = False
+        trans_similarity = None
+        if source == "user" and TRANSLATE_ENABLED:
+            try:
+                tr = translate_to_english(content)
+                if tr.get("translated_text"):
+                    english_text = tr["translated_text"]
+                    used_translation = bool(tr.get("used_translation", False))
+                    if tr.get("back_translated_text"):
+                        trans_similarity = text_similarity(content, tr["back_translated_text"])
+            except Exception:
+                english_text = content
+        prepared.append((int(review_id), content, english_text, int(rating), source, str(norm_hash).strip(), used_translation, trans_similarity))
+
+    results = []
+    if vectorizer is not None and classifier is not None:
+        threshold = float(MODEL_BUNDLE.get("threshold", 0.5))
+        slope = float(MODEL_BUNDLE.get("platt_slope", 1.0))
+        intercept = float(MODEL_BUNDLE.get("platt_intercept", 0.0))
+        analyzer = vectorizer.build_analyzer()
+        vocabulary = vectorizer.vocabulary_
+        positive_index = list(classifier.classes_).index(1)
+
+        texts = [item[2] for item in prepared]
+        matrix = vectorizer.transform(texts)
+        raw_probs = classifier.predict_proba(matrix)[:, positive_index]
+
+        for idx, (review_id, orig_text, eng_text, rating, source, norm_hash, used_tr, tr_sim) in enumerate(prepared):
+            tokens = analyzer(eng_text)
+            known_ratio = (sum(1 for t in tokens if t in vocabulary) / len(tokens)) if tokens else 0.0
+            p_raw = float(raw_probs[idx])
+            clipped = min(max(p_raw, CALIBRATION_EPSILON), 1.0 - CALIBRATION_EPSILON)
+            logit = math.log(clipped / (1.0 - clipped))
+            prob_fake = 1.0 / (1.0 + math.exp(-(slope * logit + intercept)))
+            predicted_label = 1 if prob_fake >= threshold else 0
+
+            is_dup = norm_hash in seen_hashes
+            seen_hashes.add(norm_hash)
+
+            cls = classify_review(
+                text=eng_text,
+                probability_fake=prob_fake,
+                threshold=threshold,
+                rating=rating,
+                is_duplicate=is_dup,
+                known_token_ratio=known_ratio,
+                used_translation=used_tr,
+                translation_similarity=tr_sim,
+            )
+            proposed_cat = cls["primary_category"]
+            ml_status = "processed_real" if proposed_cat == CATEGORY_GENUINE else "processed_suspected_fake"
+            results.append({
+                "review_id": review_id,
+                "normalized_hash": norm_hash,
+                "probability_fake": round(prob_fake, 6),
+                "predicted_label": predicted_label,
+                "proposed_category": proposed_cat,
+                "category_basis": cls["category_basis"],
+                "flags": cls["flags"],
+                "reason_codes": cls["reason_codes"],
+                "is_useful": bool(cls["is_useful"]),
+                "ml_status": ml_status,
+            })
+    else:
+        for review_id, orig_text, eng_text, rating, source, norm_hash, used_tr, tr_sim in prepared:
+            pred = PREDICTOR(MODEL_BUNDLE, eng_text)
+            prob_fake = float(pred.get("probability_fake_raw", pred.get("probability_fake", 0.0)))
+            threshold = float(pred.get("threshold", 0.5))
+            known_ratio = float(pred.get("known_token_ratio", 1.0))
+            predicted_label = int(pred.get("label", 1 if prob_fake >= threshold else 0))
+
+            is_dup = norm_hash in seen_hashes
+            seen_hashes.add(norm_hash)
+
+            cls = classify_review(
+                text=eng_text,
+                probability_fake=prob_fake,
+                threshold=threshold,
+                rating=rating,
+                is_duplicate=is_dup,
+                known_token_ratio=known_ratio,
+                used_translation=used_tr,
+                translation_similarity=tr_sim,
+            )
+            proposed_cat = cls["primary_category"]
+            ml_status = "processed_real" if proposed_cat == CATEGORY_GENUINE else "processed_suspected_fake"
+            results.append({
+                "review_id": review_id,
+                "normalized_hash": norm_hash,
+                "probability_fake": round(prob_fake, 6),
+                "predicted_label": predicted_label,
+                "proposed_category": proposed_cat,
+                "category_basis": cls["category_basis"],
+                "flags": cls["flags"],
+                "reason_codes": cls["reason_codes"],
+                "is_useful": bool(cls["is_useful"]),
+                "ml_status": ml_status,
+            })
+
+    return results
+
+
+def _background_scan_worker(actor_id=None, reset_all=False):
+    """Chạy ngầm dự đoán ML theo lô để không khóa giao diện khi dữ liệu lớn."""
+    if MODEL_BUNDLE is None and PREDICTOR is None:
+        with SCAN_LOCK:
+            SCAN_STATE.update({
+                "running": False,
+                "phase": "error",
+                "error": "Mô hình học máy chưa được nạp.",
+                "message": "Không thể quét sàn do mô hình chưa sẵn sàng.",
+                "finished_at": datetime.now(timezone.utc).isoformat(),
+            })
+        return
+
+    connection = None
+    try:
+        connection = db.connect()
+        if reset_all:
+            with SCAN_LOCK:
+                SCAN_STATE.update({
+                    "phase": "resetting",
+                    "message": "Đang gỡ bỏ review cũ và nạp lại dữ liệu gốc để quét mới toàn bộ...",
+                })
+            _wipe_and_recreate_reviews(connection, actor_id=actor_id)
+
+        cursor = connection.cursor()
+        cursor.execute("SELECT count(*) FROM marketplace_reviews WHERE ml_status = 'not_processed' AND removed_at IS NULL")
+        total_to_scan = int(cursor.fetchone()[0])
+
+        if total_to_scan == 0:
+            cursor.close()
+            with SCAN_LOCK:
+                SCAN_STATE.update({
+                    "running": False,
+                    "phase": "completed",
+                    "processed": 0,
+                    "total": 0,
+                    "percent": 100.0,
+                    "finished_at": datetime.now(timezone.utc).isoformat(),
+                    "message": "Không có review mới chưa quét. Các bài đã quét trước đó sẽ không bị quét lại.",
+                    "error": None,
+                })
+            return
+
+        # Tải tập hash đã quét trước đó để phát hiện trùng lặp xuyên suốt toàn sàn
+        cursor.execute(
+            "SELECT DISTINCT normalized_hash FROM marketplace_reviews WHERE ml_status <> 'not_processed' AND removed_at IS NULL"
+        )
+        seen_hashes = {str(r[0]).strip() for r in cursor.fetchall() if r[0]}
+        cursor.close()
+
+        with SCAN_LOCK:
+            SCAN_STATE.update({
+                "phase": "scanning",
+                "processed": 0,
+                "total": total_to_scan,
+                "percent": 0.0,
+                "batches_created": 0,
+                "proposed_counts": {cat: 0 for cat in ALL_ML_CATEGORIES},
+                "message": f"Đang quét ngầm 0/{total_to_scan} bài review...",
+            })
+
+        processed = 0
+        batches_created = 0
+        last_batch_id = None
+        last_batch_key = None
+        current_batch_id = None
+        current_batch_key = None
+        current_batch_count = 0
+        proposed_counts = {cat: 0 for cat in ALL_ML_CATEGORIES}
+        last_id = 0
+
+        while not WORKER_STOP.is_set():
+            cursor = connection.cursor()
+            try:
+                cursor.execute(
+                    """SELECT id, content, rating, source, normalized_hash
+                       FROM marketplace_reviews
+                       WHERE ml_status = 'not_processed' AND removed_at IS NULL AND id > %s
+                       ORDER BY id ASC
+                       LIMIT %s""",
+                    (last_id, SCAN_CHUNK_SIZE),
+                )
+                rows = cursor.fetchall()
+                if not rows:
+                    if current_batch_id is not None:
+                        _refresh_batch_merkle_root(cursor, current_batch_id)
+                        connection.commit()
+                    break
+
+                last_id = int(rows[-1][0])
+                if current_batch_id is None or current_batch_count >= BATCH_MAX_REVIEWS:
+                    if current_batch_id is not None:
+                        _refresh_batch_merkle_root(cursor, current_batch_id)
+                    batches_created += 1
+                    current_batch_id, current_batch_key = _create_prediction_batch(
+                        cursor,
+                        source_file=f"marketplace-scan-lot-{batches_created}",
+                        source="model",
+                        review_count=0,
+                    )
+                    current_batch_count = 0
+                    last_batch_id = current_batch_id
+                    last_batch_key = current_batch_key
+
+                predictions = _predict_batch_items(rows, seen_hashes)
+                pred_sql = []
+                pred_params = []
+                for item in predictions:
+                    cat = item["proposed_category"]
+                    proposed_counts[cat] = proposed_counts.get(cat, 0) + 1
+                    cursor.execute(
+                        """UPDATE marketplace_reviews
+                           SET ml_status = %s,
+                               ml_probability = %s,
+                               model_version = %s,
+                               ml_proposed_category = %s,
+                               ml_category = NULL,
+                               ml_category_basis = %s,
+                               ml_flags = %s::jsonb,
+                               ml_reason_codes = %s::jsonb,
+                               ml_is_useful = %s,
+                               ml_scanned_at = now(),
+                               scan_batch_id = %s,
+                               moderation_status = 'pending'
+                           WHERE id = %s""",
+                        (
+                            item["ml_status"],
+                            item["probability_fake"],
+                            MODEL_VERSION,
+                            cat,
+                            item["category_basis"],
+                            json.dumps(item["flags"], ensure_ascii=False),
+                            json.dumps(item["reason_codes"], ensure_ascii=False),
+                            item["is_useful"],
+                            current_batch_id,
+                            item["review_id"],
+                        ),
+                    )
+                    pred_sql.append("(%s, %s, %s, %s, %s, %s)")
+                    pred_params.extend([
+                        item["review_id"],
+                        current_batch_id,
+                        MODEL_VERSION,
+                        item["predicted_label"],
+                        item["probability_fake"],
+                        item["ml_status"],
+                    ])
+
+                if pred_sql:
+                    cursor.execute(
+                        f"""INSERT INTO marketplace_predictions(
+                                review_id, batch_id, model_version, predicted_label, fake_probability, status
+                            )
+                            VALUES {",".join(pred_sql)}""",
+                        pred_params,
+                    )
+
+                current_batch_count += len(predictions)
+                processed += len(predictions)
+                if current_batch_count >= BATCH_MAX_REVIEWS:
+                    _refresh_batch_merkle_root(cursor, current_batch_id)
+                    current_batch_id = None
+                    current_batch_count = 0
+
+                connection.commit()
+            finally:
+                cursor.close()
+
+            pct = round((processed / max(1, total_to_scan)) * 100.0, 1)
+            with SCAN_LOCK:
+                SCAN_STATE.update({
+                    "processed": processed,
+                    "total": total_to_scan,
+                    "percent": min(99.9, pct) if processed < total_to_scan else 100.0,
+                    "batches_created": batches_created,
+                    "last_batch_id": last_batch_id,
+                    "last_batch_key": last_batch_key,
+                    "proposed_counts": dict(proposed_counts),
+                    "message": f"Đang quét ngầm {processed}/{total_to_scan} bài review ({pct:.1f}%)...",
+                })
+
+        # Tổng kết & nộp báo cáo đã check sẵn cho Admin duyệt
+        cursor = connection.cursor()
+        try:
+            summary_parts = [
+                f"{ML_CATEGORY_LABELS[cat]}: {proposed_counts.get(cat, 0)}"
+                for cat in ALL_ML_CATEGORIES
+                if proposed_counts.get(cat, 0) > 0
+            ]
+            summary_text = " · ".join(summary_parts) if summary_parts else "Không có mục mới"
+            msg = (
+                f"Mô hình ML đã dự đoán xong {processed} bài review ({batches_created} lô Merkle) và check sẵn danh sách chờ duyệt. "
+                f"Phân bổ dự kiến: {summary_text}."
+            )
+            _notify(
+                cursor,
+                "ml_scan_report",
+                f"Báo cáo quét ML hoàn tất ({processed} review chờ Admin duyệt)",
+                msg,
+                "scan_batch",
+                last_batch_id,
+            )
+            _notify_blockchain(
+                cursor,
+                "info",
+                f"Hoàn tất quét ML {processed} review trên sàn",
+                msg,
+                source="ml-scan",
+                ref_kind="batch",
+                ref_id=last_batch_key or str(last_batch_id or ""),
+            )
+            _set_meta(
+                cursor,
+                "last_scan_summary",
+                json.dumps(
+                    {
+                        "processed": processed,
+                        "batches_created": batches_created,
+                        "last_batch_id": last_batch_id,
+                        "last_batch_key": last_batch_key,
+                        "proposed_counts": proposed_counts,
+                        "finished_at": datetime.now(timezone.utc).isoformat(),
+                    },
+                    ensure_ascii=False,
+                ),
+            )
+            connection.commit()
+        finally:
+            cursor.close()
+
+        with SCAN_LOCK:
+            SCAN_STATE.update({
+                "running": False,
+                "phase": "completed",
+                "processed": processed,
+                "total": total_to_scan,
+                "percent": 100.0,
+                "batches_created": batches_created,
+                "last_batch_id": last_batch_id,
+                "last_batch_key": last_batch_key,
+                "proposed_counts": dict(proposed_counts),
+                "finished_at": datetime.now(timezone.utc).isoformat(),
+                "message": f"Đã quét xong {processed} bài review và gửi danh sách check sẵn cho Admin phê duyệt.",
+                "error": None,
+            })
+        _say("SCAN", f"Hoàn tất quét ngầm {processed} review ({batches_created} lô).")
+    except Exception as error:
+        if connection is not None:
+            try:
+                connection.rollback()
+            except Exception:
+                pass
+        _say("SCAN ERROR", f"{type(error).__name__}: {error}")
+        with SCAN_LOCK:
+            SCAN_STATE.update({
+                "running": False,
+                "phase": "error",
+                "error": f"{type(error).__name__}: {error}",
+                "message": f"Quét ngầm gặp lỗi: {error}",
+                "finished_at": datetime.now(timezone.utc).isoformat(),
+            })
+    finally:
+        if connection is not None:
+            connection.close()
+
+
+def _trigger_background_scan(actor_id=None, reset_all=False):
+    global SCAN_THREAD
+    with SCAN_LOCK:
+        if SCAN_STATE["running"]:
+            return False, dict(SCAN_STATE)
+        SCAN_STATE.update({
+            "running": True,
+            "phase": "resetting" if reset_all else "starting",
+            "processed": 0,
+            "total": 0,
+            "percent": 0.0,
+            "batches_created": 0,
+            "proposed_counts": {},
+            "started_at": datetime.now(timezone.utc).isoformat(),
+            "finished_at": None,
+            "message": "Đang khởi tạo tiến trình quét ML chạy ngầm...",
+            "error": None,
+        })
+        snapshot = dict(SCAN_STATE)
+
+    SCAN_THREAD = threading.Thread(
+        target=_background_scan_worker,
+        kwargs={"actor_id": actor_id, "reset_all": bool(reset_all)},
+        name="marketplace-ml-scan",
+        daemon=True,
+    )
+    SCAN_THREAD.start()
+    return True, snapshot
+
+
+def start_workers():
+    """Chỉ quản lý vòng đời tiến trình quét ngầm do Admin kích hoạt; không chạy mô phỏng tự động."""
+    WORKER_STOP.clear()
+
+
+def stop_workers():
+    WORKER_STOP.set()
+    if SCAN_THREAD is not None and SCAN_THREAD.is_alive():
+        SCAN_THREAD.join(timeout=2)
+
+
+def _format_reasons(reason_codes_raw):
+    if not reason_codes_raw:
+        return []
+    codes = reason_codes_raw
+    if isinstance(codes, str):
+        try:
+            codes = json.loads(codes)
+        except Exception:
+            return []
+    if not isinstance(codes, list):
+        return []
+    rendered = []
+    for entry in codes:
+        if isinstance(entry, list) and entry:
+            rendered.append(render_reason(entry))
+        elif isinstance(entry, str):
+            rendered.append(entry)
+    return rendered
+
+
+def _star_breakdown_for_clause(cursor, where_sql, params):
+    cursor.execute(
+        f"""SELECT rating, count(*)
+            FROM marketplace_reviews r
+            WHERE {where_sql}
+            GROUP BY rating""",
+        params,
+    )
+    stars = {str(star): 0 for star in range(1, 6)}
+    total = 0
+    weighted = 0
+    for rating_val, cnt in cursor.fetchall():
+        r_int = int(rating_val)
+        c_int = int(cnt)
+        if 1 <= r_int <= 5:
+            stars[str(r_int)] = c_int
+            total += c_int
+            weighted += r_int * c_int
+    avg_rating = round(weighted / total, 2) if total > 0 else 0.0
+    return {
+        "avg_rating": avg_rating,
+        "total": total,
+        "stars": stars,
+    }
+
+
+def _products_payload(cursor, query, user):
+    where = ["p.status = 'active'"]
+    params = []
+    q = (query.get("q") or [""])[0].strip()
+    category = (query.get("category") or [""])[0].strip()
+    shop_code = (query.get("shop_code") or [""])[0].strip()
+    rating_basis = (query.get("rating_basis") or ["useful"])[0].strip().lower()
+
+    if q:
+        where.append("(p.name ILIKE %s OR p.description ILIKE %s OR p.category ILIKE %s OR p.shop_name ILIKE %s)")
+        params.extend([f"%{q}%", f"%{q}%", f"%{q}%", f"%{q}%"])
+    if category and category != "all":
+        where.append("p.category = %s")
+        params.append(category)
+    if shop_code and shop_code != "all":
+        where.append("p.shop_code = %s")
+        params.append(shop_code)
+    for key, op in (("min_price", ">="), ("max_price", "<=")):
+        val = (query.get(key) or [""])[0].strip()
+        if val:
+            where.append(f"p.price {op} %s")
+            params.append(float(val))
+
+    sort = (query.get("sort") or ["newest"])[0]
+    rating_expr = "all_avg" if rating_basis == "all" else "useful_avg"
+    count_expr = "all_cnt" if rating_basis == "all" else "useful_cnt"
+    order_sql = {
+        "price_asc": "p.price ASC",
+        "price_desc": "p.price DESC",
+        "rating_desc": f"{rating_expr} DESC, {count_expr} DESC, p.id DESC",
+        "reviews_desc": f"{count_expr} DESC, p.id DESC",
+    }.get(sort, "p.created_at DESC, p.id DESC")
+
+    cursor.execute(
+        f"""SELECT p.id, p.name, p.description, p.category, p.price, p.image_url, p.created_at,
+                   p.shop_code, p.shop_name, p.shop_wallet, p.shop_hash,
+                   coalesce(avg(r.rating) FILTER (WHERE r.moderation_status = 'approved' AND r.ml_category = 'genuine'), 0)::float AS useful_avg,
+                   count(r.id) FILTER (WHERE r.moderation_status = 'approved' AND r.ml_category = 'genuine') AS useful_cnt,
+                   count(r.id) FILTER (WHERE r.moderation_status = 'approved') AS approved_cnt,
+                   coalesce(avg(r.rating), 0)::float AS all_avg,
+                   count(r.id) AS all_cnt
+            FROM marketplace_products p
+            LEFT JOIN marketplace_reviews r ON r.product_id = p.id AND r.removed_at IS NULL
+            WHERE {' AND '.join(where)}
+            GROUP BY p.id
+            ORDER BY {order_sql}
+            LIMIT 120""",
+        params,
+    )
+    rows = cursor.fetchall()
+
+    favs = set()
+    if user:
+        cursor.execute("SELECT product_id FROM marketplace_favorites WHERE user_id = %s", (user["id"],))
+        favs = {int(r[0]) for r in cursor.fetchall()}
+
+    min_rating = float((query.get("min_rating") or [0])[0] or 0)
+    products = []
+    for r in rows:
+        useful_avg = round(float(r[11]), 2)
+        useful_cnt = int(r[12])
+        approved_cnt = int(r[13])
+        all_avg = round(float(r[14]), 2)
+        all_cnt = int(r[15])
+        active_rating = all_avg if rating_basis == "all" else useful_avg
+        active_count = all_cnt if rating_basis == "all" else useful_cnt
+        if active_rating < min_rating:
+            continue
+        products.append({
+            "id": int(r[0]),
+            "name": r[1],
+            "description": r[2],
+            "category": r[3],
+            "price": float(r[4]),
+            "image_url": r[5],
+            "created_at": r[6],
+            "shop_code": r[7],
+            "shop_name": r[8],
+            "shop_wallet": r[9],
+            "shop_hash": (r[10] or "").strip(),
+            "rating": active_rating,
+            "review_count": active_count,
+            "useful_rating": useful_avg,
+            "useful_review_count": useful_cnt,
+            "approved_review_count": approved_cnt,
+            "all_rating": all_avg,
+            "all_review_count": all_cnt,
+            "rating_basis": rating_basis,
+            "is_favorite": int(r[0]) in favs,
+        })
+
+    cursor.execute("SELECT DISTINCT category FROM marketplace_products WHERE status = 'active' ORDER BY category")
+    categories = [r[0] for r in cursor.fetchall()]
+    cursor.execute("SELECT DISTINCT shop_code, shop_name FROM marketplace_products WHERE status = 'active' ORDER BY shop_name")
+    shops = [{"code": r[0], "name": r[1]} for r in cursor.fetchall() if r[0]]
+
+    return {
+        "products": products,
+        "categories": categories,
+        "shops": shops,
+        "rating_basis": rating_basis,
+    }
+
+
+def _product_detail(cursor, product_id, user, query=None):
+    query = query or {}
+    filter_mode = (query.get("filter_mode") or ["useful"])[0].strip().lower()
+    star_raw = (query.get("star") or ["all"])[0].strip().lower()
+    review_limit = min(500, max(1, int((query.get("review_limit") or [10])[0] or 10)))
+    review_offset = max(0, int((query.get("review_offset") or [0])[0] or 0))
+
+    cursor.execute(
+        """SELECT p.id, p.name, p.description, p.category, p.price, p.image_url, p.status,
+                  p.shop_code, p.shop_name, p.shop_wallet, p.shop_hash
+           FROM marketplace_products p
+           WHERE p.id = %s AND p.status <> 'deleted'""",
+        (product_id,),
+    )
+    p = cursor.fetchone()
+    if not p:
+        return None
+
+    useful_stats = _star_breakdown_for_clause(
+        cursor,
+        "r.product_id = %s AND r.removed_at IS NULL AND r.moderation_status = 'approved' AND r.ml_category = 'genuine'",
+        [product_id],
+    )
+    all_stats = _star_breakdown_for_clause(
+        cursor,
+        "r.product_id = %s AND r.removed_at IS NULL",
+        [product_id],
+    )
+
+    cursor.execute(
+        """SELECT
+               count(*) FILTER (WHERE moderation_status = 'approved' AND ml_category = 'genuine'),
+               count(*) FILTER (WHERE moderation_status = 'approved' AND ml_category = 'suspected_fake'),
+               count(*) FILTER (WHERE moderation_status = 'approved' AND ml_category = 'suspected_bot_boost'),
+               count(*) FILTER (WHERE moderation_status = 'approved' AND ml_category = 'spam_duplicate'),
+               count(*) FILTER (WHERE moderation_status = 'approved' AND ml_category = 'low_content'),
+               count(*) FILTER (WHERE moderation_status = 'approved'),
+               count(*) FILTER (WHERE moderation_status <> 'approved')
+           FROM marketplace_reviews
+           WHERE product_id = %s AND removed_at IS NULL""",
+        (product_id,),
+    )
+    tc = cursor.fetchone()
+    tag_counts = {
+        "genuine": int(tc[0] or 0),
+        "suspected_fake": int(tc[1] or 0),
+        "suspected_bot_boost": int(tc[2] or 0),
+        "spam_duplicate": int(tc[3] or 0),
+        "low_content": int(tc[4] or 0),
+        "approved_total": int(tc[5] or 0),
+        "unapproved_total": int(tc[6] or 0),
+    }
+
+    mode_where = ["r.product_id = %s", "r.removed_at IS NULL"]
+    mode_params = [product_id]
+    if filter_mode == "all":
+        pass  # Hiển thị tất cả, không lọc thật/giả/bot/spam/chưa duyệt
+    elif filter_mode == "approved_all":
+        mode_where.append("r.moderation_status = 'approved'")
+    elif filter_mode in ALL_ML_CATEGORIES and filter_mode != CATEGORY_GENUINE:
+        mode_where.append("r.moderation_status = 'approved' AND r.ml_category = %s")
+        mode_params.append(filter_mode)
+    else:
+        filter_mode = "useful"
+        mode_where.append("r.moderation_status = 'approved' AND r.ml_category = 'genuine'")
+
+    active_stats = _star_breakdown_for_clause(cursor, " AND ".join(mode_where), mode_params)
+
+    list_where = list(mode_where)
+    list_params = list(mode_params)
+    selected_star = None
+    if star_raw in ("1", "2", "3", "4", "5"):
+        selected_star = int(star_raw)
+        list_where.append("r.rating = %s")
+        list_params.append(selected_star)
+
+    where_clause = " AND ".join(list_where)
+    cursor.execute(f"SELECT count(*) FROM marketplace_reviews r WHERE {where_clause}", list_params)
+    filtered_total = int(cursor.fetchone()[0])
+
+    cursor.execute(
+        f"""SELECT r.id, r.rating, r.content, r.verification_status, r.ml_status, r.ml_probability,
+                   r.registered_at, r.user_id, coalesce(u.display_name, 'Khách hàng định danh'),
+                   u.wallet_address, u.identity_hash, u.account_kind,
+                   r.source, r.moderation_status, r.ml_category, r.ml_reason_codes, r.normalized_hash
+            FROM marketplace_reviews r
+            LEFT JOIN marketplace_users u ON u.id = r.user_id
+            WHERE {where_clause}
+            ORDER BY r.registered_at DESC, r.id DESC
+            LIMIT %s OFFSET %s""",
+        list_params + [review_limit, review_offset],
+    )
+    review_rows = cursor.fetchall()
+
+    reviews = []
+    for r in review_rows:
+        official_tag = r[14] if r[13] == "approved" else None
+        reviews.append({
+            "id": int(r[0]),
+            "rating": int(r[1]),
+            "content": r[2],
+            "verification_status": r[3],
+            "ml_status": r[4],
+            "ml_probability": float(r[5]) if r[5] is not None else None,
+            "registered_at": r[6],
+            "user_id": int(r[7]) if r[7] is not None else None,
+            "author": r[8],
+            "author_wallet": r[9],
+            "author_identity_hash": (r[10] or "").strip() if r[10] else None,
+            "author_kind": r[11] or "dataset",
+            "source": r[12],
+            "moderation_status": r[13],
+            "ml_category": official_tag,
+            "ml_category_label": ML_CATEGORY_LABELS.get(official_tag) if official_tag else (
+                "Từ chối gắn tag ML" if r[13] == "rejected" else "Chưa gắn tag ML (chờ duyệt)"
+            ),
+            "ml_reasons": _format_reasons(r[15]) if official_tag else [],
+            "normalized_hash": (r[16] or "").strip(),
+        })
+
+    can_review_items = []
+    if user:
+        cursor.execute(
+            """SELECT oi.id, o.id
+               FROM marketplace_order_items oi
+               JOIN marketplace_orders o ON o.id = oi.order_id
+               LEFT JOIN marketplace_reviews r ON r.order_item_id = oi.id AND r.removed_at IS NULL
+               WHERE o.buyer_id = %s AND o.status = 'delivered' AND oi.product_id = %s AND r.id IS NULL
+               ORDER BY o.delivered_at DESC NULLS LAST""",
+            (user["id"], product_id),
+        )
+        can_review_items = [{"order_item_id": int(r[0]), "order_id": int(r[1])} for r in cursor.fetchall()]
+
+    display_stats = all_stats if filter_mode == "all" else useful_stats
+
+    return {
+        "id": int(p[0]),
+        "name": p[1],
+        "description": p[2],
+        "category": p[3],
+        "price": float(p[4]),
+        "image_url": p[5],
+        "status": p[6],
+        "shop_code": p[7],
+        "shop_name": p[8],
+        "shop_wallet": p[9],
+        "shop_hash": (p[10] or "").strip(),
+        "rating": display_stats["avg_rating"],
+        "review_count": display_stats["total"],
+        "useful_stats": useful_stats,
+        "all_stats": all_stats,
+        "active_stats": active_stats,
+        "tag_counts": tag_counts,
+        "filter_mode": filter_mode,
+        "selected_star": selected_star,
+        "filtered_review_total": filtered_total,
+        "review_limit": review_limit,
+        "review_offset": review_offset,
+        "has_more_reviews": (review_offset + len(reviews)) < filtered_total,
+        "reviews": reviews,
+        "eligible_review_items": can_review_items,
+    }
+
+
+def _user_profile_and_history(cursor, target_user_id, include_private=False, limit=10, offset=0):
+    cursor.execute(
+        """SELECT id, display_name, email, role, account_kind, is_active, created_at, wallet_address, identity_hash
+           FROM marketplace_users WHERE id = %s""",
+        (target_user_id,),
+    )
+    u = cursor.fetchone()
+    if not u:
+        return None
+    wallet, id_hash = u[7], (u[8] or "").strip()
+    if not wallet or not id_hash:
+        wallet, id_hash = _user_blockchain_identity(u[2], u[3], u[4])
+
+    cursor.execute(
+        """SELECT
+               count(*),
+               coalesce(avg(rating), 0)::float,
+               count(*) FILTER (WHERE moderation_status = 'approved' AND ml_category = 'genuine'),
+               count(*) FILTER (WHERE moderation_status = 'approved' AND ml_category <> 'genuine'),
+               count(*) FILTER (WHERE verification_status = 'verified_purchase')
+           FROM marketplace_reviews
+           WHERE user_id = %s AND removed_at IS NULL""",
+        (target_user_id,),
+    )
+    st = cursor.fetchone()
+    total_reviews = int(st[0] or 0)
+
+    cursor.execute("SELECT count(*) FROM marketplace_orders WHERE buyer_id = %s", (target_user_id,))
+    order_count = int(cursor.fetchone()[0] or 0)
+
+    cursor.execute(
+        """SELECT r.id, r.rating, r.content, r.registered_at, r.normalized_hash,
+                  r.moderation_status, r.ml_category, r.ml_proposed_category, r.ml_status, r.ml_probability,
+                  p.id, coalesce(p.name, 'Sản phẩm không xác định'),
+                  coalesce(p.shop_name, 'TrustReview Mall'), p.shop_code, p.shop_wallet,
+                  (SELECT b.batch_key FROM marketplace_predictions mp
+                   JOIN marketplace_prediction_batches b ON b.id = mp.batch_id
+                   WHERE mp.review_id = r.id ORDER BY mp.id DESC LIMIT 1) AS batch_key
+           FROM marketplace_reviews r
+           LEFT JOIN marketplace_products p ON p.id = r.product_id
+           WHERE r.user_id = %s AND r.removed_at IS NULL
+           ORDER BY r.registered_at DESC, r.id DESC
+           LIMIT %s OFFSET %s""",
+        (target_user_id, limit, offset),
+    )
+    reviews = []
+    for row in cursor.fetchall():
+        official_tag = row[6] if row[5] == "approved" else None
+        item = {
+            "id": int(row[0]),
+            "rating": int(row[1]),
+            "content": row[2],
+            "registered_at": row[3],
+            "normalized_hash": (row[4] or "").strip(),
+            "moderation_status": row[5],
+            "ml_category": official_tag,
+            "ml_category_label": ML_CATEGORY_LABELS.get(official_tag) if official_tag else (
+                "Từ chối quyết định ML" if row[5] == "rejected" else "Chưa gắn tag ML"
+            ),
+            "product_id": int(row[10]) if row[10] is not None else None,
+            "product_name": row[11],
+            "shop_name": row[12],
+            "shop_code": row[13],
+            "shop_wallet": row[14],
+            "batch_key": row[15],
+            "customer_name": u[1],
+            "customer_wallet": wallet,
+        }
+        if include_private:
+            item["ml_proposed_category"] = row[7]
+            item["ml_proposed_label"] = ML_CATEGORY_LABELS.get(row[7]) if row[7] else None
+            item["ml_status"] = row[8]
+            item["ml_probability"] = float(row[9]) if row[9] is not None else None
+        reviews.append(item)
+
+    email_str = u[2]
+    if not include_private and "@" in email_str:
+        local, domain = email_str.split("@", 1)
+        email_str = f"{local[:3]}***@{domain}"
+
+    return {
+        "user": {
+            "id": int(u[0]),
+            "display_name": u[1],
+            "email": email_str,
+            "role": u[3],
+            "account_kind": u[4],
+            "is_active": bool(u[5]),
+            "created_at": u[6],
+            "wallet_address": wallet,
+            "identity_hash": id_hash,
+        },
+        "stats": {
+            "total_reviews": total_reviews,
+            "avg_rating": round(float(st[1] or 0.0), 2),
+            "approved_useful_count": int(st[2] or 0),
+            "approved_flagged_count": int(st[3] or 0),
+            "verified_purchase_count": int(st[4] or 0),
+            "order_count": order_count,
+        },
+        "reviews": reviews,
+        "total": total_reviews,
+        "limit": limit,
+        "offset": offset,
+        "has_more": (offset + len(reviews)) < total_reviews,
+    }
+
+
+def _admin_scan_status(cursor):
+    cursor.execute(
+        """SELECT
+               count(*) FILTER (WHERE removed_at IS NULL),
+               count(*) FILTER (WHERE removed_at IS NULL AND ml_status = 'not_processed'),
+               count(*) FILTER (WHERE removed_at IS NULL AND ml_status <> 'not_processed' AND moderation_status = 'pending'),
+               count(*) FILTER (WHERE removed_at IS NULL AND moderation_status = 'approved'),
+               count(*) FILTER (WHERE removed_at IS NULL AND moderation_status = 'rejected')
+           FROM marketplace_reviews"""
+    )
+    counts = cursor.fetchone()
+    with SCAN_LOCK:
+        state = dict(SCAN_STATE)
+    state.update({
+        "total_active_reviews": int(counts[0] or 0),
+        "unscanned_count": int(counts[1] or 0),
+        "pending_approval_count": int(counts[2] or 0),
+        "approved_count": int(counts[3] or 0),
+        "rejected_count": int(counts[4] or 0),
+    })
+    return state
+
+
+def _admin_notifications_list(cursor, admin_id, limit=60):
+    cursor.execute(
+        """SELECT n.id, n.event_type, n.title, n.message, n.entity_type, n.entity_id,
+                  n.is_read, n.created_at,
+                  COALESCE(s.saved, FALSE) AS saved,
+                  COALESCE(s.hidden, FALSE) AS hidden
+           FROM marketplace_notifications n
+           LEFT JOIN marketplace_notification_state s
+                  ON s.notification_id = n.id AND s.admin_id = %s
+           ORDER BY n.created_at DESC, n.id DESC
+           LIMIT %s""",
+        (admin_id, limit),
+    )
+    items = []
+    for r in cursor.fetchall():
+        link = _notification_query_link(r[1], r[4], r[5])
+        items.append({
+            "id": int(r[0]),
+            "event_type": r[1],
+            "title": r[2],
+            "message": r[3],
+            "entity_type": r[4],
+            "entity_id": int(r[5]) if r[5] is not None else None,
+            "is_read": bool(r[6]),
+            "created_at": r[7],
+            "saved": bool(r[8]),
+            "hidden": bool(r[9]),
+            "query_link": link,
+        })
+    return items
+
+
+def _admin_dashboard(cursor, admin_id):
+    scan_status = _admin_scan_status(cursor)
+
+    cursor.execute(
+        """SELECT coalesce(ml_category, 'unapproved'), count(*)
+           FROM marketplace_reviews
+           WHERE removed_at IS NULL AND moderation_status = 'approved'
+           GROUP BY ml_category"""
+    )
+    official_tags = {cat: 0 for cat in ALL_ML_CATEGORIES}
+    for cat, cnt in cursor.fetchall():
+        if cat in official_tags:
+            official_tags[cat] = int(cnt)
+
+    cursor.execute(
+        """SELECT coalesce(ml_proposed_category, 'unknown'), count(*)
+           FROM marketplace_reviews
+           WHERE removed_at IS NULL AND ml_status <> 'not_processed' AND moderation_status = 'pending'
+           GROUP BY ml_proposed_category"""
+    )
+    pending_proposed = {cat: 0 for cat in ALL_ML_CATEGORIES}
+    for cat, cnt in cursor.fetchall():
+        if cat in pending_proposed:
+            pending_proposed[cat] = int(cnt)
+
+    cursor.execute("SELECT count(*) FROM marketplace_complaints WHERE status IN ('open', 'reviewing')")
+    open_complaints = int(cursor.fetchone()[0] or 0)
+
+    cursor.execute("SELECT count(*) FROM marketplace_provenance")
+    provenance_records = int(cursor.fetchone()[0] or 0)
+
+    cursor.execute("SELECT count(*) FROM marketplace_prediction_batches")
+    batch_count = int(cursor.fetchone()[0] or 0)
+
+    cursor.execute(
+        """SELECT c.id, c.review_id, coalesce(u.display_name, 'Khách hàng'), u.id, u.wallet_address,
+                  c.reason, c.content_snapshot, c.review_hash, c.status, c.resolution_note, c.created_at,
+                  p.id, coalesce(p.name, 'Sản phẩm'), coalesce(p.shop_name, 'TrustReview Mall'),
+                  r.ml_category, r.moderation_status
+           FROM marketplace_complaints c
+           LEFT JOIN marketplace_users u ON u.id = c.submitted_by
+           LEFT JOIN marketplace_reviews r ON r.id = c.review_id
+           LEFT JOIN marketplace_products p ON p.id = r.product_id
+           ORDER BY CASE WHEN c.status IN ('open', 'reviewing') THEN 0 ELSE 1 END, c.created_at DESC
+           LIMIT 200"""
+    )
+    complaints = [
+        {
+            "id": int(r[0]),
+            "review_id": int(r[1]) if r[1] is not None else None,
+            "submitted_by": r[2],
+            "submitted_by_id": int(r[3]) if r[3] is not None else None,
+            "submitted_by_wallet": r[4],
+            "reason": r[5],
+            "content_snapshot": r[6],
+            "review_hash": (r[7] or "").strip(),
+            "status": r[8],
+            "resolution_note": r[9],
+            "created_at": r[10],
+            "product_id": int(r[11]) if r[11] is not None else None,
+            "product_name": r[12],
+            "shop_name": r[13],
+            "review_ml_category": r[14] if r[15] == "approved" else None,
+            "review_moderation_status": r[15],
+        }
+        for r in cursor.fetchall()
+    ]
+
+    cursor.execute(
+        """SELECT b.id, b.batch_key, b.source_file, b.model_version, b.review_count, b.merkle_root, b.created_at,
+                  count(r.id) FILTER (WHERE r.moderation_status = 'pending') AS pending_in_batch
+           FROM marketplace_prediction_batches b
+           LEFT JOIN marketplace_reviews r ON r.scan_batch_id = b.id AND r.removed_at IS NULL
+           GROUP BY b.id
+           ORDER BY b.created_at DESC, b.id DESC
+           LIMIT 20"""
+    )
+    recent_batches = [
+        {
+            "id": int(r[0]),
+            "batch_key": r[1],
+            "source_file": r[2],
+            "model_version": r[3],
+            "review_count": int(r[4] or 0),
+            "merkle_root": (r[5] or "").strip() if r[5] else None,
+            "created_at": r[6],
+            "pending_count": int(r[7] or 0),
+        }
+        for r in cursor.fetchall()
+    ]
+
+    return {
+        "counts": {
+            "total_reviews": scan_status["total_active_reviews"],
+            "unscanned_reviews": scan_status["unscanned_count"],
+            "pending_approval": scan_status["pending_approval_count"],
+            "approved_reviews": scan_status["approved_count"],
+            "rejected_reviews": scan_status["rejected_count"],
+            "open_complaints": open_complaints,
+            "provenance_records": provenance_records,
+            "prediction_batches": batch_count,
+        },
+        "official_tag_counts": official_tags,
+        "pending_proposed_counts": pending_proposed,
+        "scan_status": scan_status,
+        "recent_batches": recent_batches,
+        "notifications": _admin_notifications_list(cursor, admin_id, limit=150),
+        "complaints": complaints,
+        "ml_category_labels": ML_CATEGORY_LABELS,
+    }
+
+
+def _admin_pending_ml_reviews(cursor, query):
+    """
+    Trả danh sách các review đã được ML dự đoán xong, mặc định thu gọn 10 review,
+    để Admin xem xét (mặc định check sẵn) và phê duyệt gắn tag chính thức.
+    """
+    status_filter = (query.get("view") or ["pending"])[0].strip().lower()
+    batch_id_raw = (query.get("batch_id") or [""])[0].strip()
+    product_id_raw = (query.get("product_id") or [""])[0].strip()
+    proposed_cat = (query.get("category") or ["all"])[0].strip()
+    q = (query.get("q") or [""])[0].strip()
+    limit = min(500, max(1, int((query.get("limit") or [10])[0] or 10)))
+    offset = max(0, int((query.get("offset") or [0])[0] or 0))
+
+    where = ["r.removed_at IS NULL", "r.ml_status <> 'not_processed'"]
+    params = []
+
+    if status_filter == "approved":
+        where.append("r.moderation_status = 'approved'")
+    elif status_filter == "rejected":
+        where.append("r.moderation_status = 'rejected'")
+    elif status_filter == "all_scanned":
+        pass
+    else:
+        status_filter = "pending"
+        where.append("r.moderation_status = 'pending'")
+
+    if batch_id_raw.isdigit():
+        where.append("r.scan_batch_id = %s")
+        params.append(int(batch_id_raw))
+    if product_id_raw.isdigit():
+        where.append("r.product_id = %s")
+        params.append(int(product_id_raw))
+    if proposed_cat and proposed_cat != "all":
+        col = "r.ml_category" if status_filter == "approved" else "r.ml_proposed_category"
+        where.append(f"{col} = %s")
+        params.append(proposed_cat)
+    if q:
+        where.append("(r.content ILIKE %s OR p.name ILIKE %s OR p.shop_name ILIKE %s OR u.display_name ILIKE %s)")
+        params.extend([f"%{q}%", f"%{q}%", f"%{q}%", f"%{q}%"])
+
+    clause = " AND ".join(where)
+    cursor.execute(
+        f"""SELECT count(*)
+            FROM marketplace_reviews r
+            LEFT JOIN marketplace_products p ON p.id = r.product_id
+            LEFT JOIN marketplace_users u ON u.id = r.user_id
+            WHERE {clause}""",
+        params,
+    )
+    total = int(cursor.fetchone()[0] or 0)
+
+    cursor.execute(
+        f"""SELECT r.id, r.product_id, coalesce(p.name, 'Sản phẩm'), coalesce(p.shop_name, 'TrustReview Mall'),
+                   p.shop_code, r.user_id, coalesce(u.display_name, 'Khách hàng'), u.wallet_address,
+                   r.rating, r.content, r.source, r.ml_status, r.ml_probability,
+                   r.ml_proposed_category, r.ml_category, r.moderation_status, r.ml_reason_codes,
+                   r.normalized_hash, r.registered_at, r.scan_batch_id,
+                   (SELECT count(*) FROM marketplace_reviews r2
+                    WHERE r2.product_id = r.product_id AND r2.removed_at IS NULL) AS product_total_reviews
+            FROM marketplace_reviews r
+            LEFT JOIN marketplace_products p ON p.id = r.product_id
+            LEFT JOIN marketplace_users u ON u.id = r.user_id
+            WHERE {clause}
+            ORDER BY r.id DESC
+            LIMIT %s OFFSET %s""",
+        params + [limit, offset],
+    )
+
+    items = []
+    for r in cursor.fetchall():
+        prop_cat = r[13]
+        off_cat = r[14] if r[15] == "approved" else None
+        items.append({
+            "id": int(r[0]),
+            "product_id": int(r[1]) if r[1] is not None else None,
+            "product_name": r[2],
+            "shop_name": r[3],
+            "shop_code": r[4],
+            "user_id": int(r[5]) if r[5] is not None else None,
+            "author": r[6],
+            "author_wallet": r[7],
+            "rating": int(r[8]),
+            "content": r[9],
+            "source": r[10],
+            "ml_status": r[11],
+            "ml_probability": float(r[12]) if r[12] is not None else None,
+            "ml_proposed_category": prop_cat,
+            "ml_proposed_label": ML_CATEGORY_LABELS.get(prop_cat, prop_cat or "Chưa rõ"),
+            "ml_category": off_cat,
+            "ml_category_label": ML_CATEGORY_LABELS.get(off_cat) if off_cat else None,
+            "moderation_status": r[15],
+            "reasons": _format_reasons(r[16]),
+            "normalized_hash": (r[17] or "").strip(),
+            "registered_at": r[18],
+            "scan_batch_id": int(r[19]) if r[19] is not None else None,
+            "product_total_reviews": int(r[20] or 0),
+            "prechecked": r[15] == "pending",
+        })
+
+    selected_product = None
+    if product_id_raw.isdigit():
+        cursor.execute(
+            "SELECT id, name, shop_name, shop_code, category FROM marketplace_products WHERE id = %s",
+            (int(product_id_raw),),
+        )
+        prow = cursor.fetchone()
+        if prow:
+            selected_product = {
+                "id": int(prow[0]),
+                "name": prow[1],
+                "shop_name": prow[2],
+                "shop_code": prow[3],
+                "category": prow[4],
+            }
+
+    return {
+        "view": status_filter,
+        "items": items,
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+        "has_more": (offset + len(items)) < total,
+        "selected_product": selected_product,
+        "ml_category_labels": ML_CATEGORY_LABELS,
+    }
+
+
+def _admin_approve_ml_decisions(cursor, admin_user, body):
+    """
+    Phê duyệt danh sách dự đoán của ML:
+      - Các mục vẫn được check -> moderation_status = 'approved', gắn chính thức ml_category = ml_proposed_category.
+      - Các mục bị Admin bỏ check -> moderation_status = 'rejected' ('Từ chối quyết định ML'), ml_category = NULL.
+      - Vì ml_status <> 'not_processed', cả hai nhóm đều không bị quét lại ở các lần quét sau.
+    """
+    scope = str(body.get("scope") or "page").strip().lower()
+    excluded_ids = {int(x) for x in (body.get("excluded_ids") or []) if str(x).isdigit() or isinstance(x, int)}
+    note = str(body.get("note") or "").strip()[:300] or None
+
+    if scope == "all_filtered":
+        where = ["removed_at IS NULL", "ml_status <> 'not_processed'", "moderation_status = 'pending'"]
+        params = []
+        batch_id = body.get("batch_id")
+        product_id = body.get("product_id")
+        category = str(body.get("category") or "all").strip()
+        q = str(body.get("q") or "").strip()
+        if batch_id and str(batch_id).isdigit():
+            where.append("scan_batch_id = %s")
+            params.append(int(batch_id))
+        if product_id and str(product_id).isdigit():
+            where.append("product_id = %s")
+            params.append(int(product_id))
+        if category and category != "all":
+            where.append("ml_proposed_category = %s")
+            params.append(category)
+        if q:
+            where.append("content ILIKE %s")
+            params.append(f"%{q}%")
+        cursor.execute(f"SELECT id FROM marketplace_reviews WHERE {' AND '.join(where)}", params)
+        target_ids = [int(r[0]) for r in cursor.fetchall()]
+    else:
+        raw_ids = body.get("candidate_ids") or body.get("review_ids") or []
+        target_ids = [int(x) for x in raw_ids if str(x).isdigit() or isinstance(x, int)]
+        if target_ids:
+            placeholders = ",".join(["%s"] * len(target_ids))
+            cursor.execute(
+                f"""SELECT id FROM marketplace_reviews
+                    WHERE id IN ({placeholders}) AND removed_at IS NULL AND ml_status <> 'not_processed'""",
+                target_ids,
+            )
+            target_ids = [int(r[0]) for r in cursor.fetchall()]
+
+    if not target_ids:
+        return {"approved_count": 0, "rejected_count": 0, "message": "Không có bài review chờ duyệt nào trong phạm vi đã chọn."}
+
+    approved_ids = [rid for rid in target_ids if rid not in excluded_ids]
+    rejected_ids = [rid for rid in target_ids if rid in excluded_ids]
+
+    if approved_ids:
+        placeholders = ",".join(["%s"] * len(approved_ids))
+        cursor.execute(
+            f"""UPDATE marketplace_reviews
+                SET moderation_status = 'approved',
+                    ml_category = COALESCE(ml_proposed_category, 'genuine'),
+                    moderated_by = %s,
+                    moderated_at = now(),
+                    moderation_note = %s
+                WHERE id IN ({placeholders})""",
+            [admin_user["id"], note] + approved_ids,
+        )
+
+    if rejected_ids:
+        placeholders = ",".join(["%s"] * len(rejected_ids))
+        cursor.execute(
+            f"""UPDATE marketplace_reviews
+                SET moderation_status = 'rejected',
+                    ml_category = NULL,
+                    moderated_by = %s,
+                    moderated_at = now(),
+                    moderation_note = %s
+                WHERE id IN ({placeholders})""",
+            [admin_user["id"], note or "Admin bỏ chọn - Từ chối quyết định ML"] + rejected_ids,
+        )
+
+    # Cập nhật lại Merkle root v2 cho các batch bị ảnh hưởng vì ml_category chính thức đã được đóng dấu
+    _refresh_review_batch_merkle_roots(cursor, approved_ids + rejected_ids)
+
+    # Ghi nhận sự kiện provenance đại diện cho lô phê duyệt (hoặc từng bài nếu số lượng nhỏ <= 25)
+    sample_ids = (approved_ids + rejected_ids)[:25]
+    if len(approved_ids) + len(rejected_ids) <= 25:
+        placeholders = ",".join(["%s"] * len(sample_ids))
+        cursor.execute(
+            f"SELECT id, product_id, normalized_hash, moderation_status, ml_category FROM marketplace_reviews WHERE id IN ({placeholders})",
+            sample_ids,
+        )
+        for rid, pid, nhash, mod_st, ml_cat in cursor.fetchall():
+            _event_and_provenance(
+                cursor,
+                int(rid),
+                int(pid) if pid else None,
+                admin_user["id"],
+                "ml_approved" if mod_st == "approved" else "ml_rejected",
+                str(nhash).strip(),
+                "pending",
+                mod_st,
+                {"official_ml_category": ml_cat, "note": note},
+            )
+    else:
+        anchor_id = (approved_ids or rejected_ids)[0]
+        cursor.execute("SELECT product_id, normalized_hash FROM marketplace_reviews WHERE id = %s", (anchor_id,))
+        arow = cursor.fetchone()
+        if arow:
+            _event_and_provenance(
+                cursor,
+                int(anchor_id),
+                int(arow[0]) if arow[0] else None,
+                admin_user["id"],
+                "ml_batch_approved",
+                str(arow[1]).strip(),
+                "pending",
+                "approved",
+                {
+                    "approved_count": len(approved_ids),
+                    "rejected_count": len(rejected_ids),
+                    "note": note,
+                },
+            )
+
+    anchor_ref = (approved_ids or rejected_ids)[0]
+    _notify(
+        cursor,
+        "ml_approved",
+        f"Đã phê duyệt {len(approved_ids)} tag ML · Từ chối {len(rejected_ids)} bài",
+        f"Admin {admin_user['display_name']} đã chính thức gắn tag ML cho {len(approved_ids)} bài review và đánh dấu từ chối {len(rejected_ids)} bài.",
+        "review",
+        anchor_ref,
+    )
+
+    return {
+        "approved_count": len(approved_ids),
+        "rejected_count": len(rejected_ids),
+        "message": f"Đã chính thức gắn tag ML cho {len(approved_ids)} bài review"
+        + (f" và đánh dấu từ chối {len(rejected_ids)} quyết định ML." if rejected_ids else "."),
+    }
+
+
+def _admin_provenance_query(cursor, query):
+    """Truy vấn nguồn gốc toàn diện cho Admin: Review -> Shop+Sản phẩm -> Tài khoản KH (Blockchain ID + lịch sử)."""
+    review_id_raw = (query.get("review_id") or [""])[0].strip()
+    product_id_raw = (query.get("product_id") or [""])[0].strip()
+    user_id_raw = (query.get("user_id") or [""])[0].strip()
+    order_id_raw = (query.get("order_id") or [""])[0].strip()
+    q = (query.get("q") or [""])[0].strip()
+    limit = min(500, max(1, int((query.get("limit") or [10])[0] or 10)))
+    offset = max(0, int((query.get("offset") or [0])[0] or 0))
+
+    if order_id_raw.isdigit() and not user_id_raw:
+        cursor.execute("SELECT buyer_id FROM marketplace_orders WHERE id = %s", (int(order_id_raw),))
+        orow = cursor.fetchone()
+        if orow and orow[0]:
+            user_id_raw = str(int(orow[0]))
+
+    if review_id_raw.isdigit():
+        rid = int(review_id_raw)
+        cursor.execute(
+            """SELECT r.id, r.rating, r.content, r.source, r.source_row, r.verification_status,
+                      r.normalized_hash, r.ml_status, r.ml_probability, r.model_version,
+                      r.ml_proposed_category, r.ml_category, r.moderation_status, r.moderation_note,
+                      r.ml_reason_codes, r.registered_at, r.moderated_at,
+                      p.id, coalesce(p.name, 'Sản phẩm'), coalesce(p.category, 'Khác'), p.price,
+                      coalesce(p.shop_name, 'TrustReview Mall'), p.shop_code, p.shop_wallet, p.shop_hash,
+                      u.id, coalesce(u.display_name, 'Khách hàng'), u.email, u.account_kind,
+                      u.wallet_address, u.identity_hash,
+                      (SELECT b.batch_key FROM marketplace_predictions mp
+                       JOIN marketplace_prediction_batches b ON b.id = mp.batch_id
+                       WHERE mp.review_id = r.id ORDER BY mp.id DESC LIMIT 1) AS batch_key,
+                      (SELECT b.merkle_root FROM marketplace_predictions mp
+                       JOIN marketplace_prediction_batches b ON b.id = mp.batch_id
+                       WHERE mp.review_id = r.id ORDER BY mp.id DESC LIMIT 1) AS merkle_root
+               FROM marketplace_reviews r
+               LEFT JOIN marketplace_products p ON p.id = r.product_id
+               LEFT JOIN marketplace_users u ON u.id = r.user_id
+               WHERE r.id = %s""",
+            (rid,),
+        )
+        r = cursor.fetchone()
+        if not r:
+            return {"mode": "review", "found": False}
+
+        cursor.execute(
+            """SELECT mp.id, mp.event_type, mp.content_hash, mp.previous_record_hash, mp.record_hash,
+                      mp.payload_text, mp.recorded_at, coalesce(au.display_name, 'Hệ thống Blockchain')
+               FROM marketplace_provenance mp
+               LEFT JOIN marketplace_review_events e ON e.id = mp.event_id
+               LEFT JOIN marketplace_users au ON au.id = e.actor_id
+               WHERE mp.review_id = %s
+               ORDER BY mp.id ASC""",
+            (rid,),
+        )
+        chain_events = [
+            {
+                "id": int(ev[0]),
+                "event_type": ev[1],
+                "content_hash": (ev[2] or "").strip(),
+                "previous_record_hash": (ev[3] or "").strip() if ev[3] else None,
+                "record_hash": (ev[4] or "").strip(),
+                "payload_text": ev[5],
+                "recorded_at": ev[6],
+                "actor": ev[7],
+            }
+            for ev in cursor.fetchall()
+        ]
+
+        customer_profile = _user_profile_and_history(cursor, int(r[25]), include_private=True, limit=10, offset=0) if r[25] else None
+        official_cat = r[11] if r[12] == "approved" else None
+
+        return {
+            "mode": "review",
+            "found": True,
+            "review": {
+                "id": int(r[0]),
+                "rating": int(r[1]),
+                "content": r[2],
+                "source": r[3],
+                "source_row": r[4],
+                "verification_status": r[5],
+                "normalized_hash": (r[6] or "").strip(),
+                "ml_status": r[7],
+                "ml_probability": float(r[8]) if r[8] is not None else None,
+                "model_version": r[9],
+                "ml_proposed_category": r[10],
+                "ml_proposed_label": ML_CATEGORY_LABELS.get(r[10]) if r[10] else None,
+                "ml_category": official_cat,
+                "ml_category_label": ML_CATEGORY_LABELS.get(official_cat) if official_cat else None,
+                "moderation_status": r[12],
+                "moderation_note": r[13],
+                "reasons": _format_reasons(r[14]),
+                "registered_at": r[15],
+                "moderated_at": r[16],
+                "batch_key": r[31],
+                "merkle_root": (r[32] or "").strip() if r[32] else None,
+            },
+            "shop_product": {
+                "product_id": int(r[17]) if r[17] is not None else None,
+                "product_name": r[18],
+                "category": r[19],
+                "price": float(r[20] or 0),
+                "shop_name": r[21],
+                "shop_code": r[22],
+                "shop_wallet": r[23],
+                "shop_hash": (r[24] or "").strip() if r[24] else None,
+            },
+            "customer": customer_profile,
+            "provenance_chain": chain_events,
+        }
+
+    if product_id_raw.isdigit():
+        pid = int(product_id_raw)
+        cursor.execute(
+            """SELECT id, name, category, description, price, shop_name, shop_code, shop_wallet, shop_hash
+               FROM marketplace_products WHERE id = %s""",
+            (pid,),
+        )
+        p = cursor.fetchone()
+        if not p:
+            return {"mode": "product", "found": False}
+
+        cursor.execute("SELECT count(*) FROM marketplace_reviews WHERE product_id = %s AND removed_at IS NULL", (pid,))
+        total_reviews = int(cursor.fetchone()[0] or 0)
+
+        cursor.execute(
+            """SELECT r.id, r.rating, r.content, r.moderation_status, r.ml_category, r.ml_proposed_category,
+                      r.ml_probability, r.normalized_hash, r.registered_at,
+                      u.id, coalesce(u.display_name, 'Khách hàng'), u.wallet_address
+               FROM marketplace_reviews r
+               LEFT JOIN marketplace_users u ON u.id = r.user_id
+               WHERE r.product_id = %s AND r.removed_at IS NULL
+               ORDER BY r.registered_at DESC, r.id DESC
+               LIMIT %s OFFSET %s""",
+            (pid, limit, offset),
+        )
+        reviews = [
+            {
+                "id": int(rv[0]),
+                "rating": int(rv[1]),
+                "content": rv[2],
+                "moderation_status": rv[3],
+                "ml_category": rv[4] if rv[3] == "approved" else None,
+                "ml_category_label": ML_CATEGORY_LABELS.get(rv[4]) if rv[3] == "approved" and rv[4] else None,
+                "ml_proposed_category": rv[5],
+                "ml_proposed_label": ML_CATEGORY_LABELS.get(rv[5]) if rv[5] else None,
+                "ml_probability": float(rv[6]) if rv[6] is not None else None,
+                "normalized_hash": (rv[7] or "").strip(),
+                "registered_at": rv[8],
+                "user_id": int(rv[9]) if rv[9] is not None else None,
+                "author": rv[10],
+                "author_wallet": rv[11],
+            }
+            for rv in cursor.fetchall()
+        ]
+        return {
+            "mode": "product",
+            "found": True,
+            "shop_product": {
+                "product_id": int(p[0]),
+                "product_name": p[1],
+                "category": p[2],
+                "description": p[3],
+                "price": float(p[4]),
+                "shop_name": p[5],
+                "shop_code": p[6],
+                "shop_wallet": p[7],
+                "shop_hash": (p[8] or "").strip() if p[8] else None,
+            },
+            "reviews": reviews,
+            "total": total_reviews,
+            "limit": limit,
+            "offset": offset,
+            "has_more": (offset + len(reviews)) < total_reviews,
+        }
+
+    if user_id_raw.isdigit():
+        profile = _user_profile_and_history(cursor, int(user_id_raw), include_private=True, limit=limit, offset=offset)
+        if not profile:
+            return {"mode": "user", "found": False}
+        return {"mode": "user", "found": True, **profile}
+
+    # Tìm kiếm tổng hợp theo từ khóa / mã review / địa chỉ ví 0x / hash SHA-256 / tên Shop / tên Khách hàng
+    review_matches = []
+    user_matches = []
+    product_matches = []
+    if q:
+        if q.lstrip("#").isdigit():
+            rid_try = int(q.lstrip("#"))
+            cursor.execute(
+                """SELECT r.id, r.rating, r.content, r.moderation_status, r.ml_category,
+                          coalesce(p.shop_name, 'Shop'), coalesce(p.name, 'Sản phẩm'),
+                          coalesce(u.display_name, 'Khách hàng'), u.wallet_address, r.normalized_hash
+                   FROM marketplace_reviews r
+                   LEFT JOIN marketplace_products p ON p.id = r.product_id
+                   LEFT JOIN marketplace_users u ON u.id = r.user_id
+                   WHERE r.id = %s AND r.removed_at IS NULL""",
+                (rid_try,),
+            )
+            review_matches.extend(cursor.fetchall())
+
+        cursor.execute(
+            """SELECT r.id, r.rating, r.content, r.moderation_status, r.ml_category,
+                      coalesce(p.shop_name, 'Shop'), coalesce(p.name, 'Sản phẩm'),
+                      coalesce(u.display_name, 'Khách hàng'), u.wallet_address, r.normalized_hash
+               FROM marketplace_reviews r
+               LEFT JOIN marketplace_products p ON p.id = r.product_id
+               LEFT JOIN marketplace_users u ON u.id = r.user_id
+               WHERE r.removed_at IS NULL
+                 AND (r.normalized_hash ILIKE %s OR r.content ILIKE %s)
+               ORDER BY r.id DESC LIMIT 10""",
+            (f"{q}%", f"%{q}%"),
+        )
+        seen_rids = {int(x[0]) for x in review_matches}
+        for row in cursor.fetchall():
+            if int(row[0]) not in seen_rids:
+                review_matches.append(row)
+
+        cursor.execute(
+            """SELECT u.id, u.display_name, u.email, u.account_kind, u.wallet_address, u.identity_hash,
+                      (SELECT count(*) FROM marketplace_reviews r WHERE r.user_id = u.id AND r.removed_at IS NULL)
+               FROM marketplace_users u
+               WHERE u.display_name ILIKE %s OR u.email ILIKE %s
+                  OR u.wallet_address ILIKE %s OR u.identity_hash ILIKE %s
+               ORDER BY u.id ASC LIMIT 10""",
+            (f"%{q}%", f"%{q}%", f"%{q}%", f"{q}%"),
+        )
+        user_matches = cursor.fetchall()
+
+        cursor.execute(
+            """SELECT p.id, p.name, p.category, p.shop_name, p.shop_code, p.shop_wallet,
+                      (SELECT count(*) FROM marketplace_reviews r WHERE r.product_id = p.id AND r.removed_at IS NULL)
+               FROM marketplace_products p
+               WHERE p.status = 'active'
+                 AND (p.name ILIKE %s OR p.shop_name ILIKE %s OR p.shop_code ILIKE %s OR p.shop_wallet ILIKE %s)
+               ORDER BY p.id ASC LIMIT 10""",
+            (f"%{q}%", f"%{q}%", f"%{q}%", f"%{q}%"),
+        )
+        product_matches = cursor.fetchall()
+    else:
+        cursor.execute(
+            """SELECT u.id, u.display_name, u.email, u.account_kind, u.wallet_address, u.identity_hash,
+                      (SELECT count(*) FROM marketplace_reviews r WHERE r.user_id = u.id AND r.removed_at IS NULL) AS cnt
+               FROM marketplace_users u
+               WHERE u.role = 'customer'
+               ORDER BY cnt DESC, u.id ASC LIMIT 10"""
+        )
+        user_matches = cursor.fetchall()
+        cursor.execute(
+            """SELECT p.id, p.name, p.category, p.shop_name, p.shop_code, p.shop_wallet,
+                      (SELECT count(*) FROM marketplace_reviews r WHERE r.product_id = p.id AND r.removed_at IS NULL) AS cnt
+               FROM marketplace_products p
+               WHERE p.status = 'active'
+               ORDER BY cnt DESC, p.id ASC LIMIT 10"""
+        )
+        product_matches = cursor.fetchall()
+
+    return {
+        "mode": "search",
+        "query": q,
+        "reviews": [
+            {
+                "id": int(r[0]),
+                "rating": int(r[1]),
+                "content": r[2],
+                "moderation_status": r[3],
+                "ml_category": r[4] if r[3] == "approved" else None,
+                "ml_category_label": ML_CATEGORY_LABELS.get(r[4]) if r[3] == "approved" and r[4] else None,
+                "shop_name": r[5],
+                "product_name": r[6],
+                "author": r[7],
+                "author_wallet": r[8],
+                "normalized_hash": (r[9] or "").strip(),
+            }
+            for r in review_matches
+        ],
+        "users": [
+            {
+                "id": int(u[0]),
+                "display_name": u[1],
+                "email": u[2],
+                "account_kind": u[3],
+                "wallet_address": u[4],
+                "identity_hash": (u[5] or "").strip() if u[5] else None,
+                "review_count": int(u[6] or 0),
+            }
+            for u in user_matches
+        ],
+        "products": [
+            {
+                "id": int(p[0]),
+                "product_name": p[1],
+                "category": p[2],
+                "shop_name": p[3],
+                "shop_code": p[4],
+                "shop_wallet": p[5],
+                "review_count": int(p[6] or 0),
+            }
+            for p in product_matches
+        ],
+    }
 
 
 def handle_request(handler, method):
-    """Return True if this is a marketplace route and has been handled."""
     parsed = urlsplit(handler.path)
     path = parsed.path
-    if path == "/marketplace":
-        path = "/marketplace/"
-    if path.startswith("/marketplace/") and not path.startswith("/marketplace/api/"):
-        if method != "GET":
-            _json(handler, 405, {"error": "Phương thức không được hỗ trợ"})
-            return True
-        rel = path.removeprefix("/marketplace/") or "index.html"
-        base = MARKETPLACE_DIR.resolve()
-        requested = (base / rel).resolve()
-        if not requested.is_relative_to(base) or not requested.is_file():
-            _json(handler, 404, {"error": "Không tìm thấy tài nguyên marketplace"})
-            return True
-        suffix = requested.suffix.lower()
-        content_types = {
-            ".html": "text/html; charset=utf-8",
-            ".css": "text/css; charset=utf-8",
-            ".js": "application/javascript; charset=utf-8",
-            ".png": "image/png",
-            ".jpg": "image/jpeg",
-            ".jpeg": "image/jpeg",
-            ".webp": "image/webp",
-            ".svg": "image/svg+xml",
-            ".ico": "image/x-icon",
-        }
-        content = requested.read_bytes()
-        handler.send_response(200)
-        handler.send_header("Content-Type", content_types.get(suffix, "application/octet-stream"))
-        handler.send_header("Content-Length", str(len(content)))
-        handler.end_headers()
-        handler.wfile.write(content)
-        return True
     if not path.startswith("/api/marketplace/"):
         return False
-
-    cursor_connection = None
+    query = parse_qs(parsed.query)
+    connection = None
     try:
-        cursor_connection = db.connect()
-        user = _read_session(handler)
-        if method == "GET":
-            payload = _get_api(handler, cursor_connection, path, parse_qs(parsed.query), user)
-            if payload is None:
-                _json(handler, 404, {"error": "Không có API marketplace này"})
-            else:
-                _json(handler, 200, payload)
-        elif method == "POST":
-            data = _body(handler)
-            payload, status, cookie_cb = _post_api(handler, cursor_connection, path, data, user)
-            _json(handler, status, payload, cookie_cb)
+        body = _read_body(handler) if method == "POST" else {}
+        connection = db.connect()
+        cursor = connection.cursor()
+        status, payload = _route(connection, cursor, handler, method, path[len("/api/marketplace"):], query, body)
+        if status < 400:
+            connection.commit()
         else:
-            _json(handler, 405, {"error": "Phương thức không được hỗ trợ"})
-    except PermissionError as error:
-        if cursor_connection:
-            cursor_connection.rollback()
-        _json(handler, 403, {"error": str(error)})
-    except ValueError as error:
-        if cursor_connection:
-            cursor_connection.rollback()
+            connection.rollback()
+        _json(handler, status, payload)
+    except (ValueError, json.JSONDecodeError) as error:
+        if connection:
+            connection.rollback()
         _json(handler, 400, {"error": str(error)})
     except Exception as error:
-        try:
-            cursor_connection.rollback()
-        except Exception:
-            pass
-        _say("API ERROR", f"{method} {path}: {type(error).__name__}: {error}")
-        _json(handler, 500, {"error": f"Lỗi xử lý marketplace ({type(error).__name__})"})
+        if connection:
+            connection.rollback()
+        _say("API ERROR", f"{method} {path} -> {type(error).__name__}: {error}")
+        _json(handler, 500, {"error": f"Lỗi xử lý API marketplace ({type(error).__name__})."})
     finally:
-        if cursor_connection:
-            cursor_connection.close()
+        if connection:
+            connection.close()
     return True
 
 
-def _get_api(handler, connection, path, query, user):
-    cur = connection.cursor()
-    try:
-        if path == "/api/marketplace/session":
-            cur.execute("SELECT count(*) FROM marketplace_favorites WHERE user_id=%s", (user["id"],)) if user else None
-            favorite_count = int(cur.fetchone()[0]) if user else 0
-            return {"user": user, "favorite_count": favorite_count}
-        if path == "/api/marketplace/products":
-            clauses = ["p.status='active'"]
-            params = []
-            search = (query.get("q", [""])[0] or "").strip()
-            category = (query.get("category", [""])[0] or "").strip()
-            min_price = query.get("min_price", [""])[0]
-            max_price = query.get("max_price", [""])[0]
-            min_rating = query.get("min_rating", [""])[0]
-            if search:
-                clauses.append("(p.name ILIKE %s OR p.category ILIKE %s OR p.description ILIKE %s)")
-                params.extend([f"%{search}%"] * 3)
-            if category:
-                clauses.append("p.category=%s")
-                params.append(category)
-            if min_price:
-                clauses.append("p.price >= %s")
-                params.append(float(min_price))
-            if max_price:
-                clauses.append("p.price <= %s")
-                params.append(float(max_price))
-            if min_rating:
-                clauses.append("coalesce(r.avg_rating,0) >= %s")
-                params.append(float(min_rating))
-            sort = query.get("sort", ["featured"])[0]
-            order = {"price_asc": "p.price ASC,p.id DESC", "price_desc": "p.price DESC,p.id DESC", "rating": "coalesce(r.avg_rating,0) DESC,p.id DESC", "newest": "p.created_at DESC,p.id DESC"}.get(sort, "p.is_simulated ASC,p.id DESC")
-            sql = f"""SELECT p.id,p.name,p.category,p.description,p.price,p.image_url,p.created_at,
-                      coalesce(r.review_count,0),coalesce(r.avg_rating,0),
-                      CASE WHEN %s::bigint IS NULL THEN FALSE ELSE EXISTS(SELECT 1 FROM marketplace_favorites f WHERE f.user_id=%s::bigint AND f.product_id=p.id) END
-                    FROM marketplace_products p LEFT JOIN
-                    (SELECT product_id,count(*) review_count,avg(rating) avg_rating FROM marketplace_reviews WHERE removed_at IS NULL GROUP BY product_id) r ON r.product_id=p.id
-                    WHERE {' AND '.join(clauses)} ORDER BY {order} LIMIT 120"""
-            user_id = int(user["id"]) if user else None
-            cur.execute(sql, [user_id, user_id] + params)
-            products = [dict(id=int(r[0]), name=r[1], category=r[2], description=r[3], price=float(r[4]), image=r[5], created_at=r[6], review_count=int(r[7]), rating=round(float(r[8]), 1), favorite=bool(r[9])) for r in cur.fetchall()]
-            cur.execute("SELECT DISTINCT category FROM marketplace_products WHERE status='active' ORDER BY category")
-            categories = [r[0] for r in cur.fetchall()]
-            cur.execute("SELECT count(*) FROM marketplace_reviews WHERE removed_at IS NULL")
-            review_total = int(cur.fetchone()[0])
-            return {"products": products, "categories": categories, "review_total": review_total}
-        if path == "/api/marketplace/product":
-            product_id = int(query.get("id", ["0"])[0])
-            cur.execute("SELECT id,name,category,description,price,image_url,status FROM marketplace_products WHERE id=%s", (product_id,))
-            p = cur.fetchone()
+def _route(connection, cursor, handler, method, path, query, body):
+    user = _current_user(cursor, handler)
+
+    if method == "GET" and path in ("/auth/me", "/session"):
+        return 200, {"user": _public_user(user) if user else None}
+
+    if method == "POST" and path == "/auth/register":
+        name = " ".join(str(body.get("display_name", "")).split())[:80]
+        email = str(body.get("email", "")).strip().lower()[:120]
+        password = str(body.get("password", ""))
+        if len(name) < 2 or "@" not in email or len(password) < 6:
+            return 400, {"error": "Nhập tên hiển thị, email hợp lệ và mật khẩu từ 6 ký tự."}
+        cursor.execute("SELECT 1 FROM marketplace_users WHERE email = %s", (email,))
+        if cursor.fetchone():
+            return 409, {"error": "Email này đã tồn tại."}
+        wallet, id_hash = _user_blockchain_identity(email, "customer", "human")
+        cursor.execute(
+            """INSERT INTO marketplace_users(display_name, email, password_hash, role, account_kind, wallet_address, identity_hash)
+               VALUES (%s, %s, %s, 'customer', 'human', %s, %s) RETURNING id""",
+            (name, email, _hash_password(password), wallet, id_hash),
+        )
+        uid = int(cursor.fetchone()[0])
+        _notify(
+            cursor,
+            "user_registered",
+            "Tài khoản khách hàng mới định danh Blockchain",
+            f"{name} ({wallet[:10]}...{wallet[-6:]}) vừa đăng ký trên sàn.",
+            "user",
+            uid,
+        )
+        token = secrets.token_urlsafe(32)
+        with SESSION_LOCK:
+            SESSIONS[token] = uid
+        return 201, {
+            "token": token,
+            "user": {
+                "id": uid,
+                "display_name": name,
+                "email": email,
+                "role": "customer",
+                "account_kind": "human",
+                "wallet_address": wallet,
+                "identity_hash": id_hash,
+            },
+        }
+
+    if method == "POST" and path == "/auth/login":
+        email = str(body.get("email", "")).strip().lower()
+        password = str(body.get("password", ""))
+        cursor.execute(
+            """SELECT id, display_name, email, password_hash, role, account_kind, is_active, wallet_address, identity_hash
+               FROM marketplace_users WHERE email = %s""",
+            (email,),
+        )
+        row = cursor.fetchone()
+        if not row or not _verify_password(password, row[3]):
+            return 401, {"error": "Email hoặc mật khẩu không đúng."}
+        if not row[6]:
+            return 403, {"error": "Tài khoản đang bị tạm khóa."}
+        wallet, id_hash = row[7], (row[8] or "").strip()
+        if not wallet or not id_hash:
+            wallet, id_hash = _user_blockchain_identity(row[2], row[4], row[5])
+            cursor.execute("UPDATE marketplace_users SET wallet_address=%s, identity_hash=%s WHERE id=%s", (wallet, id_hash, int(row[0])))
+        token = secrets.token_urlsafe(32)
+        with SESSION_LOCK:
+            SESSIONS[token] = int(row[0])
+        return 200, {
+            "token": token,
+            "user": {
+                "id": int(row[0]),
+                "display_name": row[1],
+                "email": row[2],
+                "role": row[4],
+                "account_kind": row[5],
+                "wallet_address": wallet,
+                "identity_hash": id_hash,
+            },
+        }
+
+    if method == "POST" and path == "/auth/logout":
+        with SESSION_LOCK:
+            SESSIONS.pop(_token(handler), None)
+        return 200, {"ok": True}
+
+    if method == "GET" and path == "/products":
+        return 200, _products_payload(cursor, query, user)
+
+    if method == "GET" and path == "/product":
+        pid = int((query.get("id") or [0])[0])
+        detail = _product_detail(cursor, pid, user, query=query)
+        return (200, detail) if detail else (404, {"error": "Không tìm thấy sản phẩm."})
+
+    if method == "GET" and path == "/provenance/user":
+        uid = int((query.get("id") or [0])[0] or 0)
+        limit = min(100, max(1, int((query.get("limit") or [10])[0] or 10)))
+        offset = max(0, int((query.get("offset") or [0])[0] or 0))
+        is_admin = bool(user and user["role"] == "admin")
+        profile = _user_profile_and_history(cursor, uid, include_private=is_admin, limit=limit, offset=offset)
+        return (200, profile) if profile else (404, {"error": "Không tìm thấy hồ sơ khách hàng."})
+
+    if method == "GET" and path == "/favorites":
+        user, err = _require_user(cursor, handler)
+        if err:
+            return err
+        cursor.execute(
+            """SELECT p.id, p.name, p.category, p.price, p.image_url, p.shop_name, p.shop_code
+               FROM marketplace_favorites f
+               JOIN marketplace_products p ON p.id = f.product_id
+               WHERE f.user_id = %s AND p.status = 'active'
+               ORDER BY f.created_at DESC""",
+            (user["id"],),
+        )
+        items = [
+            {
+                "id": int(r[0]),
+                "name": r[1],
+                "category": r[2],
+                "price": float(r[3]),
+                "image_url": r[4],
+                "shop_name": r[5],
+                "shop_code": r[6],
+            }
+            for r in cursor.fetchall()
+        ]
+        return 200, {"favorites": items}
+
+    if method == "POST" and path == "/favorites/toggle":
+        user, err = _require_user(cursor, handler)
+        if err:
+            return err
+        pid = int(body.get("product_id", 0))
+        cursor.execute("DELETE FROM marketplace_favorites WHERE user_id=%s AND product_id=%s RETURNING product_id", (user["id"], pid))
+        if cursor.fetchone():
+            return 200, {"saved": False}
+        cursor.execute("INSERT INTO marketplace_favorites(user_id, product_id) VALUES (%s, %s) ON CONFLICT DO NOTHING", (user["id"], pid))
+        return 200, {"saved": True}
+
+    if method == "POST" and path == "/orders/place":
+        user, err = _require_user(cursor, handler)
+        if err:
+            return err
+        items = body.get("items") or [{"product_id": body.get("product_id"), "quantity": body.get("quantity", 1)}]
+        resolved, total = [], 0.0
+        for item in items[:20]:
+            pid, qty = int(item.get("product_id", 0)), max(1, min(20, int(item.get("quantity", 1))))
+            cursor.execute("SELECT id, name, price, shop_name FROM marketplace_products WHERE id=%s AND status='active'", (pid,))
+            p = cursor.fetchone()
             if not p:
-                return {"product": None, "reviews": []}
-            cur.execute("""SELECT r.id,r.content,r.rating,r.source,r.source_label,r.verification_status,r.ml_status,r.ml_probability,r.normalized_hash,r.registered_at,u.display_name
-                         FROM marketplace_reviews r LEFT JOIN marketplace_users u ON u.id=r.user_id
-                         WHERE r.product_id=%s AND r.removed_at IS NULL ORDER BY r.registered_at DESC LIMIT 30""", (product_id,))
-            reviews = [dict(id=int(r[0]), content=r[1], rating=int(r[2]), source=r[3], source_label=r[4], verification_status=r[5], ml_status=r[6], fake_probability=float(r[7]) if r[7] is not None else None, hash=r[8], registered_at=r[9], author=r[10] or ("Nguồn dữ liệu CSV" if r[3]=="csv" else "Khách hàng")) for r in cur.fetchall()]
-            return {"product": dict(id=int(p[0]),name=p[1],category=p[2],description=p[3],price=float(p[4]),image=p[5],status=p[6]), "reviews": reviews}
-        if path == "/api/marketplace/orders":
-            if not user:
-                raise PermissionError("Đăng nhập để xem đơn hàng")
-            cur.execute("""SELECT o.id,o.status,o.total_amount,o.placed_at,o.delivered_at,
-                         i.id,i.product_id,i.product_name_snapshot,i.quantity,i.unit_price,
-                         EXISTS(SELECT 1 FROM marketplace_reviews r WHERE r.order_item_id=i.id)
-                         FROM marketplace_orders o JOIN marketplace_order_items i ON i.order_id=o.id
-                         WHERE o.buyer_id=%s ORDER BY o.placed_at DESC LIMIT 100""", (user["id"],))
-            return {"orders": [dict(id=int(r[0]),status=r[1],total=float(r[2]),placed_at=r[3],delivered_at=r[4],item_id=int(r[5]),product_id=r[6],product_name=r[7],quantity=int(r[8]),unit_price=float(r[9]),reviewed=bool(r[10])) for r in cur.fetchall()]}
-        if path == "/api/marketplace/favorites":
-            if not user:
-                raise PermissionError("Đăng nhập để xem mục yêu thích")
-            cur.execute("""SELECT p.id,p.name,p.category,p.price,p.image_url FROM marketplace_favorites f JOIN marketplace_products p ON p.id=f.product_id WHERE f.user_id=%s AND p.status='active' ORDER BY f.created_at DESC""", (user["id"],))
-            return {"products": [dict(id=int(r[0]),name=r[1],category=r[2],price=float(r[3]),image=r[4]) for r in cur.fetchall()]}
-        if path == "/api/marketplace/admin/dashboard":
-            _require_admin(user)
-            cur.execute("SELECT (SELECT count(*) FROM marketplace_users WHERE account_kind<>'dataset'),(SELECT count(*) FROM marketplace_products WHERE status='active'),(SELECT count(*) FROM marketplace_orders),(SELECT count(*) FROM marketplace_reviews WHERE removed_at IS NULL),(SELECT count(*) FROM marketplace_reviews WHERE ml_status='processed_suspected_fake'),(SELECT count(*) FROM marketplace_notifications WHERE NOT is_read)")
-            r = cur.fetchone()
-            cur.execute("SELECT enabled,max_simulated_users,max_simulated_products,max_simulated_orders,last_cycle_at,last_scan_at,cycle_count FROM marketplace_simulation_state WHERE singleton_id=1")
-            s = cur.fetchone()
-            cur.execute("SELECT id,event_type,title,message,entity_type,entity_id,is_read,created_at FROM marketplace_notifications ORDER BY created_at DESC LIMIT 80")
-            notices = [dict(id=int(n[0]),type=n[1],title=n[2],message=n[3],entity_type=n[4],entity_id=n[5],read=bool(n[6]),created_at=n[7]) for n in cur.fetchall()]
-            cur.execute("SELECT id,name,category,price,status,created_at,deleted_at,is_simulated FROM marketplace_products ORDER BY created_at DESC LIMIT 50")
-            products = [dict(id=int(p[0]),name=p[1],category=p[2],price=float(p[3]),status=p[4],created_at=p[5],deleted_at=p[6],simulated=bool(p[7])) for p in cur.fetchall()]
-            cur.execute("SELECT id,content,source,ml_status,source_label,registered_at FROM marketplace_reviews WHERE removed_at IS NULL ORDER BY registered_at DESC LIMIT 40")
-            reviews = [dict(id=int(v[0]),content=v[1],source=v[2],ml_status=v[3],source_label=v[4],registered_at=v[5]) for v in cur.fetchall()]
-            cur.execute("""SELECT o.id,u.display_name,o.status,o.total_amount,o.placed_at,o.delivered_at,
-                          i.product_name_snapshot,i.quantity
-                          FROM marketplace_orders o
-                          JOIN marketplace_users u ON u.id=o.buyer_id
-                          JOIN marketplace_order_items i ON i.order_id=o.id
-                          ORDER BY o.placed_at DESC LIMIT 60""")
-            orders = [dict(id=int(o[0]),buyer=o[1],status=o[2],total=float(o[3]),placed_at=o[4],delivered_at=o[5],product=o[6],quantity=int(o[7])) for o in cur.fetchall()]
-            return {"stats": dict(users=int(r[0]),products=int(r[1]),orders=int(r[2]),reviews=int(r[3]),suspected=int(r[4]),unread=int(r[5])),"simulation": dict(enabled=bool(s[0]),limits={"users":s[1],"products":s[2],"orders":s[3]},last_cycle_at=s[4],last_scan_at=s[5],cycle_count=int(s[6])),"notifications":notices,"products":products,"reviews":reviews,"orders":orders}
-        if path == "/api/marketplace/admin/audit":
-            _require_admin(user)
-            cur.execute("SELECT id,review_id,product_id,actor_id,event_type,old_status,new_status,details,occurred_at FROM marketplace_review_events ORDER BY occurred_at DESC LIMIT 200")
-            return {"events":[dict(id=int(r[0]),review_id=r[1],product_id=r[2],actor_id=r[3],type=r[4],old=r[5],new=r[6],details=r[7],at=r[8]) for r in cur.fetchall()]}
-        if path == "/api/marketplace/admin/complaints":
-            _require_admin(user)
-            cur.execute("""SELECT c.id,c.review_id,c.reason,c.status,c.created_at,u.display_name,coalesce(r.content,c.content_snapshot)
-                         FROM marketplace_complaints c LEFT JOIN marketplace_users u ON u.id=c.submitted_by
-                         LEFT JOIN marketplace_reviews r ON r.id=c.review_id ORDER BY c.created_at DESC LIMIT 100""")
-            return {"complaints":[dict(id=int(r[0]),review_id=int(r[1]),reason=r[2],status=r[3],created_at=r[4],submitted_by=r[5] or "Khách hàng",content=r[6]) for r in cur.fetchall()]}
-        if path == "/api/marketplace/admin/provenance/verify":
-            _require_admin(user)
-            cur.execute("SELECT id,content_hash,previous_record_hash,record_hash,event_type,payload_text FROM marketplace_provenance ORDER BY id")
-            records=cur.fetchall(); previous=None; invalid=[]
-            for record_id,digest,stored_previous,record_hash,event_type,payload in records:
-                expected=hashlib.sha256(str(payload).encode("utf-8")).hexdigest()
-                if expected!=record_hash or (event_type!="csv_import" and stored_previous!=previous) or (event_type=="csv_import" and stored_previous is not None):
-                    invalid.append(int(record_id))
-                previous=record_hash
-            return {"valid":not invalid,"records_checked":len(records),"invalid_record_ids":invalid[:50],"latest_hash":previous}
-        return None
-    finally:
-        cur.close()
+                return 404, {"error": f"Sản phẩm #{pid} không còn bán."}
+            resolved.append((int(p[0]), p[1], qty, float(p[2]), p[3]))
+            total += float(p[2]) * qty
+        cursor.execute(
+            "INSERT INTO marketplace_orders(buyer_id, status, total_amount, is_simulated) VALUES (%s, 'placed', %s, FALSE) RETURNING id",
+            (user["id"], total),
+        )
+        oid = int(cursor.fetchone()[0])
+        for pid, name, qty, price, _shop_name in resolved:
+            cursor.execute(
+                "INSERT INTO marketplace_order_items(order_id, product_id, product_name_snapshot, quantity, unit_price) VALUES (%s, %s, %s, %s, %s)",
+                (oid, pid, name, qty, price),
+            )
+        _notify(
+            cursor,
+            "order_placed",
+            f"Đơn hàng #{oid} mới từ {user['display_name']}",
+            f"Khách hàng {user['display_name']} ({user['wallet_address'][:10]}...) vừa đặt đơn #{oid}.",
+            "order",
+            oid,
+        )
+        return 201, {"order_id": oid, "status": "placed", "total_amount": total}
 
+    if method == "POST" and path == "/orders/confirm-delivery":
+        user, err = _require_user(cursor, handler)
+        if err:
+            return err
+        oid = int(body.get("order_id", 0))
+        cursor.execute(
+            """UPDATE marketplace_orders
+               SET status = 'delivered', delivered_at = COALESCE(delivered_at, now())
+               WHERE id = %s AND buyer_id = %s AND status IN ('placed', 'shipped')
+               RETURNING id""",
+            (oid, user["id"]),
+        )
+        if not cursor.fetchone():
+            return 404, {"error": "Không tìm thấy đơn hàng chờ xác nhận nhận hàng của bạn."}
+        return 200, {"ok": True, "order_id": oid, "status": "delivered"}
 
-def _require_admin(user):
-    if not user or user.get("role") != "admin":
-        raise PermissionError("Chức năng này chỉ dành cho Admin")
+    if method == "GET" and path == "/orders/my":
+        user, err = _require_user(cursor, handler)
+        if err:
+            return err
+        cursor.execute(
+            "SELECT id, status, total_amount, placed_at, delivered_at FROM marketplace_orders WHERE buyer_id=%s ORDER BY placed_at DESC LIMIT 60",
+            (user["id"],),
+        )
+        orders = []
+        for o in cursor.fetchall():
+            cursor.execute(
+                """SELECT oi.id, oi.product_id, oi.product_name_snapshot, oi.quantity, oi.unit_price,
+                          r.id, r.moderation_status, r.ml_category, coalesce(p.shop_name, 'TrustReview Mall')
+                   FROM marketplace_order_items oi
+                   LEFT JOIN marketplace_products p ON p.id = oi.product_id
+                   LEFT JOIN marketplace_reviews r ON r.order_item_id = oi.id AND r.removed_at IS NULL
+                   WHERE oi.order_id = %s""",
+                (o[0],),
+            )
+            items = [
+                {
+                    "order_item_id": int(i[0]),
+                    "product_id": i[1],
+                    "product_name": i[2],
+                    "quantity": int(i[3]),
+                    "unit_price": float(i[4]),
+                    "review_id": int(i[5]) if i[5] else None,
+                    "review_moderation_status": i[6],
+                    "review_ml_category": i[7] if i[6] == "approved" else None,
+                    "review_ml_label": ML_CATEGORY_LABELS.get(i[7]) if i[6] == "approved" and i[7] else None,
+                    "shop_name": i[8],
+                }
+                for i in cursor.fetchall()
+            ]
+            orders.append({
+                "id": int(o[0]),
+                "status": o[1],
+                "total_amount": float(o[2]),
+                "placed_at": o[3],
+                "delivered_at": o[4],
+                "items": items,
+            })
+        return 200, {"orders": orders}
 
+    if method == "POST" and path == "/reviews/create":
+        user, err = _require_user(cursor, handler)
+        if err:
+            return err
+        order_item_id = int(body.get("order_item_id", 0))
+        rating = max(1, min(5, int(body.get("rating", 5))))
+        content = " ".join(str(body.get("content", "")).split())
+        if len(content) < 4:
+            return 400, {"error": "Nội dung review cần ít nhất 4 ký tự."}
+        cursor.execute(
+            """SELECT oi.product_id, o.buyer_id, o.status, p.name, p.shop_name
+               FROM marketplace_order_items oi
+               JOIN marketplace_orders o ON o.id = oi.order_id
+               LEFT JOIN marketplace_products p ON p.id = oi.product_id
+               WHERE oi.id = %s""",
+            (order_item_id,),
+        )
+        row = cursor.fetchone()
+        if not row or int(row[1]) != user["id"]:
+            return 403, {"error": "Bạn chỉ có thể đánh giá sản phẩm thuộc đơn hàng của chính mình."}
+        if row[2] != "delivered":
+            return 400, {"error": "Hãy bấm 'Xác nhận đã nhận hàng' trước khi gửi đánh giá."}
+        cursor.execute("SELECT 1 FROM marketplace_reviews WHERE order_item_id=%s AND removed_at IS NULL", (order_item_id,))
+        if cursor.fetchone():
+            return 409, {"error": "Mục đơn hàng này đã được bạn đánh giá trước đó."}
 
-def _post_api(handler, connection, path, data, user):
-    cur = connection.cursor()
-    try:
-        if path == "/api/marketplace/login":
-            email = str(data.get("email", "")).strip().lower()
-            password = str(data.get("password", ""))
-            cur.execute("SELECT id,display_name,email,password_hash,role,account_kind FROM marketplace_users WHERE email=%s AND is_active=TRUE", (email,))
-            row = cur.fetchone()
-            if not row or not _verify_password(password, row[3]):
-                return {"error":"Email hoặc mật khẩu chưa đúng"}, 401, None
-            account = dict(id=int(row[0]),name=row[1],email=row[2],role=row[4],account_kind=row[5])
+        digest = _review_hash(content)
+        # Không tự động gắn tag phân loại khi mới gửi — chờ Admin chạy Quét sàn & Phê duyệt!
+        cursor.execute(
+            """INSERT INTO marketplace_reviews(
+                   product_id, user_id, order_item_id, source, content, normalized_hash,
+                   rating, verification_status, ml_status, ml_category, ml_proposed_category, moderation_status
+               )
+               VALUES (%s, %s, %s, 'user', %s, %s, %s, 'verified_purchase', 'not_processed', NULL, NULL, 'pending')
+               RETURNING id""",
+            (row[0], user["id"], order_item_id, content, digest, rating),
+        )
+        rid = int(cursor.fetchone()[0])
+        record_hash = _event_and_provenance(
+            cursor,
+            rid,
+            row[0],
+            user["id"],
+            "review_registered",
+            digest,
+            None,
+            "not_processed",
+            {
+                "rating": rating,
+                "shop_name": row[4],
+                "product_name": row[3],
+                "customer_wallet": user.get("wallet_address"),
+            },
+        )
+        _notify(
+            cursor,
+            "review_created",
+            f"Review mới #{rid} chưa gắn tag ML ({row[4] or 'Shop'})",
+            f"{user['display_name']} vừa đánh giá “{row[3] or 'Sản phẩm'}”. Hãy chạy Quét sàn để mô hình ML phân loại và duyệt tag.",
+            "review",
+            rid,
+        )
+        return 201, {
+            "review_id": rid,
+            "content_hash": digest,
+            "provenance_hash": record_hash,
+            "ml_status": "not_processed",
+            "moderation_status": "pending",
+            "message": "Đã ghi nhận review lên sổ provenance! Bài đánh giá sẽ hiển thị trong bộ lọc Hữu ích sau khi Admin quét ML và phê duyệt.",
+        }
+
+    if method == "POST" and path == "/complaints/create":
+        user, err = _require_user(cursor, handler)
+        if err:
+            return err
+        review_id = int(body.get("review_id", 0))
+        reason = " ".join(str(body.get("reason", "")).split())[:500]
+        if len(reason) < 5:
+            return 400, {"error": "Vui lòng mô tả lý do báo cáo cụ thể hơn (tối thiểu 5 ký tự)."}
+        cursor.execute(
+            """SELECT r.id, r.product_id, r.content, r.normalized_hash, coalesce(p.shop_name, 'Shop'), coalesce(p.name, 'Sản phẩm')
+               FROM marketplace_reviews r
+               LEFT JOIN marketplace_products p ON p.id = r.product_id
+               WHERE r.id = %s AND r.removed_at IS NULL""",
+            (review_id,),
+        )
+        row = cursor.fetchone()
+        if not row:
+            return 404, {"error": "Không tìm thấy review cần báo cáo."}
+        digest = row[3].strip()
+        cursor.execute(
+            """INSERT INTO marketplace_complaints(review_id, submitted_by, reason, content_snapshot, review_hash)
+               VALUES (%s, %s, %s, %s, %s) RETURNING id""",
+            (review_id, user["id"], reason, row[2], digest),
+        )
+        cid = int(cursor.fetchone()[0])
+        _event_and_provenance(
+            cursor,
+            review_id,
+            row[1],
+            user["id"],
+            "complaint_submitted",
+            digest,
+            None,
+            "open",
+            {"complaint_id": cid, "reason": reason, "reporter_wallet": user.get("wallet_address")},
+        )
+        _notify(
+            cursor,
+            "complaint_created",
+            f"Report #{cid} từ khách hàng đối với Review #{review_id}",
+            f"{user['display_name']} báo cáo bài đánh giá tại {row[4]} · {row[5]}: “{reason[:90]}”",
+            "complaint",
+            cid,
+        )
+        _notify_blockchain(
+            cursor,
+            "warning",
+            f"Report khách hàng #{cid} cho Review #{review_id}",
+            f"Khách hàng {user['display_name']} gửi khiếu nại: {reason}",
+            source="customer-report",
+            ref_kind="review",
+            ref_id=str(review_id),
+        )
+        return 201, {"complaint_id": cid, "review_hash": digest}
+
+    # --- CÁC CHỨC NĂNG QUẢN TRỊ TRỌNG TÂM CỦA ADMIN ---
+    if path.startswith("/admin/"):
+        user, err = _require_user(cursor, handler, role="admin")
+        if err:
+            return err
+
+        if method == "GET" and path == "/admin/dashboard":
+            return 200, _admin_dashboard(cursor, user["id"])
+
+        if method == "GET" and path == "/admin/ml/scan-status":
+            return 200, _admin_scan_status(cursor)
+
+        if method == "POST" and path == "/admin/ml/scan":
+            reset_all = bool(body.get("reset_all", False))
+            started, state = _trigger_background_scan(actor_id=user["id"], reset_all=reset_all)
+            return (202 if started else 200), {"started": started, "scan_status": state}
+
+        if method == "POST" and path == "/admin/reviews/reset":
+            with SCAN_LOCK:
+                if SCAN_STATE["running"]:
+                    return 409, {"error": "Tiến trình quét ML đang chạy ngầm, vui lòng đợi hoàn tất trước khi tạo lại."}
             connection.commit()
-            return {"user":account}, 200, lambda: _set_session(handler, account)
-        if path == "/api/marketplace/register":
-            name = str(data.get("name", "")).strip()[:80]
-            email = str(data.get("email", "")).strip().lower()[:180]
-            password = str(data.get("password", ""))
-            if not name or "@" not in email or len(password) < 8:
-                raise ValueError("Nhập tên, email hợp lệ và mật khẩu từ 8 ký tự")
-            cur.execute("INSERT INTO marketplace_users(display_name,email,password_hash,role,account_kind) VALUES (%s,%s,%s,'customer','human') RETURNING id", (name,email,_password_hash(password)))
-            user_id = int(cur.fetchone()[0])
-            _notify(cur,"user_registered","Khách hàng mới đăng ký",f"{name} vừa tạo tài khoản.","user",user_id)
-            connection.commit()
-            account=dict(id=user_id,name=name,email=email,role="customer",account_kind="human")
-            return {"user":account},201,lambda:_set_session(handler,account)
-        if path == "/api/marketplace/logout":
-            connection.commit()
-            return {"ok":True},200,lambda:_clear_session(handler)
-        if path == "/api/marketplace/favorites/toggle":
-            if not user: raise PermissionError("Đăng nhập để lưu sản phẩm yêu thích")
-            product_id=int(data.get("product_id",0))
-            cur.execute("SELECT 1 FROM marketplace_favorites WHERE user_id=%s AND product_id=%s",(user["id"],product_id))
-            if cur.fetchone():
-                cur.execute("DELETE FROM marketplace_favorites WHERE user_id=%s AND product_id=%s",(user["id"],product_id)); saved=False
+            inserted = _wipe_and_recreate_reviews(connection, actor_id=user["id"])
+            auto_scan = bool(body.get("start_scan", True))
+            scan_state = None
+            if auto_scan:
+                _, scan_state = _trigger_background_scan(actor_id=user["id"], reset_all=False)
             else:
-                cur.execute("INSERT INTO marketplace_favorites(user_id,product_id) SELECT %s,id FROM marketplace_products WHERE id=%s AND status='active'",(user["id"],product_id)); saved=True
-            _notify(cur,"favorite_changed","Mục yêu thích được cập nhật",f"Tài khoản {user['name']} đã {'thêm vào' if saved else 'gỡ khỏi'} danh sách yêu thích.","product",product_id)
-            connection.commit(); return {"saved":saved},200,None
-        if path == "/api/marketplace/orders/place":
-            if not user: raise PermissionError("Đăng nhập để đặt hàng")
-            product_id=int(data.get("product_id",0)); quantity=max(1,min(5,int(data.get("quantity",1))))
-            cur.execute("SELECT id,name,price FROM marketplace_products WHERE id=%s AND status='active'",(product_id,)); p=cur.fetchone()
-            if not p: raise ValueError("Sản phẩm không còn khả dụng")
-            total=float(p[2])*quantity
-            cur.execute("INSERT INTO marketplace_orders(buyer_id,status,total_amount) VALUES (%s,'placed',%s) RETURNING id",(user["id"],total)); order_id=int(cur.fetchone()[0])
-            cur.execute("INSERT INTO marketplace_order_items(order_id,product_id,product_name_snapshot,quantity,unit_price) VALUES (%s,%s,%s,%s,%s) RETURNING id",(order_id,product_id,p[1],quantity,p[2])); item_id=int(cur.fetchone()[0])
-            _event(cur,"order_placed",{"order_id":order_id,"product_id":product_id,"quantity":quantity},product_id=product_id,actor_id=user["id"],new_status="placed")
-            _notify(cur,"order_placed","Đơn hàng mới",f"{user['name']} vừa đặt {p[1]}.","order",order_id)
-            connection.commit(); return {"order_id":order_id,"order_item_id":item_id,"status":"placed"},201,None
-        if path == "/api/marketplace/orders/confirm-delivery":
-            if not user: raise PermissionError("Đăng nhập để xác nhận đã nhận hàng")
-            item_id=int(data.get("order_item_id",0))
-            cur.execute("""UPDATE marketplace_orders o SET status='delivered',delivered_at=now()
-                         FROM marketplace_order_items i WHERE i.order_id=o.id AND i.id=%s AND o.buyer_id=%s AND o.status IN ('placed','shipped') RETURNING o.id,i.product_id""",(item_id,user["id"]))
-            row=cur.fetchone()
-            if not row: raise ValueError("Không tìm thấy đơn hợp lệ để xác nhận nhận hàng")
-            _event(cur,"order_delivered",{"order_id":int(row[0]),"order_item_id":item_id},product_id=row[1],actor_id=user["id"],old_status="placed",new_status="delivered")
-            _notify(cur,"order_delivered","Khách xác nhận đã nhận hàng",f"Đơn #{row[0]} đã giao thành công.","order",int(row[0]))
-            connection.commit(); return {"status":"delivered","order_id":int(row[0])},200,None
-        if path == "/api/marketplace/reviews/create":
-            if not user: raise PermissionError("Đăng nhập để gửi review")
-            text=" ".join(str(data.get("content","")).split()); rating=max(1,min(5,int(data.get("rating",5))))
-            if not text: raise ValueError("Nội dung review không được để trống")
-            if len(text)>5000: raise ValueError("Review không được vượt quá 5.000 ký tự")
-            item_id=int(data.get("order_item_id",0))
-            cur.execute("""SELECT i.product_id,o.id FROM marketplace_order_items i JOIN marketplace_orders o ON o.id=i.order_id WHERE i.id=%s AND o.buyer_id=%s AND o.status='delivered'""",(item_id,user["id"]))
-            order=cur.fetchone()
-            if not order: raise ValueError("Chỉ được review sản phẩm đã mua và xác nhận nhận hàng thành công")
-            cur.execute("SELECT 1 FROM marketplace_reviews WHERE order_item_id=%s AND removed_at IS NULL",(item_id,))
-            if cur.fetchone(): raise ValueError("Đơn hàng này đã có review")
-            # Reuse the project's existing model and translation behavior.
-            from translate import translate_to_english
-            from config import TRANSLATE_ENABLED
-            english=text
-            if TRANSLATE_ENABLED:
-                english=translate_to_english(text)["translated_text"]
-            if PREDICTOR is None or MODEL_BUNDLE is None:
-                raise RuntimeError("Mô hình dự đoán chưa được nạp")
-            prediction=PREDICTOR(MODEL_BUNDLE,english)
-            digest=_hash_text(text)
-            status="processed_suspected_fake" if prediction["label"]==1 else "processed_real"
-            cur.execute("""INSERT INTO marketplace_reviews(product_id,user_id,order_item_id,source,content,normalized_hash,rating,verification_status,ml_status,ml_probability,model_version)
-                         VALUES (%s,%s,%s,'user',%s,%s,%s,'verified_purchase',%s,%s,%s) RETURNING id""",(order[0],user["id"],item_id,text,digest,rating,status,prediction["probability_fake_raw"],MODEL_PATH.name))
-            review_id=int(cur.fetchone()[0])
-            batch_id,batch_key=_daily_prediction_batch(cur,"user")
-            cur.execute("INSERT INTO marketplace_predictions(review_id,batch_id,predicted_label,fake_probability,model_version) VALUES (%s,%s,%s,%s,%s)",(review_id,batch_id,prediction["label"],prediction["probability_fake_raw"],MODEL_PATH.name))
-            event_id=_event(cur,"review_registered",{"review_id":review_id,"hash":digest,"verification":"verified_purchase"},review_id=review_id,product_id=order[0],actor_id=user["id"],new_status="registered")
-            _provenance(cur,event_id,"review_registered",digest,review_id)
-            prediction_event=_event(cur,"review_ml_processed",{"batch_id":batch_key,"prediction":status,"probability_fake":prediction["probability_fake"]},review_id=review_id,product_id=order[0],actor_id=user["id"],old_status="not_processed",new_status=status)
-            _provenance(cur,prediction_event,"review_ml_processed",digest,review_id)
-            _notify(cur,"review_created","Review mới đã được xử lý",f"Review #{review_id} được ML đánh giá {'cần Admin xem xét' if prediction['label'] else 'có vẻ đáng tin'}.","review",review_id)
-            connection.commit(); return {"review_id":review_id,"ml_status":status,"fake_probability":prediction["probability_fake"],"verification_status":"verified_purchase"},201,None
-        if path == "/api/marketplace/reviews/complain":
-            if not user: raise PermissionError("Đăng nhập để gửi khiếu nại")
-            review_id=int(data.get("review_id",0)); reason=str(data.get("reason","")).strip()[:500]
-            if not reason: raise ValueError("Hãy nhập lý do khiếu nại")
-            cur.execute("SELECT product_id,content,normalized_hash FROM marketplace_reviews WHERE id=%s AND removed_at IS NULL",(review_id,)); row=cur.fetchone()
-            if not row: raise ValueError("Không tìm thấy review")
-            cur.execute("INSERT INTO marketplace_complaints(review_id,submitted_by,reason,content_snapshot,review_hash) VALUES (%s,%s,%s,%s,%s) RETURNING id",(review_id,user["id"],reason,row[1],row[2])); complaint_id=int(cur.fetchone()[0])
-            event_id=_event(cur,"review_complaint_created",{"complaint_id":complaint_id,"review_id":review_id,"reason":reason,"hash":row[2]},review_id=review_id,product_id=row[0],actor_id=user["id"],new_status="complaint_open")
-            _provenance(cur,event_id,"review_complaint_created",row[2],review_id)
-            _notify(cur,"review_complaint","Review có khiếu nại mới",f"Review #{review_id} vừa được khách gửi khiếu nại.","review",review_id)
-            connection.commit(); return {"complaint_id":complaint_id},201,None
-        if path == "/api/marketplace/admin/reviews/flag":
-            _require_admin(user)
-            review_id=int(data.get("review_id",0)); reason=str(data.get("reason","Admin đánh dấu cần rà soát")).strip()[:500]
-            cur.execute("UPDATE marketplace_reviews SET ml_status='processed_suspected_fake' WHERE id=%s AND removed_at IS NULL RETURNING product_id,normalized_hash,ml_status",(review_id,)); row=cur.fetchone()
-            if not row: raise ValueError("Không tìm thấy review đang hoạt động")
-            event_id=_event(cur,"review_marked_suspected_fake",{"review_id":review_id,"reason":reason,"hash":row[1]},review_id=review_id,product_id=row[0],actor_id=user["id"],old_status="review",new_status="processed_suspected_fake")
-            _provenance(cur,event_id,"review_marked_suspected_fake",row[1],review_id)
-            _notify(cur,"review_flagged","Review được Admin đánh dấu giả",f"Review #{review_id}: {reason}","review",review_id)
-            connection.commit(); return {"flagged":True},200,None
-        if path == "/api/marketplace/admin/simulation":
-            _require_admin(user)
-            enabled=bool(data.get("enabled",False))
-            cur.execute("UPDATE marketplace_simulation_state SET enabled=%s,updated_at=now() WHERE singleton_id=1",(enabled,))
-            _notify(cur,"simulation_toggled","Trạng thái mô phỏng được đổi",f"Mô phỏng đã {'bật' if enabled else 'tắt'}.","simulation",1)
-            connection.commit(); return {"enabled":enabled},200,None
-        if path == "/api/marketplace/admin/products/create":
-            _require_admin(user)
-            name=str(data.get("name","")).strip()[:160]; category=str(data.get("category","")).strip()[:100] or "Sản phẩm tổng hợp"
-            if not name: raise ValueError("Tên sản phẩm là bắt buộc")
-            price=max(0,float(data.get("price",0)))
-            cur.execute("INSERT INTO marketplace_products(seller_id,category,name,description,price) VALUES (%s,%s,%s,%s,%s) RETURNING id",(user["id"],category,name,str(data.get("description","")).strip()[:600] or "Sản phẩm do Admin bổ sung.",price))
-            product_id=int(cur.fetchone()[0]); _event(cur,"product_created",{"name":name,"category":category},product_id=product_id,actor_id=user["id"],new_status="active"); _notify(cur,"product_created","Sản phẩm mới được thêm",f"Admin vừa thêm {name}.","product",product_id)
-            connection.commit(); return {"product_id":product_id},201,None
-        if path == "/api/marketplace/admin/products/update":
-            _require_admin(user); product_id=int(data.get("product_id",0)); name=str(data.get("name","")).strip()[:160]; price=max(0,float(data.get("price",0)))
-            cur.execute("UPDATE marketplace_products SET name=%s,price=%s,updated_at=now() WHERE id=%s AND status='active' RETURNING name",(name,price,product_id)); row=cur.fetchone()
-            if not row: raise ValueError("Không tìm thấy sản phẩm đang hoạt động")
-            _event(cur,"product_updated",{"name":name,"price":price},product_id=product_id,actor_id=user["id"],old_status="active",new_status="updated")
-            _notify(cur,"product_updated","Thông tin sản phẩm đã cập nhật",f"Admin cập nhật {name}.","product",product_id)
-            connection.commit(); return {"updated":True},200,None
-        if path == "/api/marketplace/admin/products/delete":
-            _require_admin(user); product_id=int(data.get("product_id",0))
-            cur.execute("UPDATE marketplace_products SET status='deleted',deleted_at=now(),updated_at=now() WHERE id=%s AND status='active' RETURNING name",(product_id,)); row=cur.fetchone()
-            if not row: raise ValueError("Không tìm thấy sản phẩm đang hoạt động")
-            _event(cur,"product_soft_deleted",{"name":row[0],"purge_after_days":30},product_id=product_id,actor_id=user["id"],old_status="active",new_status="deleted")
-            _notify(cur,"product_deleted","Sản phẩm đã được ẩn",f"{row[0]} sẽ được xóa vĩnh viễn sau 30 ngày.","product",product_id)
-            connection.commit(); return {"deleted":True,"permanent_after_days":30},200,None
-        if path == "/api/marketplace/admin/notifications/read":
-            _require_admin(user); notice_id=data.get("id")
-            if notice_id is None: cur.execute("UPDATE marketplace_notifications SET is_read=TRUE WHERE NOT is_read")
-            else: cur.execute("UPDATE marketplace_notifications SET is_read=TRUE WHERE id=%s",(int(notice_id),))
-            connection.commit(); return {"ok":True},200,None
-        return {"error":"Không có API marketplace này"},404,None
-    finally:
-        cur.close()
+                fresh_cur = connection.cursor()
+                try:
+                    scan_state = _admin_scan_status(fresh_cur)
+                finally:
+                    fresh_cur.close()
+            return 200, {
+                "ok": True,
+                "recreated_reviews": inserted,
+                "scan_started": auto_scan,
+                "scan_status": scan_state,
+            }
+
+        if method == "GET" and path == "/admin/ml/pending":
+            return 200, _admin_pending_ml_reviews(cursor, query)
+
+        if method == "POST" and path == "/admin/ml/approve":
+            result = _admin_approve_ml_decisions(cursor, user, body)
+            return 200, result
+
+        if method == "GET" and path == "/admin/provenance/query":
+            return 200, _admin_provenance_query(cursor, query)
+
+        if method == "POST" and path == "/admin/complaints/status":
+            cid = int(body.get("complaint_id", 0))
+            status = str(body.get("status", "resolved")).strip()
+            note = " ".join(str(body.get("resolution_note", "")).split())[:500] or None
+            hide_review = bool(body.get("remove_review", False))
+            force_tag = str(body.get("assign_ml_category") or "").strip() or None
+
+            if status not in ("open", "reviewing", "resolved", "dismissed"):
+                return 400, {"error": "Trạng thái xử lý report không hợp lệ."}
+            cursor.execute(
+                """UPDATE marketplace_complaints
+                   SET status = %s,
+                       resolution_note = %s,
+                       resolved_by = %s,
+                       resolved_at = CASE WHEN %s IN ('resolved', 'dismissed') THEN now() ELSE NULL END
+                   WHERE id = %s
+                   RETURNING review_id, review_hash""",
+                (status, note, user["id"], status, cid),
+            )
+            row = cursor.fetchone()
+            if not row:
+                return 404, {"error": "Không tìm thấy report cần phê duyệt."}
+            review_id, review_hash = row[0], (row[1] or "").strip()
+
+            if review_id:
+                cursor.execute("SELECT product_id FROM marketplace_reviews WHERE id = %s", (review_id,))
+                prow = cursor.fetchone()
+                pid = int(prow[0]) if prow and prow[0] else None
+                if status == "resolved" and force_tag in ALL_ML_CATEGORIES:
+                    cursor.execute(
+                        """UPDATE marketplace_reviews
+                           SET moderation_status = 'approved',
+                               ml_category = %s,
+                               ml_status = CASE WHEN %s = 'genuine' THEN 'processed_real' ELSE 'processed_suspected_fake' END,
+                               moderated_by = %s,
+                               moderated_at = now(),
+                               moderation_note = %s
+                           WHERE id = %s""",
+                        (force_tag, force_tag, user["id"], note or f"Gắn tag từ Report #{cid}", int(review_id)),
+                    )
+                    _refresh_review_batch_merkle_roots(cursor, [int(review_id)])
+                if status == "resolved" and hide_review:
+                    cursor.execute(
+                        "UPDATE marketplace_reviews SET removed_at = now(), removed_reason = 'complaint_resolved' WHERE id = %s",
+                        (int(review_id),),
+                    )
+                    _refresh_review_batch_merkle_roots(cursor, [int(review_id)])
+
+                _event_and_provenance(
+                    cursor,
+                    int(review_id),
+                    pid,
+                    user["id"],
+                    "complaint_moderated",
+                    review_hash,
+                    None,
+                    status,
+                    {
+                        "complaint_id": cid,
+                        "resolution_note": note,
+                        "assign_ml_category": force_tag,
+                        "remove_review": hide_review,
+                    },
+                )
+            _notify(
+                cursor,
+                "complaint_updated",
+                f"Đã phê duyệt Report #{cid} ({status})",
+                note or f"Report #{cid} đã chuyển sang trạng thái {status}.",
+                "review" if review_id else "complaint",
+                int(review_id) if review_id else cid,
+            )
+            return 200, {"ok": True, "complaint_id": cid, "status": status}
+
+        if method == "POST" and path == "/admin/notifications/read":
+            nid = body.get("id")
+            if nid:
+                cursor.execute("UPDATE marketplace_notifications SET is_read = TRUE WHERE id = %s", (int(nid),))
+            else:
+                cursor.execute("UPDATE marketplace_notifications SET is_read = TRUE WHERE is_read = FALSE")
+            return 200, {"ok": True}
+
+        if method == "POST" and path == "/admin/notifications/state":
+            nid = int(body.get("id", 0))
+            if nid <= 0:
+                return 400, {"error": "Thiếu id thông báo hợp lệ."}
+            cursor.execute("SELECT 1 FROM marketplace_notifications WHERE id = %s", (nid,))
+            if not cursor.fetchone():
+                return 404, {"error": "Không tìm thấy thông báo."}
+            cursor.execute(
+                "SELECT saved, hidden FROM marketplace_notification_state WHERE notification_id=%s AND admin_id=%s",
+                (nid, user["id"]),
+            )
+            cur_row = cursor.fetchone()
+            saved = bool(cur_row[0]) if cur_row else False
+            hidden = bool(cur_row[1]) if cur_row else False
+            if "saved" in body:
+                saved = bool(body.get("saved"))
+            if "hidden" in body:
+                hidden = bool(body.get("hidden"))
+            cursor.execute(
+                """INSERT INTO marketplace_notification_state(notification_id, admin_id, saved, hidden, updated_at)
+                   VALUES (%s, %s, %s, %s, now())
+                   ON CONFLICT (notification_id, admin_id)
+                   DO UPDATE SET saved = EXCLUDED.saved, hidden = EXCLUDED.hidden, updated_at = now()""",
+                (nid, user["id"], saved, hidden),
+            )
+            return 200, {"ok": True, "id": nid, "saved": saved, "hidden": hidden}
+
+        if method == "POST" and path == "/admin/notifications/unhide-all":
+            cursor.execute(
+                "UPDATE marketplace_notification_state SET hidden = FALSE, updated_at = now() WHERE admin_id = %s AND hidden = TRUE",
+                (user["id"],),
+            )
+            return 200, {"ok": True}
+
+    return 404, {"error": "Endpoint không tồn tại."}
