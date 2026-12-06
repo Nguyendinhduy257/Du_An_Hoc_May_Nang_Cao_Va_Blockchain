@@ -39,6 +39,8 @@
       document.documentElement.setAttribute("data-sidebar", sidebar);
     })();
   </script>
+  <link rel="stylesheet" href="ui_modal.css">
+  <script src="ui_modal.js"></script>
 </head>
 <body>
 
@@ -69,6 +71,7 @@
       <div class="menu-divider" role="separator"></div>
 
       <a class="menu-item" id="menu-blockchain" href="/BlockChain_Luu_Ket_Qua_Phan_Loai_Review/Trang_Chinh.html"
+         data-ui-open-confirm data-ui-open-title="Mở Ứng dụng lưu vết Blockchain"
          title="Ứng dụng lưu vết Blockchain">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
           <path d="M12 3 4 7v5c0 5 3.4 8.5 8 9 4.6-.5 8-4 8-9V7l-8-4Zm-3 9 2 2 4-4"></path>
@@ -77,6 +80,7 @@
       </a>
 
       <a class="menu-item" id="menu-admin" href="/BlockChain_Luu_Ket_Qua_Phan_Loai_Review/roles/admin/index.html"
+         data-ui-open-confirm data-ui-open-title="Mở Quản trị sàn &amp; Duyệt ML"
          title="Quản trị sàn &amp; Duyệt ML">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
           <path d="M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
@@ -85,6 +89,7 @@
       </a>
 
       <a class="menu-item" id="menu-marketplace" href="/marketplace/"
+         data-ui-open-confirm data-ui-open-title="Mở Sàn giả lập review"
          title="Sàn giả lập review">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
           <path d="M4 9h16l-1.2 11H5.2L4 9ZM3 9l2-5h14l2 5M9 9v3a3 3 0 0 0 6 0V9"></path>
@@ -519,15 +524,19 @@
     </p>
   </footer>
 
-  <!-- Hộp thoại hỏi nơi lưu CSV. Vì sao phải hỏi: trình duyệt không được tự
-       ghi đè file người dùng đã chọn, nên phải để họ quyết định ghi đè file
-       gốc (kèm hộp thoại xin quyền của trình duyệt) hay tải bản sao riêng. -->
-  <div class="dialog-backdrop" id="save-dialog">
-    <div class="dialog" role="dialog" aria-modal="true"
-         aria-labelledby="save-dialog-title" aria-describedby="save-dialog-text">
-      <h2 id="save-dialog-title">Lưu bảng CSV ở đâu?</h2>
-      <p class="hint" id="save-dialog-text"></p>
-
+  <!-- Hộp thoại hỏi nơi lưu CSV dùng khung ui-modal dùng chung toàn dự án. -->
+  <dialog class="ui-modal ui-modal--md" id="save-dialog"
+          aria-labelledby="save-dialog-title" aria-describedby="save-dialog-text">
+    <header class="ui-modal__head">
+      <span class="ui-modal__icon" aria-hidden="true">&#128190;</span>
+      <div class="ui-modal__titles">
+        <p class="ui-modal__eyebrow">Trình sửa CSV</p>
+        <h2 class="ui-modal__title" id="save-dialog-title">Lưu bảng CSV ở đâu?</h2>
+        <p class="ui-modal__sub" id="save-dialog-text"></p>
+      </div>
+      <button type="button" class="ui-modal__close" data-ui-close aria-label="Đóng">&times;</button>
+    </header>
+    <div class="ui-modal__body ui-modal__body--flush">
       <div class="dialog-choices">
         <button type="button" class="dialog-choice" id="save-overwrite">
           <strong>Cập nhật file gốc</strong>
@@ -541,10 +550,11 @@
           <span>Không đụng file gốc; file mới có hậu tố _da-sua.</span>
         </button>
       </div>
-
-      <button type="button" class="dialog-cancel" id="save-cancel">Huỷ</button>
     </div>
-  </div>
+    <footer class="ui-modal__foot">
+      <button type="button" class="ui-btn ui-btn--ghost" id="save-cancel" data-ui-close>Huỷ</button>
+    </footer>
+  </dialog>
 
   <!-- Chỉ nạp phần thông tin nhẹ trước. app.js sẽ tự nạp data_reviews.js
        khi cần, nên trang mở nhanh hơn và vẫn chạy được qua file://.

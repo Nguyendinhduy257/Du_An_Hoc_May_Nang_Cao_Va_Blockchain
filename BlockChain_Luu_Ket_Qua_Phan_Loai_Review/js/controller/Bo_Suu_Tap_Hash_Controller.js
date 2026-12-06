@@ -2,6 +2,7 @@
 
 import { BoSuuTapHashModel } from '../model/Bo_Suu_Tap_Hash_Model.js';
 import { BoSuuTapHashView } from '../view/Bo_Suu_Tap_Hash_View.js';
+import { xacNhanNguyHiem, baoLoi, toast } from '../common/Hop_Thoai.js';
 
 export class BoSuuTapHashController {
   constructor() {
@@ -463,26 +464,38 @@ export class BoSuuTapHashController {
 
   async xoaCollection(id, ten) {
     if (!id) return;
-    if (!confirm(`Xóa collection "${ten || id}"? Các thẻ hash bên trong cũng bị xóa.`)) return;
+    const dongY = await xacNhanNguyHiem({
+      title: `Xóa collection "${ten || id}"?`,
+      message: 'Toàn bộ thẻ hash bên trong collection cũng bị xóa khỏi giao diện và PostgreSQL. Bằng chứng đã ghi lên chain không bị ảnh hưởng.',
+      confirmText: 'Xóa collection',
+    });
+    if (!dongY) return;
 
     try {
       await this.model.xoaCollection(id);
       await this.taiDanhSach();
+      toast(`Đã xóa collection "${ten || id}".`, { variant: 'success' });
     } catch (loi) {
-      alert(loi.message);
+      baoLoi(loi, 'Không xóa được collection');
     }
   }
 
   async xoaMucLuc(id) {
     if (!id) return;
-    if (!confirm('Xóa thẻ hash này khỏi collection?')) return;
+    const dongY = await xacNhanNguyHiem({
+      title: 'Xóa thẻ hash khỏi collection?',
+      message: 'Thẻ hash chỉ bị gỡ khỏi collection này; bản ghi gốc trên chain vẫn giữ nguyên.',
+      confirmText: 'Xóa thẻ hash',
+    });
+    if (!dongY) return;
 
     try {
       await this.model.xoaMucLuc(id);
       this.canTaiLaiDanhSach = true;
       await this.taiChiTiet();
+      toast('Đã gỡ thẻ hash khỏi collection.', { variant: 'success' });
     } catch (loi) {
-      alert(loi.message);
+      baoLoi(loi, 'Không xóa được thẻ hash');
     }
   }
 

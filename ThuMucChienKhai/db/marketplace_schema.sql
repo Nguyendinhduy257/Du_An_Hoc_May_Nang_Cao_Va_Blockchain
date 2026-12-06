@@ -276,5 +276,11 @@ CREATE INDEX IF NOT EXISTS marketplace_reviews_hash_idx ON marketplace_reviews(n
 CREATE INDEX IF NOT EXISTS marketplace_review_events_time_idx ON marketplace_review_events(occurred_at DESC);
 CREATE INDEX IF NOT EXISTS marketplace_provenance_review_idx ON marketplace_provenance(review_id, recorded_at DESC);
 CREATE INDEX IF NOT EXISTS marketplace_predictions_batch_idx ON marketplace_predictions(batch_id, id);
+CREATE INDEX IF NOT EXISTS marketplace_predictions_review_idx ON marketplace_predictions(review_id);
+CREATE INDEX IF NOT EXISTS marketplace_reviews_scan_batch_idx ON marketplace_reviews(scan_batch_id);
+CREATE INDEX IF NOT EXISTS marketplace_reviews_unscanned_idx ON marketplace_reviews(id) WHERE removed_at IS NULL AND ml_status = 'not_processed';
+CREATE INDEX IF NOT EXISTS marketplace_review_events_review_idx ON marketplace_review_events(review_id);
+CREATE INDEX IF NOT EXISTS marketplace_complaints_review_idx ON marketplace_complaints(review_id);
+CREATE INDEX IF NOT EXISTS marketplace_provenance_event_idx ON marketplace_provenance(event_id);
 CREATE INDEX IF NOT EXISTS marketplace_notifications_unread_idx ON marketplace_notifications(is_read, created_at DESC);
 CREATE INDEX IF NOT EXISTS marketplace_orders_buyer_idx ON marketplace_orders(buyer_id, placed_at DESC);

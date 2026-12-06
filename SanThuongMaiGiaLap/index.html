@@ -8,6 +8,8 @@
   <meta name="description" content="Sàn thương mại giả lập ứng dụng mô hình Học máy lọc review thật/giả, gắn tag phân loại được Admin phê duyệt và truy xuất nguồn gốc Blockchain.">
   <title>Mạch Review — Sàn mua sắm lọc Review bằng Học máy &amp; Blockchain</title>
   <link rel="stylesheet" href="/marketplace/style.css">
+  <link rel="stylesheet" href="/ui_modal.css">
+  <script src="/ui_modal.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Đi tới nội dung</a>
@@ -19,7 +21,9 @@
     <nav class="top-nav" aria-label="Điều hướng chính">
       <button class="nav-link store-nav-link active" data-view="store" type="button">Cửa hàng</button>
       <button class="nav-link store-nav-link" data-view="orders" type="button">Đơn hàng &amp; review của tôi</button>
-      <a class="nav-link admin-console-link hidden" id="admin-console-link" href="/BlockChain_Luu_Ket_Qua_Phan_Loai_Review/roles/admin/index.html">Bảng Quản trị ML ↗</a>
+      <a class="nav-link admin-console-link hidden" id="admin-console-link"
+         href="/BlockChain_Luu_Ket_Qua_Phan_Loai_Review/roles/admin/index.html"
+         data-ui-open-confirm data-ui-open-title="Mở Bảng Quản trị ML">Bảng Quản trị ML ↗</a>
     </nav>
     <div class="account-actions">
       <span id="db-status" class="status-dot"><i></i> Đang kết nối</span>
@@ -171,9 +175,9 @@
   </footer>
 
   <!-- Đăng nhập / Đăng ký -->
-  <dialog id="auth-dialog" class="modal auth-modal">
+  <dialog id="auth-dialog" class="ui-modal modal auth-modal" style="--ui-modal-w:440px" aria-labelledby="auth-title">
     <form id="auth-form" method="dialog">
-      <button type="button" class="modal-close" data-close="auth-dialog" aria-label="Đóng">×</button>
+      <button type="button" class="ui-modal__close modal-close" data-close="auth-dialog" data-ui-close aria-label="Đóng">×</button>
       <p class="eyebrow">ĐỊNH DANH BLOCKCHAIN TRÊN SÀN</p>
       <h2 id="auth-title">Đăng nhập</h2>
       <div id="register-name-wrap" class="hidden">
@@ -196,29 +200,29 @@
   </dialog>
 
   <!-- Chi tiết Sản phẩm + Bộ lọc Review ML (Thu gọn 10 bài) -->
-  <dialog id="product-dialog" class="modal product-modal">
-    <button class="modal-close" data-close="product-dialog" type="button" aria-label="Đóng">×</button>
+  <dialog id="product-dialog" class="ui-modal modal product-modal" style="--ui-modal-w:900px" aria-label="Chi tiết sản phẩm và đánh giá">
+    <button class="ui-modal__close modal-close" data-close="product-dialog" data-ui-close type="button" aria-label="Đóng">×</button>
     <div id="product-detail"></div>
   </dialog>
 
   <!-- Toàn bộ Review gắn cho Sản phẩm -->
-  <dialog id="all-reviews-dialog" class="modal all-reviews-modal">
-    <button class="modal-close" data-close="all-reviews-dialog" type="button" aria-label="Đóng">×</button>
+  <dialog id="all-reviews-dialog" class="ui-modal modal all-reviews-modal" style="--ui-modal-w:920px" aria-label="Toàn bộ review của sản phẩm">
+    <button class="ui-modal__close modal-close" data-close="all-reviews-dialog" data-ui-close type="button" aria-label="Đóng">×</button>
     <div id="all-reviews-body"></div>
   </dialog>
 
   <!-- Hồ sơ Blockchain & Lịch sử Review mang tên Khách hàng -->
-  <dialog id="customer-history-dialog" class="modal all-reviews-modal">
-    <button class="modal-close" data-close="customer-history-dialog" type="button" aria-label="Đóng">×</button>
+  <dialog id="customer-history-dialog" class="ui-modal modal all-reviews-modal" style="--ui-modal-w:920px" aria-label="Hồ sơ Blockchain và lịch sử review khách hàng">
+    <button class="ui-modal__close modal-close" data-close="customer-history-dialog" data-ui-close type="button" aria-label="Đóng">×</button>
     <div id="customer-history-body"></div>
   </dialog>
 
   <!-- Viết Review sau khi mua hàng -->
-  <dialog id="review-dialog" class="modal review-modal">
+  <dialog id="review-dialog" class="ui-modal modal review-modal" style="--ui-modal-w:460px" aria-labelledby="review-dialog-title">
     <form id="review-form" method="dialog">
-      <button type="button" class="modal-close" data-close="review-dialog" aria-label="Đóng">×</button>
+      <button type="button" class="ui-modal__close modal-close" data-close="review-dialog" data-ui-close aria-label="Đóng">×</button>
       <p class="eyebrow">ĐÁNH GIÁ ĐƠN HÀNG ĐÃ NHẬN</p>
-      <h2>Gửi bài đánh giá mới</h2>
+      <h2 id="review-dialog-title">Gửi bài đánh giá mới</h2>
       <input id="review-order-item" type="hidden">
       <label>Mức sao đánh giá
         <select id="review-rating">
@@ -240,11 +244,11 @@
   </dialog>
 
   <!-- Báo cáo / Khiếu nại bài Review tới Admin -->
-  <dialog id="complaint-dialog" class="modal review-modal">
+  <dialog id="complaint-dialog" class="ui-modal modal review-modal" style="--ui-modal-w:460px" aria-labelledby="complaint-modal-title">
     <form id="complaint-form" method="dialog">
-      <button type="button" class="modal-close" data-close="complaint-dialog" aria-label="Đóng">×</button>
+      <button type="button" class="ui-modal__close modal-close" data-close="complaint-dialog" data-ui-close aria-label="Đóng">×</button>
       <p class="eyebrow">BÁO CÁO TỚI QUẢN TRỊ VIÊN</p>
-      <h2>Gửi Report bài review</h2>
+      <h2 id="complaint-modal-title">Gửi Report bài review</h2>
       <input id="complaint-review-id" type="hidden">
       <label>Lý do khiếu nại
         <textarea id="complaint-reason" rows="4" required maxlength="500" placeholder="Ví dụ: Nghi ngờ bài review quảng cáo/bot nâng sao hoặc trùng lặp…"></textarea>
@@ -252,11 +256,6 @@
       <button class="button button-dark full-button" type="submit">Gửi Report cho Admin duyệt</button>
     </form>
   </dialog>
-
-  <div id="toast" class="toast" role="status" aria-live="polite">
-    <span class="toast-message"></span>
-    <button id="toast-close" class="toast-close" type="button" aria-label="Đóng thông báo">×</button>
-  </div>
 
   <script src="/marketplace/app.js" defer></script>
 </body>

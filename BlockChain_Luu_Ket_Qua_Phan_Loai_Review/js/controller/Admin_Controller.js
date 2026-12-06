@@ -10,6 +10,15 @@ import {
   kichHoatChuyenTrang,
   datTrangThaiTaiPhanTrang,
 } from '../common/Phan_Trang.js';
+import {
+  xacNhan,
+  xacNhanNguyHiem,
+  baoLoi,
+  toast,
+  hienThiTai,
+  moDialog,
+  dongDialog,
+} from '../common/Hop_Thoai.js';
 
 const TOKEN_KEY = 'marketplace_token';
 const COLLAPSE_STORAGE_KEY = 'trustreview_admin_collapse_v1';
@@ -149,6 +158,7 @@ export class AdminController {
     this.provResult = null;
 
     this.scanPollTimer = null;
+    this.isApproving = false;
   }
 
   isCollapsed(key) {
@@ -243,9 +253,16 @@ export class AdminController {
 
   setFeedback(message, isError = false) {
     const box = this.root?.querySelector('#admin-feedback');
-    if (!box) return;
-    box.textContent = message || '';
-    box.classList.toggle('is-error', Boolean(isError));
+    if (box) {
+      box.textContent = message || '';
+      box.classList.toggle('is-error', Boolean(isError));
+    }
+    if (!message) return;
+    if (isError) {
+      baoLoi(message, 'Thao tác quản trị không thành công');
+    } else {
+      toast(message, { variant: 'success', title: 'Quản trị sàn' });
+    }
   }
 
   async bootstrap() {
@@ -291,17 +308,68 @@ export class AdminController {
     `;
   }
 
+  buildPendingMlQuery() {
+    const effectiveLimit = this.mlFilter.expandedAllForProduct ? 200 : this.mlFilter.limit;
+    const qs = new URLSearchParams({
+      view: this.mlFilter.view,
+      category: this.mlFilter.category,
+      q: this.mlFilter.q,
+      limit: String(effectiveLimit),
+      offset: String(this.mlFilter.offset),
+    });
+    if (this.mlFilter.batchId) qs.set('batch_id', String(this.mlFilter.batchId));
+    if (this.mlFilter.productId) qs.set('product_id', String(this.mlFilter.productId));
+    return qs.toString();
+  }
+
   async refreshAll() {
     if (!this.user) return;
-    this.dashboard = await this.api('/admin/dashboard');
+    if (this.activeTab === 'reviews') {
+      const [dash, pending] = await Promise.all([
+        this.api('/admin/dashboard'),
+        this.api(`/admin/ml/pending?${this.buildPendingMlQuery()}`),
+      ]);
+      this.dashboard = dash;
+      this.mlData = pending;
+    } else {
+      this.dashboard = await this.api('/admin/dashboard');
+    }
     this.renderWorkspace();
     if (this.dashboard?.scan_status?.running) {
       this.startScanPolling();
     } else {
       this.stopScanPolling();
     }
-    if (this.activeTab === 'reviews') {
-      await this.loadPendingMl(false);
+  }
+
+  async executeMlApproval({ payload, countLabel, afterApprove }) {
+    if (this.isApproving) return;
+    this.isApproving = true;
+    const loader = hienThiTai({
+      eyebrow: 'Quản trị Mô hình ML',
+      title: 'Đang phê duyệt & đóng dấu Tag ML…',
+      message: `Đang xử lý ${countLabel} và tính toán lại Merkle Root trên chuỗi…`,
+    });
+    try {
+      // Nhường 1 nhịp khung hình để vòng quay tròn hiện mượt trên GPU trước khi gửi API
+      await new Promise((resolve) => {
+        window.requestAnimationFrame(() => window.requestAnimationFrame(resolve));
+      });
+      const res = await this.api('/admin/ml/approve', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      if (typeof afterApprove === 'function') afterApprove();
+      loader.update({
+        title: 'Đang đồng bộ giao diện…',
+        message: 'Đang làm mới số liệu tổng quan và danh sách chờ duyệt…',
+      });
+      await this.refreshAll();
+      loader.close();
+      this.setFeedback(res.message);
+    } finally {
+      loader.close();
+      this.isApproving = false;
     }
   }
 
@@ -322,7 +390,10 @@ export class AdminController {
         if (!status.running) {
           this.stopScanPolling();
           await this.refreshAll();
-          this.setFeedback(status.message || 'Đã hoàn tất quét ML chạy ngầm và tổng hợp danh sách chờ duyệt!');
+          this.setFeedback(
+            status.message || 'Đã hoàn tất quét ML chạy ngầm và tổng hợp danh sách chờ duyệt!',
+            status.phase === 'error'
+          );
         }
       } catch (_err) {
         this.stopScanPolling();
@@ -517,7 +588,9 @@ export class AdminController {
               </p>
             </div>
             <div class="admin-account-tools">
-              <a class="btn" href="/marketplace/" target="_blank" rel="noopener">Mở giao diện Khách hàng ↗</a>
+              <a class="btn" href="/marketplace/" target="_blank" rel="noopener"
+                 data-ui-open-title="Mở giao diện Khách hàng (Sàn giả lập)"
+                 data-ui-open-message="Bạn muốn mở trang mua sắm khách hàng ở tab mới hay đi tới ngay trong tab này?">Mở giao diện Khách hàng ↗</a>
               <button class="btn" type="button" data-action="refresh-all">Làm mới dữ liệu</button>
               <button class="admin-logout admin-logout-lg" type="button" data-action="logout">Đăng xuất</button>
             </div>
@@ -552,61 +625,48 @@ export class AdminController {
         </section>
       </div>
 
-      <dialog id="admin-reset-dialog" class="admin-dialog">
-        <div class="admin-card-head">
-          <div>
-            <h3>Gỡ & Tạo lại toàn bộ Review để quét mới</h3>
-            <p>Xác nhận thao tác làm sạch dữ liệu phân loại trên sàn</p>
+      <dialog id="admin-complaint-dialog" class="ui-modal ui-modal--md admin-dialog admin-sim-dialog">
+        <header class="ui-modal__head">
+          <span class="ui-modal__icon" aria-hidden="true">&#9878;</span>
+          <div class="ui-modal__titles">
+            <p class="ui-modal__eyebrow">Quản trị &middot; Xử lý khiếu nại</p>
+            <h2 class="ui-modal__title" id="complaint-dialog-title">Phê duyệt Report từ khách hàng</h2>
+            <p class="ui-modal__sub">Quyết định của Admin sẽ được lưu vết bất biến vào chuỗi Provenance</p>
           </div>
-        </div>
-        <div class="admin-dialog-form">
-          <p class="admin-dialog-text">
-            Hệ thống sẽ <b>gỡ bỏ hoàn toàn các bài review, dự đoán và tag phân loại hiện có</b>, sau đó nạp lại toàn bộ bài review gốc ở trạng thái <code>not_processed</code> và kích hoạt <b>tiến trình quét ML chạy ngầm</b>. Khi quét xong, danh sách check sẵn sẽ được gửi thông báo để Admin duyệt.
-          </p>
-          <div class="admin-dialog-actions">
-            <button class="btn" type="button" data-action="close-dialog" data-dialog="admin-reset-dialog">Hủy</button>
-            <button class="btn btn-primary" type="button" data-action="confirm-reset-and-scan">Xác nhận gỡ, tạo lại & quét ngầm</button>
-          </div>
-        </div>
-      </dialog>
-
-      <dialog id="admin-complaint-dialog" class="admin-dialog admin-sim-dialog">
-        <div class="admin-card-head">
-          <div>
-            <h3 id="complaint-dialog-title">Phê duyệt Report từ khách hàng</h3>
-            <p>Quyết định của Admin sẽ được lưu vết bất biến vào chuỗi Provenance</p>
-          </div>
-        </div>
+          <button class="ui-modal__close" type="button" data-ui-close aria-label="Đóng">&times;</button>
+        </header>
         <form class="admin-dialog-form" data-form="resolve-complaint">
-          <input type="hidden" name="complaint_id" />
-          <label>Quyết định phê duyệt
-            <select name="status" class="admin-control">
-              <option value="resolved">Chấp thuận Report (Xác nhận vi phạm / Cập nhật tag)</option>
-              <option value="dismissed">Bác bỏ Report (Giữ nguyên bài review)</option>
-              <option value="reviewing">Đánh dấu Đang xác minh thêm</option>
-            </select>
-          </label>
-          <label>Gắn / Cập nhật Tag phân loại chính thức cho bài review (khi chấp thuận)
-            <select name="assign_ml_category" class="admin-control">
-              <option value="">-- Giữ nguyên tag hiện tại --</option>
-              <option value="suspected_fake">Nghi review giả</option>
-              <option value="suspected_bot_boost">Nghi bot · Nâng sao</option>
-              <option value="spam_duplicate">Spam · Trùng lặp</option>
-              <option value="low_content">Ít nội dung</option>
-              <option value="genuine">Review thật · Hữu ích</option>
-            </select>
-          </label>
-          <label class="admin-check-inline">
-            <input type="checkbox" name="remove_review" value="1" />
-            <span>Ẩn luôn bài review vi phạm khỏi trang bán hàng (vẫn giữ bằng chứng hash trên chuỗi)</span>
-          </label>
-          <label>Ghi chú xử lý lưu lên Provenance
-            <input name="resolution_note" type="text" placeholder="Ví dụ: Đã đối chiếu lịch sử tài khoản và xác nhận spam..." required />
-          </label>
-          <div class="admin-dialog-actions">
-            <button class="btn" type="button" data-action="close-dialog" data-dialog="admin-complaint-dialog">Đóng</button>
-            <button class="btn btn-primary" type="submit">Lưu quyết định phê duyệt</button>
+          <div class="ui-modal__body ui-modal__body--flush" style="display:grid;gap:14px">
+            <input type="hidden" name="complaint_id" />
+            <label>Quyết định phê duyệt
+              <select name="status" class="admin-control">
+                <option value="resolved">Chấp thuận Report (Xác nhận vi phạm / Cập nhật tag)</option>
+                <option value="dismissed">Bác bỏ Report (Giữ nguyên bài review)</option>
+                <option value="reviewing">Đánh dấu Đang xác minh thêm</option>
+              </select>
+            </label>
+            <label>Gắn / Cập nhật Tag phân loại chính thức cho bài review (khi chấp thuận)
+              <select name="assign_ml_category" class="admin-control">
+                <option value="">-- Giữ nguyên tag hiện tại --</option>
+                <option value="suspected_fake">Nghi review giả</option>
+                <option value="suspected_bot_boost">Nghi bot · Nâng sao</option>
+                <option value="spam_duplicate">Spam · Trùng lặp</option>
+                <option value="low_content">Ít nội dung</option>
+                <option value="genuine">Review thật · Hữu ích</option>
+              </select>
+            </label>
+            <label class="admin-check-inline">
+              <input type="checkbox" name="remove_review" value="1" />
+              <span>Ẩn luôn bài review vi phạm khỏi trang bán hàng (vẫn giữ bằng chứng hash trên chuỗi)</span>
+            </label>
+            <label>Ghi chú xử lý lưu lên Provenance
+              <input name="resolution_note" type="text" placeholder="Ví dụ: Đã đối chiếu lịch sử tài khoản và xác nhận spam..." required />
+            </label>
           </div>
+          <footer class="ui-modal__foot">
+            <button class="ui-btn ui-btn--ghost" type="button" data-ui-close>Hủy</button>
+            <button class="ui-btn ui-btn--primary" type="submit">Lưu quyết định phê duyệt</button>
+          </footer>
         </form>
       </dialog>
     `;
@@ -849,18 +909,7 @@ export class AdminController {
     if (container) {
       datTrangThaiTaiPhanTrang(container, 'admin-ml', true);
     }
-    const effectiveLimit = this.mlFilter.expandedAllForProduct ? 200 : this.mlFilter.limit;
-    const qs = new URLSearchParams({
-      view: this.mlFilter.view,
-      category: this.mlFilter.category,
-      q: this.mlFilter.q,
-      limit: String(effectiveLimit),
-      offset: String(this.mlFilter.offset),
-    });
-    if (this.mlFilter.batchId) qs.set('batch_id', String(this.mlFilter.batchId));
-    if (this.mlFilter.productId) qs.set('product_id', String(this.mlFilter.productId));
-
-    this.mlData = await this.api(`/admin/ml/pending?${qs.toString()}`);
+    this.mlData = await this.api(`/admin/ml/pending?${this.buildPendingMlQuery()}`);
     if (container) {
       container.innerHTML = this.renderMlApprovalInner();
       ganVienThuoc(container);
@@ -1698,7 +1747,7 @@ export class AdminController {
               resolution_note: String(fd.get('resolution_note') || '').trim(),
             }),
           });
-          this.root.querySelector('#admin-complaint-dialog')?.close();
+          dongDialog(this.root.querySelector('#admin-complaint-dialog'));
           await this.refreshAll();
           this.setFeedback('Đã phê duyệt Report của khách hàng và ghi nhận vào chuỗi Provenance.');
         } catch (err) {
@@ -1876,18 +1925,17 @@ export class AdminController {
           return;
         }
 
-        if (action === 'open-reset-dialog') {
-          this.root.querySelector('#admin-reset-dialog')?.showModal();
-          return;
-        }
-
-        if (action === 'close-dialog') {
-          this.root.querySelector(`#${btn.dataset.dialog}`)?.close();
-          return;
-        }
-
-        if (action === 'confirm-reset-and-scan') {
-          this.root.querySelector('#admin-reset-dialog')?.close();
+        if (action === 'open-reset-dialog' || action === 'confirm-reset-and-scan') {
+          const dongY = await xacNhanNguyHiem({
+            title: 'Gỡ & Tạo lại toàn bộ Review để quét mới',
+            subtitle: 'Thao tác làm sạch dữ liệu phân loại trên sàn giả lập',
+            html:
+              '<p>Hệ thống sẽ <b>gỡ bỏ hoàn toàn các bài review, dự đoán và tag phân loại hiện có</b>, sau đó nạp lại toàn bộ bài review gốc ở trạng thái <code>not_processed</code> và kích hoạt <b>tiến trình quét ML chạy ngầm</b>.</p>' +
+              '<p>Khi quét xong, danh sách check sẵn sẽ được gửi thông báo để Admin duyệt.</p>',
+            typeToConfirm: 'RESET',
+            confirmText: 'Xác nhận gỡ, tạo lại & quét ngầm',
+          });
+          if (!dongY) return;
           this.excludedIds.clear();
           const res = await this.api('/admin/ml/scan', {
             method: 'POST',
@@ -1897,6 +1945,11 @@ export class AdminController {
           this.updateScanBannerDom(res.scan_status);
           this.startScanPolling();
           this.setFeedback('Đang gỡ bỏ review cũ, tạo lại dữ liệu gốc và chạy quét ML ngầm toàn bộ sàn…');
+          return;
+        }
+
+        if (action === 'close-dialog') {
+          dongDialog(this.root.querySelector(`#${btn.dataset.dialog}`));
           return;
         }
 
@@ -2040,46 +2093,52 @@ export class AdminController {
 
         if (action === 'approve-current-page') {
           const pageIds = (this.mlData?.items || []).map((it) => it.id);
-          if (!pageIds.length) return;
+          if (!pageIds.length || this.isApproving) return;
           const excludedOnPage = pageIds.filter((id) => this.excludedIds.has(id));
-          const res = await this.api('/admin/ml/approve', {
-            method: 'POST',
-            body: JSON.stringify({
+          await this.executeMlApproval({
+            payload: {
               scope: 'page',
               candidate_ids: pageIds,
               excluded_ids: excludedOnPage,
-            }),
+            },
+            countLabel: `${pageIds.length.toLocaleString('vi-VN')} review trên trang hiện tại`,
+            afterApprove: () => {
+              pageIds.forEach((id) => this.excludedIds.delete(id));
+            },
           });
-          pageIds.forEach((id) => this.excludedIds.delete(id));
-          await this.refreshAll();
-          this.setFeedback(res.message);
           return;
         }
 
         if (action === 'approve-all-filtered') {
+          if (this.isApproving) return;
           const total = this.mlData?.total || 0;
           const rejCount = this.excludedIds.size;
-          const ok = window.confirm(
-            `Xác nhận phê duyệt toàn bộ ${total} bài review khớp bộ lọc?\n` +
-            `• Các bài đang giữ check sẽ chính thức được gắn tag phân loại ML.\n` +
-            `• ${rejCount} bài bạn đã bỏ check sẽ được đánh dấu "Từ chối quyết định ML" và không bị quét lại.`
-          );
+          const ok = await xacNhan({
+            title: `Phê duyệt toàn bộ ${total.toLocaleString('vi-VN')} review khớp bộ lọc?`,
+            subtitle: 'Áp dụng quyết định phân loại ML chính thức lên sàn mua sắm',
+            html:
+              '<ul>' +
+                '<li>Các bài đang giữ check sẽ <b>chính thức được gắn tag phân loại ML</b> trên trang đánh giá sản phẩm.</li>' +
+                `<li><b>${rejCount.toLocaleString('vi-VN')}</b> bài bạn đã bỏ check sẽ được đánh dấu <b>Từ chối quyết định ML</b> và không bị quét lại.</li>` +
+              '</ul>',
+            confirmText: 'Phê duyệt danh sách',
+          });
           if (!ok) return;
-          const res = await this.api('/admin/ml/approve', {
-            method: 'POST',
-            body: JSON.stringify({
+          await this.executeMlApproval({
+            payload: {
               scope: 'all_filtered',
               batch_id: this.mlFilter.batchId || null,
               product_id: this.mlFilter.productId || null,
               category: this.mlFilter.category,
               q: this.mlFilter.q,
               excluded_ids: Array.from(this.excludedIds),
-            }),
+            },
+            countLabel: `toàn bộ ${total.toLocaleString('vi-VN')} review khớp bộ lọc`,
+            afterApprove: () => {
+              this.excludedIds.clear();
+              this.mlFilter.offset = 0;
+            },
           });
-          this.excludedIds.clear();
-          this.mlFilter.offset = 0;
-          await this.refreshAll();
-          this.setFeedback(res.message);
           return;
         }
 
@@ -2093,7 +2152,7 @@ export class AdminController {
           form.elements.resolution_note.value = '';
           const title = dlg.querySelector('#complaint-dialog-title');
           if (title) title.textContent = `Phê duyệt Report #${btn.dataset.complaintId}`;
-          dlg.showModal();
+          moDialog(dlg);
           return;
         }
 

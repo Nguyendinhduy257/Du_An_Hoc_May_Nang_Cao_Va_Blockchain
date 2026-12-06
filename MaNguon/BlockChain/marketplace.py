@@ -52,6 +52,8 @@ MODEL_VERSION = "baseline_lr_tfidf"
 
 SCAN_CHUNK_SIZE = 500
 BATCH_MAX_REVIEWS = 1000
+SQL_ID_CHUNK_SIZE = 2000
+INDEXES_ENSURED = False
 SCAN_LOCK = threading.Lock()
 SCAN_THREAD = None
 SCAN_STATE = {
@@ -405,19 +407,41 @@ def _refresh_batch_merkle_root(cursor, batch_id):
     return root
 
 
-def _refresh_review_batch_merkle_roots(cursor, review_ids):
-    ids = sorted({int(rid) for rid in (review_ids or []) if rid is not None})
-    if not ids:
+def _ensure_performance_indexes(cursor):
+    """Đảm bảo các index khóa ngoại và quét lô tồn tại trên cả volume DB cũ để tránh full-scan gây timeout."""
+    global INDEXES_ENSURED
+    if INDEXES_ENSURED:
         return
-    placeholders = ",".join(["%s"] * len(ids))
-    cursor.execute(
-        f"""SELECT DISTINCT batch_id
-            FROM marketplace_predictions
-            WHERE review_id IN ({placeholders}) AND batch_id IS NOT NULL""",
-        ids,
+    statements = (
+        "CREATE INDEX IF NOT EXISTS marketplace_predictions_review_idx ON marketplace_predictions(review_id)",
+        "CREATE INDEX IF NOT EXISTS marketplace_reviews_scan_batch_idx ON marketplace_reviews(scan_batch_id)",
+        "CREATE INDEX IF NOT EXISTS marketplace_reviews_unscanned_idx ON marketplace_reviews(id) WHERE removed_at IS NULL AND ml_status = 'not_processed'",
+        "CREATE INDEX IF NOT EXISTS marketplace_review_events_review_idx ON marketplace_review_events(review_id)",
+        "CREATE INDEX IF NOT EXISTS marketplace_complaints_review_idx ON marketplace_complaints(review_id)",
+        "CREATE INDEX IF NOT EXISTS marketplace_provenance_event_idx ON marketplace_provenance(event_id)",
     )
-    for (batch_id,) in cursor.fetchall():
-        _refresh_batch_merkle_root(cursor, int(batch_id))
+    for sql_stmt in statements:
+        cursor.execute(sql_stmt)
+    INDEXES_ENSURED = True
+
+
+def _refresh_review_batch_merkle_roots(cursor, review_ids, direct_batch_ids=None):
+    batch_ids = {int(bid) for bid in (direct_batch_ids or []) if bid is not None}
+    ids = sorted({int(rid) for rid in (review_ids or []) if rid is not None})
+    for start in range(0, len(ids), SQL_ID_CHUNK_SIZE):
+        chunk = ids[start : start + SQL_ID_CHUNK_SIZE]
+        placeholders = ",".join(["%s"] * len(chunk))
+        cursor.execute(
+            f"""SELECT DISTINCT batch_id
+                FROM marketplace_predictions
+                WHERE review_id IN ({placeholders}) AND batch_id IS NOT NULL""",
+            chunk,
+        )
+        for (batch_id,) in cursor.fetchall():
+            if batch_id is not None:
+                batch_ids.add(int(batch_id))
+    for batch_id in sorted(batch_ids):
+        _refresh_batch_merkle_root(cursor, batch_id)
 
 
 def _ensure_users_and_identities(cursor):
@@ -571,7 +595,7 @@ def _seed_sample_customer_order(cursor):
         )
 
 
-def _import_csv_reviews_unscanned(connection):
+def _import_csv_reviews_unscanned(connection, update_scan_state=False):
     """Đọc toàn bộ review từ CSV gốc vào sàn ở trạng thái CHƯA QUÉT ML (not_processed, ml_category=NULL)."""
     if not RAW_CSV_PATH.exists():
         _say("CSV", f"Không tìm thấy {RAW_CSV_PATH}; bỏ qua nạp CSV.")
@@ -617,10 +641,15 @@ def _import_csv_reviews_unscanned(connection):
                 source_label = str(row.get("label") or "").strip() or None
 
                 chunk_rows.append((product_id, user_id, row_number, content, digest, rating, source_label))
-                if len(chunk_rows) >= 1000:
+                if len(chunk_rows) >= 2000:
                     inserted += _flush_csv_chunk(cursor, chunk_rows)
                     connection.commit()
                     chunk_rows.clear()
+                    if update_scan_state:
+                        with SCAN_LOCK:
+                            SCAN_STATE["message"] = (
+                                f"Đang nạp lại dữ liệu gốc... đã tạo {inserted:,} bài review chờ quét ML."
+                            )
 
             if chunk_rows:
                 inserted += _flush_csv_chunk(cursor, chunk_rows)
@@ -679,18 +708,25 @@ def _flush_csv_chunk(cursor, rows):
     return len(inserted_rows)
 
 
-def _wipe_and_recreate_reviews(connection, actor_id=None):
+def _wipe_and_recreate_reviews(connection, actor_id=None, update_scan_state=False):
     """Gỡ bỏ hoàn toàn các bài review, tag và dự đoán cũ rồi tạo lại từ đầu để ML quét lại toàn bộ."""
     cursor = connection.cursor()
     try:
+        # Dùng TRUNCATE ... RESTART IDENTITY CASCADE thay cho DELETE từng bảng để
+        # giải phóng tức thì >40.000 dòng mà không quét hàng tỷ dead-tuple khóa ngoại.
+        cursor.execute(
+            """TRUNCATE TABLE
+                   marketplace_predictions,
+                   marketplace_prediction_batches,
+                   marketplace_complaints,
+                   marketplace_provenance,
+                   marketplace_review_events,
+                   marketplace_reviews
+               RESTART IDENTITY CASCADE"""
+        )
+        _ensure_performance_indexes(cursor)
         _ensure_users_and_identities(cursor)
         _ensure_shops_and_catalog(cursor)
-        cursor.execute("DELETE FROM marketplace_predictions")
-        cursor.execute("DELETE FROM marketplace_prediction_batches")
-        cursor.execute("DELETE FROM marketplace_complaints")
-        cursor.execute("DELETE FROM marketplace_provenance")
-        cursor.execute("DELETE FROM marketplace_review_events")
-        cursor.execute("DELETE FROM marketplace_reviews")
         cursor.execute(
             """DELETE FROM marketplace_notifications
                WHERE event_type IN ('ml_scan_report', 'duplicate_removed', 'suspected_fake', 'simulation_toggle')"""
@@ -700,7 +736,7 @@ def _wipe_and_recreate_reviews(connection, actor_id=None):
     finally:
         cursor.close()
 
-    inserted = _import_csv_reviews_unscanned(connection)
+    inserted = _import_csv_reviews_unscanned(connection, update_scan_state=update_scan_state)
 
     cursor = connection.cursor()
     try:
@@ -726,6 +762,7 @@ def initialize(connection):
     try:
         for statement in [part.strip() for part in sql.split(";") if part.strip()]:
             cursor.execute(statement)
+        _ensure_performance_indexes(cursor)
         _ensure_users_and_identities(cursor)
         _ensure_shops_and_catalog(cursor)
         _seed_sample_customer_order(cursor)
@@ -876,16 +913,18 @@ def _background_scan_worker(actor_id=None, reset_all=False):
 
     connection = None
     try:
-        connection = db.connect()
+        connection = db.connect(timeout=180)
         if reset_all:
             with SCAN_LOCK:
                 SCAN_STATE.update({
                     "phase": "resetting",
-                    "message": "Đang gỡ bỏ review cũ và nạp lại dữ liệu gốc để quét mới toàn bộ...",
+                    "message": "Đang gỡ bỏ nhanh toàn bộ review cũ và nạp lại dữ liệu gốc...",
                 })
-            _wipe_and_recreate_reviews(connection, actor_id=actor_id)
+            _wipe_and_recreate_reviews(connection, actor_id=actor_id, update_scan_state=True)
 
         cursor = connection.cursor()
+        _ensure_performance_indexes(cursor)
+        connection.commit()
         cursor.execute("SELECT count(*) FROM marketplace_reviews WHERE ml_status = 'not_processed' AND removed_at IS NULL")
         total_to_scan = int(cursor.fetchone()[0])
 
@@ -966,39 +1005,26 @@ def _background_scan_worker(actor_id=None, reset_all=False):
                     last_batch_key = current_batch_key
 
                 predictions = _predict_batch_items(rows, seen_hashes)
+                update_sql = []
+                update_params = []
                 pred_sql = []
                 pred_params = []
                 for item in predictions:
                     cat = item["proposed_category"]
                     proposed_counts[cat] = proposed_counts.get(cat, 0) + 1
-                    cursor.execute(
-                        """UPDATE marketplace_reviews
-                           SET ml_status = %s,
-                               ml_probability = %s,
-                               model_version = %s,
-                               ml_proposed_category = %s,
-                               ml_category = NULL,
-                               ml_category_basis = %s,
-                               ml_flags = %s::jsonb,
-                               ml_reason_codes = %s::jsonb,
-                               ml_is_useful = %s,
-                               ml_scanned_at = now(),
-                               scan_batch_id = %s,
-                               moderation_status = 'pending'
-                           WHERE id = %s""",
-                        (
-                            item["ml_status"],
-                            item["probability_fake"],
-                            MODEL_VERSION,
-                            cat,
-                            item["category_basis"],
-                            json.dumps(item["flags"], ensure_ascii=False),
-                            json.dumps(item["reason_codes"], ensure_ascii=False),
-                            item["is_useful"],
-                            current_batch_id,
-                            item["review_id"],
-                        ),
-                    )
+                    update_sql.append("(%s::bigint, %s, %s::numeric, %s, %s, %s, %s::jsonb, %s::jsonb, %s::boolean, %s::bigint)")
+                    update_params.extend([
+                        item["review_id"],
+                        item["ml_status"],
+                        item["probability_fake"],
+                        MODEL_VERSION,
+                        cat,
+                        item["category_basis"],
+                        json.dumps(item["flags"], ensure_ascii=False),
+                        json.dumps(item["reason_codes"], ensure_ascii=False),
+                        item["is_useful"],
+                        current_batch_id,
+                    ])
                     pred_sql.append("(%s, %s, %s, %s, %s, %s)")
                     pred_params.extend([
                         item["review_id"],
@@ -1008,6 +1034,30 @@ def _background_scan_worker(actor_id=None, reset_all=False):
                         item["probability_fake"],
                         item["ml_status"],
                     ])
+
+                if update_sql:
+                    cursor.execute(
+                        f"""UPDATE marketplace_reviews AS r
+                            SET ml_status = v.ml_status,
+                                ml_probability = v.ml_probability,
+                                model_version = v.model_version,
+                                ml_proposed_category = v.ml_proposed_category,
+                                ml_category = NULL,
+                                ml_category_basis = v.ml_category_basis,
+                                ml_flags = v.ml_flags,
+                                ml_reason_codes = v.ml_reason_codes,
+                                ml_is_useful = v.ml_is_useful,
+                                ml_scanned_at = now(),
+                                scan_batch_id = v.scan_batch_id,
+                                moderation_status = 'pending'
+                            FROM (VALUES {",".join(update_sql)}) AS v(
+                                review_id, ml_status, ml_probability, model_version,
+                                ml_proposed_category, ml_category_basis, ml_flags,
+                                ml_reason_codes, ml_is_useful, scan_batch_id
+                            )
+                            WHERE r.id = v.review_id""",
+                        update_params,
+                    )
 
                 if pred_sql:
                     cursor.execute(
@@ -1891,10 +1941,12 @@ def _admin_approve_ml_decisions(cursor, admin_user, body):
       - Các mục bị Admin bỏ check -> moderation_status = 'rejected' ('Từ chối quyết định ML'), ml_category = NULL.
       - Vì ml_status <> 'not_processed', cả hai nhóm đều không bị quét lại ở các lần quét sau.
     """
+    _ensure_performance_indexes(cursor)
     scope = str(body.get("scope") or "page").strip().lower()
     excluded_ids = {int(x) for x in (body.get("excluded_ids") or []) if str(x).isdigit() or isinstance(x, int)}
     note = str(body.get("note") or "").strip()[:300] or None
 
+    direct_batch_ids = set()
     if scope == "all_filtered":
         where = ["removed_at IS NULL", "ml_status <> 'not_processed'", "moderation_status = 'pending'"]
         params = []
@@ -1914,19 +1966,30 @@ def _admin_approve_ml_decisions(cursor, admin_user, body):
         if q:
             where.append("content ILIKE %s")
             params.append(f"%{q}%")
-        cursor.execute(f"SELECT id FROM marketplace_reviews WHERE {' AND '.join(where)}", params)
-        target_ids = [int(r[0]) for r in cursor.fetchall()]
+        cursor.execute(f"SELECT id, scan_batch_id FROM marketplace_reviews WHERE {' AND '.join(where)}", params)
+        target_ids = []
+        for r_id, s_bid in cursor.fetchall():
+            target_ids.append(int(r_id))
+            if s_bid is not None:
+                direct_batch_ids.add(int(s_bid))
     else:
         raw_ids = body.get("candidate_ids") or body.get("review_ids") or []
         target_ids = [int(x) for x in raw_ids if str(x).isdigit() or isinstance(x, int)]
         if target_ids:
-            placeholders = ",".join(["%s"] * len(target_ids))
-            cursor.execute(
-                f"""SELECT id FROM marketplace_reviews
-                    WHERE id IN ({placeholders}) AND removed_at IS NULL AND ml_status <> 'not_processed'""",
-                target_ids,
-            )
-            target_ids = [int(r[0]) for r in cursor.fetchall()]
+            verified_ids = []
+            for start in range(0, len(target_ids), SQL_ID_CHUNK_SIZE):
+                chunk = target_ids[start : start + SQL_ID_CHUNK_SIZE]
+                placeholders = ",".join(["%s"] * len(chunk))
+                cursor.execute(
+                    f"""SELECT id, scan_batch_id FROM marketplace_reviews
+                        WHERE id IN ({placeholders}) AND removed_at IS NULL AND ml_status <> 'not_processed'""",
+                    chunk,
+                )
+                for r_id, s_bid in cursor.fetchall():
+                    verified_ids.append(int(r_id))
+                    if s_bid is not None:
+                        direct_batch_ids.add(int(s_bid))
+            target_ids = verified_ids
 
     if not target_ids:
         return {"approved_count": 0, "rejected_count": 0, "message": "Không có bài review chờ duyệt nào trong phạm vi đã chọn."}
@@ -1934,8 +1997,9 @@ def _admin_approve_ml_decisions(cursor, admin_user, body):
     approved_ids = [rid for rid in target_ids if rid not in excluded_ids]
     rejected_ids = [rid for rid in target_ids if rid in excluded_ids]
 
-    if approved_ids:
-        placeholders = ",".join(["%s"] * len(approved_ids))
+    for start in range(0, len(approved_ids), SQL_ID_CHUNK_SIZE):
+        chunk = approved_ids[start : start + SQL_ID_CHUNK_SIZE]
+        placeholders = ",".join(["%s"] * len(chunk))
         cursor.execute(
             f"""UPDATE marketplace_reviews
                 SET moderation_status = 'approved',
@@ -1944,11 +2008,12 @@ def _admin_approve_ml_decisions(cursor, admin_user, body):
                     moderated_at = now(),
                     moderation_note = %s
                 WHERE id IN ({placeholders})""",
-            [admin_user["id"], note] + approved_ids,
+            [admin_user["id"], note] + chunk,
         )
 
-    if rejected_ids:
-        placeholders = ",".join(["%s"] * len(rejected_ids))
+    for start in range(0, len(rejected_ids), SQL_ID_CHUNK_SIZE):
+        chunk = rejected_ids[start : start + SQL_ID_CHUNK_SIZE]
+        placeholders = ",".join(["%s"] * len(chunk))
         cursor.execute(
             f"""UPDATE marketplace_reviews
                 SET moderation_status = 'rejected',
@@ -1957,11 +2022,15 @@ def _admin_approve_ml_decisions(cursor, admin_user, body):
                     moderated_at = now(),
                     moderation_note = %s
                 WHERE id IN ({placeholders})""",
-            [admin_user["id"], note or "Admin bỏ chọn - Từ chối quyết định ML"] + rejected_ids,
+            [admin_user["id"], note or "Admin bỏ chọn - Từ chối quyết định ML"] + chunk,
         )
 
-    # Cập nhật lại Merkle root v2 cho các batch bị ảnh hưởng vì ml_category chính thức đã được đóng dấu
-    _refresh_review_batch_merkle_roots(cursor, approved_ids + rejected_ids)
+    # Cập nhật lại Merkle root v2 cho các batch bị ảnh hưởng (ưu tiên direct_batch_ids để không phải quét lại bảng lớn)
+    _refresh_review_batch_merkle_roots(
+        cursor,
+        [] if direct_batch_ids else (approved_ids + rejected_ids),
+        direct_batch_ids=direct_batch_ids,
+    )
 
     # Ghi nhận sự kiện provenance đại diện cho lô phê duyệt (hoặc từng bài nếu số lượng nhỏ <= 25)
     sample_ids = (approved_ids + rejected_ids)[:25]
@@ -2333,7 +2402,11 @@ def handle_request(handler, method):
     connection = None
     try:
         body = _read_body(handler) if method == "POST" else {}
-        connection = db.connect()
+        is_heavy_admin_op = method == "POST" and path in (
+            "/api/marketplace/admin/ml/approve",
+            "/api/marketplace/admin/reviews/reset",
+        )
+        connection = db.connect(timeout=120 if is_heavy_admin_op else None)
         cursor = connection.cursor()
         status, payload = _route(connection, cursor, handler, method, path[len("/api/marketplace"):], query, body)
         if status < 400:

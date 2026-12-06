@@ -1,6 +1,7 @@
 ﻿import { bieuTuong } from '../common/Bieu_Tuong.js';
 import { thoat, so, thoiDiem } from '../common/Dinh_Dang.js';
 import { taoThanhPhanTrang, ganVienThuoc } from '../common/Phan_Trang.js';
+import { moLop, dongLop } from '../common/Hop_Thoai.js';
 
 export class TrangChinhView {
   render({ duLieu, loi, soDanhMuc = 10, soReview = 10, danhMucMoRong = false, reviewMoRong = false }) {
@@ -33,19 +34,47 @@ export class TrangChinhView {
 
   stat(label,value,note,type,delay=0) { return `<button class="stat stat-action hien-dan" style="--tre:${delay}ms" title="${thoat(label)}" data-modal-type="${type}"><span class="stat-label">${thoat(label)}</span><span class="stat-value">${so(value)}</span><span class="stat-meta">${thoat(note)}</span></button>`; }
 
+  dongModal() {
+    const root = document.getElementById('dashboard-modal-root');
+    if (root) root.innerHTML = '';
+    dongLop(null, { key: 'dashboard-modal' });
+  }
+
   modal({ title, rows = [], total = 0, offset = 0, limit = 10, loading = false, error = '', direction = 'next' }) {
     const body = loading
       ? `<div class="pagination-skeleton" aria-label="Đang tải dữ liệu">${Array.from({length:7},()=>'<div class="skeleton-row"><i></i><i></i><i></i></div>').join('')}</div>`
       : error ? `<p class="state-text">${thoat(error)}</p>`
       : rows.length ? `<div class="dashboard-modal-list" data-direction="${direction}">${rows.map((r,i) => `<article class="dashboard-modal-review" style="--row-delay:${Math.min(i,11)*32}ms"><div><strong>#${so(r.id)} · ${thoat(r.product_name || 'Sản phẩm')}</strong><span>${thoat(r.category || 'Khác')} · ${so(r.rating)}/5 · ${thoat(r.author || 'Tài khoản ẩn danh')}</span></div><p>${thoat(r.content || '')}</p><small>${thoat(r.ml_status || '')} · ${r.fake_probability == null ? 'Chưa có điểm' : Math.round(Number(r.fake_probability)*100)+'%'} · ${thoat(r.batch_id || 'Không có batch')} · ${thoat(thoiDiem(r.registered_at))}</small></article>`).join('')}</div>`
-      : '<p>Không có review phù hợp.</p>';
+      : '<p class="state-text">Không có review phù hợp.</p>';
     const root = document.getElementById('dashboard-modal-root');
     if (!root) return;
+    const wasOpen = Boolean(root.querySelector('[data-dashboard-modal]'));
     const page = Math.floor(offset / limit) + 1;
     const totalPages = Math.max(1, Math.ceil(total / limit));
     const pager = taoThanhPhanTrang({trang:page,tongTrang:totalPages,batDau:offset,tongKetQua:total,kichThuoc:limit,nhan:'kết quả',khoa:'dashboard-modal'});
-    root.innerHTML = `<div class="modal is-open" data-dashboard-modal><button class="modal-backdrop" data-modal-close aria-label="Đóng"></button><section class="modal-panel modal-panel--wide" style="top:55%" role="dialog" aria-modal="true" aria-labelledby="dashboard-modal-title"><header class="modal-head"><div><h2 class="card-title" id="dashboard-modal-title">${thoat(title)}</h2></div><button class="icon-btn" data-modal-close aria-label="Đóng">${bieuTuong('dong',18)}</button></header><div class="modal-body">${body}</div>${pager}</section></div>`;
+    root.innerHTML = `
+      <div class="ui-overlay${wasOpen ? '' : ' is-entering'}" data-dashboard-modal>
+        <button type="button" class="ui-overlay__backdrop" data-modal-close aria-label="Đóng"></button>
+        <section class="ui-modal ui-modal--lg" role="dialog" aria-modal="true" aria-labelledby="dashboard-modal-title">
+          <header class="ui-modal__head">
+            <span class="ui-modal__icon" aria-hidden="true">&#9776;</span>
+            <div class="ui-modal__titles">
+              <p class="ui-modal__eyebrow">Tổng quan &middot; Chi tiết danh sách</p>
+              <h2 class="ui-modal__title" id="dashboard-modal-title">${thoat(title)}</h2>
+            </div>
+            <button type="button" class="ui-modal__close" data-modal-close aria-label="Đóng">&times;</button>
+          </header>
+          <div class="ui-modal__body ui-modal__body--flush">${body}</div>
+          <footer class="ui-modal__foot" style="justify-content:stretch">${pager}</footer>
+        </section>
+      </div>`;
     if (!loading) ganVienThuoc(root);
     if (loading) root.querySelector('.pagination-unified')?.classList.add('is-processing');
+    const overlay = root.querySelector('[data-dashboard-modal]');
+    moLop(overlay, {
+      key: 'dashboard-modal',
+      autoFocus: !wasOpen,
+      dismiss: () => overlay?.querySelector('[data-modal-close]')?.click(),
+    });
   }
 }

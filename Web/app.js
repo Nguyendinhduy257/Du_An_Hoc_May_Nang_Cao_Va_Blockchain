@@ -138,7 +138,10 @@ const demoPreview = {
   query: "",
   star: "all",
   label: "all",
-  category: "all"
+  category: "all",
+  page: 1,
+  pageSize: 20,
+  direction: "next"
 };
 
 /* ============================================================
@@ -2253,6 +2256,20 @@ function renderSummary() {
   const summary = state.summary;
   const total = summary.total;
 
+  // Tóm tắt 1 dòng hiện trên tiêu đề khi thẻ bị thu gọn.
+  const summaryCard = document.getElementById("summary-card");
+  if (summaryCard) {
+    const genuine = summary.categories.genuine || 0;
+    summaryCard.setAttribute(
+      "data-collapse-summary",
+      countText(total) + " review · " + countText(genuine) + " hữu ích (" +
+        (total > 0 ? ((genuine / total) * 100).toFixed(1) : "0.0") + "%)"
+    );
+    if (window.WebUiEnhance) {
+      window.WebUiEnhance.refreshCollapsibleCards(document);
+    }
+  }
+
   for (let i = 0; i < CATEGORY_ORDER.length; i++) {
     const categoryId = CATEGORY_ORDER[i];
     const info = categoryInfo(categoryId);
@@ -3055,25 +3072,64 @@ function totalPageCount(rowCount) {
   return Math.max(1, pages);
 }
 
+// Vẽ bộ phân trang 3 cụm (ui_enhance.js) vào một host. Trả về false nếu
+// ui_enhance.js chưa nạp để nơi gọi không bị lỗi.
+function paintWebPager(hostId, options) {
+  const host = document.getElementById(hostId);
+  const enhance = window.WebUiEnhance;
+  if (!host || !enhance) {
+    return false;
+  }
+  host.innerHTML = enhance.renderPagerHtml(options);
+  enhance.syncPagerPill(host);
+  return true;
+}
+
+// Gắn sự kiện một lần cho host phân trang bằng event delegation, nên vẽ lại
+// innerHTML bao nhiêu lần cũng không chồng listener.
+function bindWebPager(hostId, handlers) {
+  const host = document.getElementById(hostId);
+  if (!host || host.dataset.pagerBound === "1") {
+    return;
+  }
+  host.dataset.pagerBound = "1";
+  host.addEventListener("click", function (event) {
+    const button = event.target.closest("[data-web-page]");
+    if (button && !button.disabled && host.contains(button)) {
+      handlers.onPage(Number(button.getAttribute("data-web-page")) || 1);
+    }
+  });
+  host.addEventListener("change", function (event) {
+    const select = event.target.closest("[data-web-pg-size]");
+    if (select && handlers.onSize) {
+      handlers.onSize(Number(select.value) || 25);
+    }
+  });
+  host.addEventListener("submit", function (event) {
+    const form = event.target.closest("[data-web-jump-form]");
+    if (!form) {
+      return;
+    }
+    event.preventDefault();
+    const input = form.querySelector("[data-web-jump-input]");
+    const max = Number(input && input.getAttribute("data-max")) || 1;
+    const value = Number(input && input.value) || 1;
+    handlers.onPage(Math.min(max, Math.max(1, value)));
+  });
+}
+
 function paintPagination(totalPages) {
-  const label = document.getElementById("page-label");
-  const pageWindow = document.getElementById("page-numbers");
-  const pageJump = document.getElementById("page-jump");
-  const jumpTotal = document.querySelector("#page-jump-form .page-total");
-  label.textContent = "Trang " + state.currentPage + " / " + totalPages;
-  pageJump.dataset.max = String(totalPages);
-  pageJump.value = String(state.currentPage);
-  jumpTotal.textContent = "/ " + totalPages;
-  renderPageNumbers(pageWindow, state.currentPage, totalPages, "reviews");
-
-  const isFirstPage = state.currentPage <= 1;
-  const isLastPage = state.currentPage >= totalPages;
-
-  document.getElementById("page-first").disabled = isFirstPage;
-  document.getElementById("page-prev").disabled = isFirstPage;
-  document.getElementById("page-next").disabled = isLastPage;
-  document.getElementById("page-last").disabled = isLastPage;
-  animatePagePill(pageWindow, "reviews");
+  const visibleCount = getVisibleRows().length;
+  paintWebPager("pagination", {
+    key: "web-results",
+    page: state.currentPage,
+    totalPages: totalPages,
+    start: (state.currentPage - 1) * state.pageSize,
+    totalItems: visibleCount,
+    pageSize: state.pageSize,
+    unit: "review",
+    sizes: [15, 25, 50, 100]
+  });
 }
 
 const pagePillPositions = new Map();
@@ -3270,6 +3326,20 @@ function switchSource(source) {
   document.getElementById("tab-upload").classList.toggle("is-active", source === "upload");
   document.getElementById("upload-card").hidden = source !== "upload";
 
+  // Đồng bộ nhãn Droplist nguồn dữ liệu và đóng menu sau khi chọn.
+  const dropLabel = document.getElementById("web-source-drop-label");
+  if (dropLabel) {
+    dropLabel.textContent = source === "demo" ? "Dữ liệu demo (tập test)" : "Tải file CSV của bạn";
+  }
+  const openDrops = document.querySelectorAll("[data-web-droplist].is-open");
+  for (let i = 0; i < openDrops.length; i++) {
+    openDrops[i].classList.remove("is-open");
+    const trigger = openDrops[i].querySelector("[data-web-droplist-toggle]");
+    if (trigger) {
+      trigger.setAttribute("aria-expanded", "false");
+    }
+  }
+
   const payload = source === "demo" ? state.demoData : state.uploadData;
 
   if (payload) {
@@ -3309,6 +3379,18 @@ function setEditorStatus(text, isError) {
   const status = document.getElementById("editor-status");
   status.textContent = text || "";
   status.classList.toggle("is-error", Boolean(isError));
+  if (!text || !window.UiModal) {
+    return;
+  }
+  if (isError) {
+    window.UiModal.alert({
+      title: "Thao tác bảng CSV chưa thành công",
+      message: text,
+      variant: "danger"
+    });
+  } else {
+    window.UiModal.toast(text, { variant: "success", title: "Bảng CSV" });
+  }
 }
 
 // Vị trí cột nội dung. API chấp nhận "text_" hoặc "text"; trả -1 nếu không có
@@ -3427,16 +3509,17 @@ function renderEditor() {
 
   document.getElementById("editor-count").textContent =
     countText(edit.rows.length) + " dòng · " + edit.headers.length + " cột";
-  document.getElementById("editor-page-label").textContent =
-    "Trang " + edit.page + "/" + pageCount + " · " + edit.pageSize + " dòng/trang";
-  const editorJump = document.getElementById('editor-page-jump');
-  editorJump.dataset.max = String(pageCount);
-  editorJump.value = String(edit.page);
-  document.querySelector('#editor-page-jump-form .page-total').textContent = '/ ' + pageCount;
-  renderPageNumbers(document.getElementById('editor-page-numbers'), edit.page, pageCount, 'editor');
-  animatePagePill(document.getElementById('editor-page-numbers'), 'editor');
-  document.getElementById("editor-prev").disabled = edit.page <= 1;
-  document.getElementById("editor-next").disabled = edit.page >= pageCount;
+  paintWebPager("editor-pager", {
+    key: "web-editor",
+    page: edit.page,
+    totalPages: pageCount,
+    start: start,
+    totalItems: edit.rows.length,
+    pageSize: edit.pageSize,
+    unit: "dòng CSV",
+    sizes: [12, 25, 50],
+    extraHtml: '<button type="button" class="page-button" id="editor-add">+ Thêm dòng</button>'
+  });
   document.getElementById("editor-hint").textContent = textColumn >= 0
     ? "Sửa trực tiếp trong ô. Cột text_ dùng ô nhiều dòng."
     : "Không thấy cột text_ hoặc text — API sẽ từ chối bảng này.";
@@ -3563,18 +3646,21 @@ function bindEditor() {
     state.edit.page = Math.min(total, Math.max(1, targetPage));
     renderEditor();
   };
-  document.getElementById("editor-prev").addEventListener("click", () => navigateEditor(state.edit.page - 1));
-  document.getElementById("editor-next").addEventListener("click", () => navigateEditor(state.edit.page + 1));
-  document.getElementById('editor-page-numbers').addEventListener('click', (event) => {
-    const button = event.target.closest('[data-page-target]');
-    if (button) navigateEditor(Number(button.dataset.pageTarget));
-  });
-  document.getElementById('editor-page-jump-form').addEventListener('submit', (event) => {
-    event.preventDefault();
-    navigateEditor(Number(document.getElementById('editor-page-jump').value) || 1);
+  bindWebPager("editor-pager", {
+    onPage: navigateEditor,
+    onSize: function (size) {
+      state.edit.pageSize = size;
+      state.edit.page = 1;
+      state.edit.pageDirection = "next";
+      renderEditor();
+    }
   });
 
-  document.getElementById("editor-add").addEventListener("click", function () {
+  // Nút "+ Thêm dòng" nằm trong bộ phân trang (được vẽ lại mỗi lần) nên bắt qua host.
+  document.getElementById("editor-pager").addEventListener("click", function (event) {
+    if (!event.target.closest("#editor-add")) {
+      return;
+    }
     state.edit.rows.push(emptyEditorRow());
     state.edit.page = Math.ceil(state.edit.rows.length / state.edit.pageSize);
     renderEditor();
@@ -3827,12 +3913,23 @@ function openSaveDialog() {
     "Bảng có " + countText(editorRowsForExport().length) + " dòng và " +
     state.edit.headers.length + " cột. Chọn cách lưu:";
 
-  dialog.classList.add("is-open");
-  (writeAllowed ? overwrite : document.getElementById("save-copy")).focus();
+  if (window.UiModal) {
+    window.UiModal.show(dialog);
+  } else if (typeof dialog.showModal === "function") {
+    dialog.showModal();
+  }
+  window.requestAnimationFrame(function () {
+    (writeAllowed ? overwrite : document.getElementById("save-copy")).focus();
+  });
 }
 
 function closeSaveDialog() {
-  document.getElementById("save-dialog").classList.remove("is-open");
+  const dialog = document.getElementById("save-dialog");
+  if (window.UiModal) {
+    window.UiModal.hide(dialog);
+  } else if (dialog && dialog.open) {
+    dialog.close();
+  }
   const saveButton = document.getElementById("editor-save");
   if (saveButton) {
     saveButton.focus();
@@ -3900,23 +3997,9 @@ async function saveOverwrite() {
 }
 
 function bindSaveDialog() {
-  const dialog = document.getElementById("save-dialog");
-
   document.getElementById("save-cancel").addEventListener("click", closeSaveDialog);
   document.getElementById("save-copy").addEventListener("click", saveAsCopy);
   document.getElementById("save-overwrite").addEventListener("click", saveOverwrite);
-
-  dialog.addEventListener("click", function (event) {
-    if (event.target === dialog) {
-      closeSaveDialog();
-    }
-  });
-
-  document.addEventListener("keydown", function (event) {
-    if (event.key === "Escape" && dialog.classList.contains("is-open")) {
-      closeSaveDialog();
-    }
-  });
 }
 
 /* ============================================================
@@ -4264,30 +4347,23 @@ function bindPagination() {
     state.currentPage = page;
     renderTable();
   };
-  document.getElementById("page-first").addEventListener("click", function () {
-    navigate(1);
-  });
-
-  document.getElementById("page-prev").addEventListener("click", function () {
-    navigate(state.currentPage - 1);
-  });
-
-  document.getElementById("page-next").addEventListener("click", function () {
-    navigate(state.currentPage + 1);
-  });
-
-  document.getElementById("page-last").addEventListener("click", function () {
-    navigate(totalPageCount(getVisibleRows().length));
-  });
-  document.getElementById('page-numbers').addEventListener('click', (event) => {
-    const button = event.target.closest('[data-page-target]');
-    if (button) navigate(Number(button.dataset.pageTarget));
-  });
-  document.getElementById('page-jump-form').addEventListener('submit', (event) => {
-    event.preventDefault();
-    const input = document.getElementById('page-jump');
-    const max = Number(input.dataset.max) || 1;
-    navigate(Math.min(max, Math.max(1, Number(input.value) || 1)));
+  const scrollToTable = function () {
+    const card = document.getElementById("table-card");
+    if (card && card.getBoundingClientRect().top < 0) {
+      card.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  };
+  bindWebPager("pagination", {
+    onPage: function (page) {
+      navigate(page);
+      scrollToTable();
+    },
+    onSize: function (size) {
+      state.pageSize = size;
+      state.pageDirection = "next";
+      state.currentPage = 1;
+      renderTable();
+    }
   });
 }
 
@@ -4497,11 +4573,65 @@ function renderDemoPreviewTable() {
       (hasFilter ? " · đang lọc" : "");
   }
 
-  bindInfiniteTable(body, wrap, {
-    rows: rows,
-    query: demoPreview.query,
-    status: document.getElementById("preview-table-status"),
-    totalText: countText(rows.length) + " review khớp"
+  // Phân trang 3 cụm thay cho cuộn vô hạn: người xem biết mình đang ở đâu
+  // trong tập test và nhảy thẳng tới trang cần xem.
+  const totalPages = Math.max(1, Math.ceil(rows.length / demoPreview.pageSize));
+  demoPreview.page = Math.min(totalPages, Math.max(1, demoPreview.page));
+  const start = (demoPreview.page - 1) * demoPreview.pageSize;
+  const end = Math.min(start + demoPreview.pageSize, rows.length);
+
+  const fragment = document.createDocumentFragment();
+  if (rows.length === 0) {
+    const emptyRow = document.createElement("tr");
+    emptyRow.className = "hang-trong";
+    const cell = document.createElement("td");
+    cell.colSpan = 6;
+    cell.textContent = "Không có dòng nào khớp bộ lọc.";
+    emptyRow.appendChild(cell);
+    fragment.appendChild(emptyRow);
+  }
+  for (let i = start; i < end; i++) {
+    const rowNode = document.createElement("tr");
+    rowNode.style.setProperty("--row-delay", Math.min(i - start, 11) * 24 + "ms");
+    const values = rows[i];
+    for (let j = 0; j < values.length; j++) {
+      const cell = document.createElement("td");
+      appendHighlightedText(cell, values[j], demoPreview.query);
+      rowNode.appendChild(cell);
+    }
+    fragment.appendChild(rowNode);
+  }
+  body.replaceChildren(fragment);
+
+  const table = body.closest("table");
+  if (window.WebUiEnhance) {
+    window.WebUiEnhance.triggerTableSlide(table, demoPreview.direction);
+  }
+  paintWebPager("preview-pagination", {
+    key: "web-preview",
+    page: demoPreview.page,
+    totalPages: totalPages,
+    start: start,
+    totalItems: rows.length,
+    pageSize: demoPreview.pageSize,
+    unit: "review",
+    sizes: [10, 20, 50, 100]
+  });
+}
+
+function bindDemoPreviewPager() {
+  bindWebPager("preview-pagination", {
+    onPage: function (page) {
+      demoPreview.direction = page >= demoPreview.page ? "next" : "prev";
+      demoPreview.page = page;
+      renderDemoPreviewTable();
+    },
+    onSize: function (size) {
+      demoPreview.pageSize = size;
+      demoPreview.page = 1;
+      demoPreview.direction = "next";
+      renderDemoPreviewTable();
+    }
   });
 }
 
@@ -4547,6 +4677,7 @@ function buildPreviewFilterChips() {
       chip.dataset.filterValue = item[0];
       chip.addEventListener("click", function () {
         demoPreview[group.key] = item[0];
+        demoPreview.page = 1;
         syncPreviewFilterChips();
         if (demoPreview.open) {
           renderDemoPreviewTable();
@@ -4588,6 +4719,7 @@ function bindDemoPreview() {
       window.clearTimeout(debounceId);
       debounceId = window.setTimeout(function () {
         demoPreview.query = search.value.trim();
+        demoPreview.page = 1;
         if (demoPreview.open) {
           renderDemoPreviewTable();
         }
@@ -4600,6 +4732,7 @@ function bindDemoPreview() {
       demoPreview.star = "all";
       demoPreview.label = "all";
       demoPreview.category = "all";
+      demoPreview.page = 1;
       if (search) {
         search.value = "";
       }
@@ -4610,6 +4743,7 @@ function bindDemoPreview() {
     });
   }
   buildPreviewFilterChips();
+  bindDemoPreviewPager();
 }
 
 // Mở trang chỉ xem trước dữ liệu: nạp data_reviews.js và để đó, bảng chỉ dựng

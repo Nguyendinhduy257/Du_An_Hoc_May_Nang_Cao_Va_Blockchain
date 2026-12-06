@@ -1,6 +1,7 @@
 // View Thông báo: hiển thị danh sách, chi tiết và đối chiếu dataset khi cần.
 import { thoat, ngay } from '../common/Dinh_Dang.js';
 import { taoThanhPhanTrang, ganVienThuoc, kichHoatChuyenTrang } from '../common/Phan_Trang.js';
+import { moLop, dongLop } from '../common/Hop_Thoai.js';
 
 const NHAN_TRANG_THAI = {
   intact: 'Đang khớp bản gốc',
@@ -190,9 +191,11 @@ export class ThongBaoView {
     if (!root) return;
     if (!modalState) {
       root.innerHTML = '';
+      dongLop(null, { key: 'notification-confirm' });
       return;
     }
 
+    const wasOpen = Boolean(root.querySelector('[data-notification-confirm-modal]'));
     const isPromote = modalState.kind === 'promote';
     const busy = Boolean(modalState.busy);
     const error = modalState.error || '';
@@ -203,51 +206,64 @@ export class ThongBaoView {
       : '';
 
     root.innerHTML = `
-      <div class="modal is-open" data-notification-confirm-modal>
-        <div class="modal-backdrop" ${busy ? '' : 'data-hanh-dong="dong-xac-nhan"'}></div>
-        <section class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="confirm-dialog-title">
-          <header class="modal-head">
-            <div>
-              <h2 class="card-title" id="confirm-dialog-title">
+      <div class="ui-overlay${wasOpen ? '' : ' is-entering'}" data-notification-confirm-modal>
+        <button type="button" class="ui-overlay__backdrop" ${busy ? 'disabled' : 'data-hanh-dong="dong-xac-nhan"'} aria-label="Đóng"></button>
+        <section class="ui-modal ui-modal--md ${isPromote ? 'ui-modal--info' : 'ui-modal--warning'}" role="dialog" aria-modal="true" aria-labelledby="confirm-dialog-title">
+          <header class="ui-modal__head">
+            <span class="ui-modal__icon" aria-hidden="true">${isPromote ? '&#10003;' : '&#8634;'}</span>
+            <div class="ui-modal__titles">
+              <p class="ui-modal__eyebrow">Toàn vẹn Dataset</p>
+              <h2 class="ui-modal__title" id="confirm-dialog-title">
                 ${isPromote ? 'Xác nhận giữ làm bản gốc mới' : 'Xác nhận khôi phục về bản gốc'}
               </h2>
-              <p class="card-sub">${thoat(diff.file_name || '')} · ${thoat(diff.version || '')}</p>
+              <p class="ui-modal__sub">${thoat(diff.file_name || '')} · ${thoat(diff.version || '')}</p>
             </div>
-            <button type="button" class="icon-btn" data-hanh-dong="dong-xac-nhan" ${busy ? 'disabled' : ''} aria-label="Đóng">&times;</button>
+            <button type="button" class="ui-modal__close" data-hanh-dong="dong-xac-nhan" ${busy ? 'disabled' : ''} aria-label="Đóng">&times;</button>
           </header>
-          <form class="modal-body" data-bieu-mau="xac-nhan-xu-ly-dataset" novalidate>
-            ${isPromote ? `
-              <div class="notification-confirm-note">
-                <p><strong>Nguyên tắc Append-only (chuẩn Blockchain):</strong> Bản gốc cũ <code>${thoat(diff.version || '')}</code> và mã SHA-256 cũ được <strong>giữ nguyên bất biến</strong>. Hệ thống sẽ tạo một phiên bản gốc mới từ <strong>${selectedCount} dòng</strong> đã chọn${thoat(headerNote)}.</p>
-              </div>
-              <div class="field" style="margin-top:12px">
-                <label class="label" for="confirmNewVersion">Tên phiên bản mới</label>
-                <input class="input" id="confirmNewVersion" name="version" maxlength="120"
-                       value="${thoat(modalState.version || diff.suggested_version || '')}"
-                       placeholder="${thoat(diff.suggested_version || 'vd: v1-rev2')}" ${busy ? 'disabled' : ''} />
-              </div>
-              <div class="field">
-                <label class="label" for="confirmNewNote">Ghi chú phiên bản (không bắt buộc)</label>
-                <input class="input" id="confirmNewNote" name="note" maxlength="500"
-                       value="${thoat(modalState.note || '')}"
-                       placeholder="Ví dụ: Đã duyệt cập nhật dữ liệu mới" ${busy ? 'disabled' : ''} />
-              </div>
-            ` : `
-              <div class="notification-confirm-note">
-                <p>Thao tác này sẽ ghi đè <strong>bản copy làm việc</strong> về giống hệt <strong>bản gốc bất biến</strong> đã đăng ký SHA-256. File gốc và hash lịch sử không bị thay đổi.</p>
-              </div>
-            `}
-            <p class="notification-confirm-sub">Sau khi xác nhận, thông báo này sẽ tự động được đánh dấu đã đọc, giải quyết và ẩn khỏi danh sách thông báo.</p>
-            ${error ? `<p class="form-error" role="alert">${thoat(error)}</p>` : ''}
-            <div class="form-actions">
-              <button type="button" class="btn" data-hanh-dong="dong-xac-nhan" ${busy ? 'disabled' : ''}>Hủy</button>
-              <button type="submit" class="btn btn-primary" ${busy ? 'disabled' : ''}>
+          <form data-bieu-mau="xac-nhan-xu-ly-dataset" novalidate>
+            <div class="ui-modal__body ui-modal__body--flush">
+              ${isPromote ? `
+                <div class="notification-confirm-note">
+                  <p><strong>Nguyên tắc Append-only (chuẩn Blockchain):</strong> Bản gốc cũ <code>${thoat(diff.version || '')}</code> và mã SHA-256 cũ được <strong>giữ nguyên bất biến</strong>. Hệ thống sẽ tạo một phiên bản gốc mới từ <strong>${selectedCount} dòng</strong> đã chọn${thoat(headerNote)}.</p>
+                </div>
+                <div class="field" style="margin-top:12px">
+                  <label class="label" for="confirmNewVersion">Tên phiên bản mới</label>
+                  <input class="input" id="confirmNewVersion" name="version" maxlength="120"
+                         value="${thoat(modalState.version || diff.suggested_version || '')}"
+                         placeholder="${thoat(diff.suggested_version || 'vd: v1-rev2')}" ${busy ? 'disabled' : ''} />
+                </div>
+                <div class="field">
+                  <label class="label" for="confirmNewNote">Ghi chú phiên bản (không bắt buộc)</label>
+                  <input class="input" id="confirmNewNote" name="note" maxlength="500"
+                         value="${thoat(modalState.note || '')}"
+                         placeholder="Ví dụ: Đã duyệt cập nhật dữ liệu mới" ${busy ? 'disabled' : ''} />
+                </div>
+              ` : `
+                <div class="notification-confirm-note">
+                  <p>Thao tác này sẽ ghi đè <strong>bản copy làm việc</strong> về giống hệt <strong>bản gốc bất biến</strong> đã đăng ký SHA-256. File gốc và hash lịch sử không bị thay đổi.</p>
+                </div>
+              `}
+              <p class="notification-confirm-sub">Sau khi xác nhận, thông báo này sẽ tự động được đánh dấu đã đọc, giải quyết và ẩn khỏi danh sách thông báo.</p>
+              ${error ? `<p class="form-error" role="alert">${thoat(error)}</p>` : ''}
+            </div>
+            <footer class="ui-modal__foot">
+              <button type="button" class="ui-btn ui-btn--ghost" data-hanh-dong="dong-xac-nhan" ${busy ? 'disabled' : ''}>Hủy</button>
+              <button type="submit" class="ui-btn ui-btn--primary" ${busy ? 'disabled' : ''}>
                 ${busy ? 'Đang xử lý...' : (isPromote ? 'Xác nhận tạo bản gốc mới' : 'Xác nhận khôi phục')}
               </button>
-            </div>
+            </footer>
           </form>
         </section>
       </div>`;
+
+    const overlay = root.querySelector('[data-notification-confirm-modal]');
+    moLop(overlay, {
+      key: 'notification-confirm',
+      autoFocus: !wasOpen,
+      dismiss: () => {
+        if (!busy) overlay?.querySelector('[data-hanh-dong="dong-xac-nhan"]')?.click();
+      },
+    });
   }
 
   _item(n, detailState, index = 0) {

@@ -3,6 +3,7 @@
 
 import { bieuTuong } from './Bieu_Tuong.js';
 import { API_BASE, api } from './Goi_API.js';
+import { toast } from './Hop_Thoai.js';
 
 const DIEU_HUONG = [
   { khoa: 'trang-chinh', nhan: 'Tổng quan', href: 'Trang_Chinh.html', icon: 'tong_quan' },
@@ -76,7 +77,8 @@ function navVaiTro() {
     </div>`;
 
   const lienKet = LIEN_KET_HE_THONG.map((muc) => `
-    <a class="nav-link" href="${muc.href}" data-tip="${muc.nhan}">
+    <a class="nav-link" href="${muc.href}" data-tip="${muc.nhan}"
+       data-ui-open-confirm data-ui-open-title="Mở ${muc.nhan}">
       ${bieuTuong(muc.icon, 18, 'nav-icon')}
       <span class="nav-text">${muc.nhan}</span>
     </a>`).join('');
@@ -330,15 +332,14 @@ function khoiTaoThongBao() {
   const preview = center?.querySelector('[data-notification-preview]');
   const previewCount = center?.querySelector('[data-notification-preview-count]');
   const previewList = center?.querySelector('[data-notification-preview-list]');
-  const toastRegion = document.querySelector('[data-notification-toast-region]');
-  if (!center || !trigger || !badge || !bell || !preview || !previewList || !toastRegion) return;
+  if (!center || !trigger || !badge || !bell || !preview || !previewList) return;
 
   let hasSnapshot = false;
   let isLoading = false;
   let pendingRefresh = false;
   let prevUnread = null;
   let knownIds = new Set();
-  let toastTimer = null;
+  let activeAlertToast = null;
 
   const setPreviewOpen = (open) => {
     preview.hidden = !open;
@@ -356,61 +357,19 @@ function khoiTaoThongBao() {
     badge.addEventListener('animationend', () => badge.classList.remove('is-bumping'), { once: true });
   };
   const showToast = (thongBao, total) => {
-    if (toastTimer) clearTimeout(toastTimer);
-    toastRegion.replaceChildren();
-
-    const toast = document.createElement('section');
-    toast.className = 'notification-toast';
-    toast.setAttribute('role', 'alert');
-    toast.setAttribute('aria-atomic', 'true');
-
-    const header = document.createElement('div');
-    header.className = 'notification-toast__head';
-    const title = document.createElement('strong');
-    title.textContent = total > 1 ? `${total} cảnh báo quan trọng mới` : (thongBao.title || 'Cảnh báo hệ thống');
-    const time = document.createElement('time');
-    time.textContent = dinhDangLucThongBao(thongBao.created_at);
-    header.append(title, time);
-
-    const message = document.createElement('p');
-    message.textContent = thongBao.message || 'Có sự kiện quan trọng cần kiểm tra.';
-    const actions = document.createElement('div');
-    actions.className = 'notification-toast__actions';
-    const link = document.createElement('a');
-    link.href = 'Thong_Bao.html';
-    link.textContent = 'Xem thông báo';
-    const close = document.createElement('button');
-    close.type = 'button';
-    close.className = 'notification-toast__close';
-    close.setAttribute('aria-label', 'Đóng thông báo nổi');
-    close.textContent = 'Đóng';
-    actions.append(link, close);
-    toast.append(header, message, actions);
-    toastRegion.append(toast);
-
-    const dismiss = () => {
-      toast.classList.add('is-leaving');
-      window.setTimeout(() => toast.remove(), 180);
-    };
-    const startTimer = () => {
-      if (toastTimer) clearTimeout(toastTimer);
-      toastTimer = window.setTimeout(dismiss, 8000);
-    };
-    close.addEventListener('click', () => {
-      if (toastTimer) clearTimeout(toastTimer);
-      toast.remove();
+    if (activeAlertToast) activeAlertToast.close();
+    const title = total > 1
+      ? `${total} cảnh báo quan trọng mới`
+      : (thongBao.title || 'Cảnh báo hệ thống');
+    const timeText = dinhDangLucThongBao(thongBao.created_at);
+    const bodyText = (thongBao.message || 'Có sự kiện quan trọng cần kiểm tra.') +
+      (timeText ? ` · ${timeText}` : '');
+    activeAlertToast = toast(bodyText, {
+      variant: 'danger',
+      title,
+      duration: 8000,
+      actions: [{ label: 'Xem thông báo', href: 'Thong_Bao.html' }],
     });
-    toast.addEventListener('pointerenter', () => {
-      if (toastTimer) clearTimeout(toastTimer);
-    });
-    toast.addEventListener('pointerleave', startTimer);
-    toast.addEventListener('focusin', () => {
-      if (toastTimer) clearTimeout(toastTimer);
-    });
-    toast.addEventListener('focusout', (event) => {
-      if (!toast.contains(event.relatedTarget)) startTimer();
-    });
-    startTimer();
   };
   const renderPreview = (items, unread) => {
     previewCount.textContent = unread

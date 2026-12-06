@@ -274,19 +274,39 @@
     bar.style.transform = `translateX(${active.offsetLeft}px)`;
   }
 
-  let toastTimer = null;
-  function toast(msg) {
-    const el = $('#toast');
-    const textEl = el?.querySelector('.toast-message');
-    if (!el || !textEl) return;
-    textEl.textContent = msg;
-    el.classList.remove('leaving');
-    el.classList.add('show');
-    window.clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(() => {
-      el.classList.add('leaving');
-      window.setTimeout(() => el.classList.remove('show', 'leaving'), 180);
-    }, 3600);
+  function openModal(dlg) {
+    if (!dlg) return;
+    if (window.UiModal) {
+      window.UiModal.show(dlg);
+    } else if (!dlg.open) {
+      dlg.showModal();
+    }
+  }
+
+  function closeModal(dlg) {
+    if (!dlg) return;
+    if (window.UiModal) {
+      window.UiModal.hide(dlg);
+    } else if (dlg.open) {
+      dlg.close();
+    }
+  }
+
+  function toast(msg, opts = {}) {
+    if (window.UiModal) {
+      window.UiModal.toast(msg, { variant: opts.variant || 'success', ...opts });
+      return;
+    }
+    console.info('[toast]', msg);
+  }
+
+  function alertError(err, title = 'Không thực hiện được thao tác') {
+    const message = err?.message || String(err || 'Đã xảy ra lỗi không xác định.');
+    if (window.UiModal) {
+      window.UiModal.alert({ title, message, variant: 'danger' });
+      return;
+    }
+    toast(message, { variant: 'danger' });
   }
 
   async function api(path, options = {}) {
@@ -523,7 +543,7 @@
     const dlg = $('#product-dialog');
     const box = $('#product-detail');
     if (!dlg || !box) return;
-    if (!dlg.open) dlg.showModal();
+    openModal(dlg);
     box.innerHTML = '<div class="no-data" style="margin:24px">Đang tải thông tin Shop, sản phẩm và bộ lọc Học máy…</div>';
 
     const qs = new URLSearchParams({
@@ -743,7 +763,7 @@
     const dlg = $('#all-reviews-dialog');
     const body = $('#all-reviews-body');
     if (!dlg || !body) return;
-    if (!dlg.open) dlg.showModal();
+    openModal(dlg);
 
     if (resetPage) {
       state.allReviewsPager.page = 1;
@@ -857,7 +877,7 @@
     const dlg = $('#customer-history-dialog');
     const body = $('#customer-history-body');
     if (!dlg || !body) return;
-    if (!dlg.open) dlg.showModal();
+    openModal(dlg);
 
     if (resetPage) {
       state.customerPager.page = 1;
@@ -1130,21 +1150,20 @@
     $('#auth-title').textContent = mode === 'register' ? 'Tạo tài khoản mới' : 'Đăng nhập';
     $('#register-name-wrap')?.classList.toggle('hidden', mode !== 'register');
     $('#auth-mode').textContent = mode === 'register' ? 'Đã có tài khoản? Đăng nhập' : 'Tạo tài khoản khách hàng mới';
-    if (!dlg.open) dlg.showModal();
+    openModal(dlg);
   }
 
   function bindEvents() {
     window.addEventListener('resize', syncTopNavIndicator);
-    $('#toast-close')?.addEventListener('click', () => $('#toast')?.classList.remove('show'));
 
     $('#search-form')?.addEventListener('submit', (e) => {
       e.preventDefault();
-      loadProducts().catch((err) => toast(err.message));
+      loadProducts().catch((err) => alertError(err, 'Không tìm được sản phẩm'));
     });
 
     ['#rating-basis', '#shop-filter', '#category', '#sort'].forEach((sel) => {
       $(sel)?.addEventListener('change', () => {
-        loadProducts().catch((err) => toast(err.message));
+        loadProducts().catch((err) => alertError(err, 'Không lọc được sản phẩm'));
       });
     });
 
@@ -1157,7 +1176,7 @@
       if ($('#min-price')) $('#min-price').value = '';
       if ($('#max-price')) $('#max-price').value = '';
       if ($('#min-rating')) $('#min-rating').value = '0';
-      loadProducts().catch((err) => toast(err.message));
+      loadProducts().catch((err) => alertError(err, 'Không tải lại được danh sách'));
     });
 
     $('#account-button')?.addEventListener('click', (e) => {
@@ -1188,13 +1207,13 @@
         state.token = res.token;
         localStorage.setItem(TOKEN_KEY, res.token);
         state.user = res.user;
-        $('#auth-dialog')?.close();
+        closeModal($('#auth-dialog'));
         updateAccountUi();
         toast(`Xin chào ${res.user.display_name}! Đã kết nối ví ${shortHex(res.user.wallet_address, 8, 4)}.`);
         await loadProducts();
         if (state.activeView === 'orders') await loadOrdersOrFavorites();
       } catch (err) {
-        toast(err.message);
+        alertError(err, state.authMode === 'register' ? 'Đăng ký không thành công' : 'Đăng nhập không thành công');
       }
     });
 
@@ -1209,7 +1228,7 @@
             content: $('#review-content').value.trim(),
           }),
         });
-        $('#review-dialog')?.close();
+        closeModal($('#review-dialog'));
         $('#review-content').value = '';
         toast(res.message || 'Đã gửi review thành công!');
         if (state.activeView === 'orders') await loadOrdersOrFavorites();
@@ -1218,7 +1237,7 @@
         }
         await loadProducts();
       } catch (err) {
-        toast(err.message);
+        alertError(err, 'Không gửi được bài đánh giá');
       }
     });
 
@@ -1232,11 +1251,11 @@
             reason: $('#complaint-reason').value.trim(),
           }),
         });
-        $('#complaint-dialog')?.close();
+        closeModal($('#complaint-dialog'));
         $('#complaint-reason').value = '';
         toast('Đã gửi Report tới Admin kèm bằng chứng Hash để phê duyệt!');
       } catch (err) {
-        toast(err.message);
+        alertError(err, 'Không gửi được Report');
       }
     });
 
@@ -1248,7 +1267,7 @@
       const input = jumpForm.querySelector('[data-page-jump]');
       const max = Math.max(1, Number(input?.dataset.max) || 1);
       const target = Math.min(max, Math.max(1, Number(input?.value) || 1));
-      handlePagerNavigate(owner, target).catch((err) => toast(err.message));
+      handlePagerNavigate(owner, target).catch((err) => alertError(err));
     });
 
     document.addEventListener('change', (e) => {
@@ -1270,12 +1289,12 @@
         state.allReviewsPager.size = newSize;
         state.allReviewsPager.page = 1;
         state.allReviewsPager.direction = 'next';
-        openAllReviewsDialog(state.currentProductId, false, true).catch((err) => toast(err.message));
+        openAllReviewsDialog(state.currentProductId, false, true).catch((err) => alertError(err));
       } else if (owner === 'store-customer' && state.currentCustomerId) {
         state.customerPager.size = newSize;
         state.customerPager.page = 1;
         state.customerPager.direction = 'next';
-        openCustomerHistoryDialog(state.currentCustomerId, false, true).catch((err) => toast(err.message));
+        openCustomerHistoryDialog(state.currentCustomerId, false, true).catch((err) => alertError(err));
       }
     });
 
@@ -1290,13 +1309,13 @@
       if (pgBtn && !pgBtn.disabled) {
         if (e.detail > 0) pgBtn.blur();
         const owner = pgBtn.dataset.pgOwner || pgBtn.closest('.pagination-unified')?.dataset.pgKey || '';
-        await handlePagerNavigate(owner, Number(pgBtn.dataset.trang) || 1).catch((err) => toast(err.message));
+        await handlePagerNavigate(owner, Number(pgBtn.dataset.trang) || 1).catch((err) => alertError(err));
         return;
       }
 
       const closeBtn = e.target.closest('[data-close]');
       if (closeBtn) {
-        $(`#${closeBtn.dataset.close}`)?.close();
+        closeModal($(`#${closeBtn.dataset.close}`));
         return;
       }
 
@@ -1322,7 +1341,7 @@
         state.orderPager.page = 1;
         state.orderPager.direction = 'next';
         $$('[data-order-tab]').forEach((b) => b.classList.toggle('selected', b === orderTabBtn));
-        loadOrdersOrFavorites().catch((err) => toast(err.message));
+        loadOrdersOrFavorites().catch((err) => alertError(err));
         return;
       }
 
@@ -1336,15 +1355,20 @@
           state.token = '';
           state.user = null;
           updateAccountUi();
-          toast('Đã đăng xuất tài khoản.');
+          toast('Đã đăng xuất tài khoản.', { variant: 'info' });
           loadProducts().catch(() => {});
           if (state.activeView === 'orders') loadOrdersOrFavorites().catch(() => {});
         } else if (act === 'my-orders') {
           switchView('orders');
         } else if (act === 'my-profile' && state.user) {
-          openCustomerHistoryDialog(state.user.id, true, false).catch((err) => toast(err.message));
+          openCustomerHistoryDialog(state.user.id, true, false).catch((err) => alertError(err));
         } else if (act === 'open-admin') {
-          window.location.href = '/BlockChain_Luu_Ket_Qua_Phan_Loai_Review/roles/admin/index.html';
+          const adminUrl = '/BlockChain_Luu_Ket_Qua_Phan_Loai_Review/roles/admin/index.html';
+          if (window.UiModal) {
+            window.UiModal.confirmNavigate(adminUrl, { title: 'Mở Bảng Quản trị ML' });
+          } else {
+            window.location.href = adminUrl;
+          }
         }
         return;
       }
@@ -1375,29 +1399,29 @@
             await loadOrdersOrFavorites();
           }
         } catch (err) {
-          toast(err.message);
+          alertError(err, 'Không cập nhật được danh sách yêu thích');
         }
         return;
       }
 
       const openProd = e.target.closest('[data-open-product]');
       if (openProd) {
-        openProductModal(Number(openProd.dataset.openProduct), 'useful', 'all').catch((err) => toast(err.message));
+        openProductModal(Number(openProd.dataset.openProduct), 'useful', 'all').catch((err) => alertError(err, 'Không mở được chi tiết sản phẩm'));
         return;
       }
 
       const jumpProd = e.target.closest('[data-jump-product]');
       if (jumpProd) {
-        $('#customer-history-dialog')?.close();
-        $('#all-reviews-dialog')?.close();
-        openProductModal(Number(jumpProd.dataset.jumpProduct), 'useful', 'all').catch((err) => toast(err.message));
+        closeModal($('#customer-history-dialog'));
+        closeModal($('#all-reviews-dialog'));
+        openProductModal(Number(jumpProd.dataset.jumpProduct), 'useful', 'all').catch((err) => alertError(err, 'Không mở được chi tiết sản phẩm'));
         return;
       }
 
       const buyBtn = e.target.closest('[data-buy-product]');
       if (buyBtn) {
         if (!state.user) {
-          toast('Vui lòng đăng nhập để đặt mua sản phẩm.');
+          toast('Vui lòng đăng nhập để đặt mua sản phẩm.', { variant: 'info' });
           openAuthDialog('login');
           return;
         }
@@ -1406,11 +1430,11 @@
             method: 'POST',
             body: JSON.stringify({ product_id: Number(buyBtn.dataset.buyProduct), quantity: 1 }),
           });
-          $('#product-dialog')?.close();
+          closeModal($('#product-dialog'));
           toast(`Đã đặt đơn #${res.order_id}! Bấm "Xác nhận đã nhận hàng" để trải nghiệm viết review.`);
           switchView('orders');
         } catch (err) {
-          toast(err.message);
+          alertError(err, 'Không đặt được đơn hàng');
         }
         return;
       }
@@ -1425,7 +1449,7 @@
           toast('Đã xác nhận nhận hàng! Bây giờ bạn có thể viết bài đánh giá cho sản phẩm.');
           await loadOrdersOrFavorites();
         } catch (err) {
-          toast(err.message);
+          alertError(err, 'Không xác nhận được đơn hàng');
         }
         return;
       }
@@ -1437,26 +1461,26 @@
           return;
         }
         $('#review-order-item').value = writeRev.dataset.writeReview;
-        $('#review-dialog')?.showModal();
+        openModal($('#review-dialog'));
         return;
       }
 
       const reportBtn = e.target.closest('[data-report-review]');
       if (reportBtn) {
         if (!state.user) {
-          toast('Vui lòng đăng nhập để gửi Report tới Admin.');
+          toast('Vui lòng đăng nhập để gửi Report tới Admin.', { variant: 'info' });
           openAuthDialog('login');
           return;
         }
         $('#complaint-review-id').value = reportBtn.dataset.reportReview;
-        $('#complaint-dialog')?.showModal();
+        openModal($('#complaint-dialog'));
         return;
       }
 
       const detailModeBtn = e.target.closest('[data-detail-mode]');
       if (detailModeBtn && state.currentProductId) {
         if (e.detail > 0) detailModeBtn.blur();
-        openProductModal(state.currentProductId, detailModeBtn.dataset.detailMode, 'all').catch((err) => toast(err.message));
+        openProductModal(state.currentProductId, detailModeBtn.dataset.detailMode, 'all').catch((err) => alertError(err));
         return;
       }
 
@@ -1465,13 +1489,13 @@
         if (e.detail > 0) detailStarBtn.blur();
         const clicked = detailStarBtn.dataset.detailStar;
         const nextStar = String(state.detailStar) === String(clicked) ? 'all' : clicked;
-        openProductModal(state.currentProductId, state.detailFilterMode, nextStar).catch((err) => toast(err.message));
+        openProductModal(state.currentProductId, state.detailFilterMode, nextStar).catch((err) => alertError(err));
         return;
       }
 
       const openAllBtn = e.target.closest('[data-open-all-reviews]');
       if (openAllBtn) {
-        openAllReviewsDialog(Number(openAllBtn.dataset.openAllReviews), true, false).catch((err) => toast(err.message));
+        openAllReviewsDialog(Number(openAllBtn.dataset.openAllReviews), true, false).catch((err) => alertError(err));
         return;
       }
 
@@ -1480,7 +1504,7 @@
         if (e.detail > 0) allModalMode.blur();
         state.detailFilterMode = allModalMode.dataset.allmodalMode;
         state.detailStar = 'all';
-        openAllReviewsDialog(state.currentProductId, true, true).catch((err) => toast(err.message));
+        openAllReviewsDialog(state.currentProductId, true, true).catch((err) => alertError(err));
         if ($('#product-dialog')?.open) {
           openProductModal(state.currentProductId, state.detailFilterMode, state.detailStar).catch(() => {});
         }
@@ -1491,13 +1515,13 @@
       if (allModalStar && state.currentProductId) {
         if (e.detail > 0) allModalStar.blur();
         state.detailStar = allModalStar.dataset.allmodalStar;
-        openAllReviewsDialog(state.currentProductId, true, true).catch((err) => toast(err.message));
+        openAllReviewsDialog(state.currentProductId, true, true).catch((err) => alertError(err));
         return;
       }
 
       const openCust = e.target.closest('[data-open-customer]');
       if (openCust && openCust.dataset.openCustomer) {
-        openCustomerHistoryDialog(Number(openCust.dataset.openCustomer), true, false).catch((err) => toast(err.message));
+        openCustomerHistoryDialog(Number(openCust.dataset.openCustomer), true, false).catch((err) => alertError(err));
       }
     });
   }
@@ -1519,7 +1543,7 @@
     } catch (err) {
       const statusDot = $('#db-status');
       if (statusDot) statusDot.textContent = 'Mất kết nối API';
-      toast(err.message);
+      alertError(err, 'Không kết nối được dữ liệu Sàn giả lập');
     }
   }
 

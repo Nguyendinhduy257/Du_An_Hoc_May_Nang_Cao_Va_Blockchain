@@ -83,14 +83,17 @@ def get_settings():
     }
 
 
-def connect():
+def connect(timeout=None):
     """
     Mở kết nối tới PostgreSQL, có thử lại.
 
     Thử lại vì container Docker vừa bật có thể mất vài giây mới nhận kết nối.
     Nếu chỉ thử một lần, script sẽ báo lỗi oan ngay sau docker compose up.
+    Tham số timeout (giây) áp dụng cho socket của pg8000; các tác vụ nền xử lý
+    hàng chục nghìn dòng có thể truyền timeout lớn hơn mặc định 10 giây.
     """
     settings = get_settings()
+    socket_timeout = DB_CONNECT_TIMEOUT_SECONDS if timeout is None else timeout
     last_error = None
 
     for attempt in range(1, DB_CONNECT_ATTEMPTS + 1):
@@ -101,7 +104,7 @@ def connect():
                 host=settings["host"],
                 port=settings["port"],
                 database=settings["database"],
-                timeout=DB_CONNECT_TIMEOUT_SECONDS,
+                timeout=socket_timeout,
             )
         except Exception as error:  # pg8000 ném nhiều loại lỗi khác nhau
             last_error = error

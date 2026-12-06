@@ -881,7 +881,9 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .drawer-backdrop {
   position: absolute;
   inset: 0;
-  background: rgba(10, 15, 13, 0.62);
+  background: rgba(10, 16, 24, 0.5);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
   opacity: 0;
   transition: opacity 0.2s ease;
 }
@@ -890,7 +892,9 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .drawer.is-open .drawer-backdrop { opacity: 1; }
 
 body:has(.modal.is-open) .sidebar,
-body:has(.drawer.is-open) .sidebar {
+body:has(.drawer.is-open) .sidebar,
+body:has(.ui-overlay) .sidebar,
+body:has(dialog.ui-modal[open]) .sidebar {
   filter: brightness(0.38) saturate(0.65);
 }
 

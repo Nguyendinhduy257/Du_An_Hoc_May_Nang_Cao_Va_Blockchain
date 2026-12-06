@@ -41,6 +41,8 @@
       document.documentElement.setAttribute("data-sidebar", sidebar);
     })();
   </script>
+  <link rel="stylesheet" href="ui_modal.css">
+  <script src="ui_modal.js"></script>
 </head>
 <body class="viz-page">
 
@@ -70,6 +72,7 @@
       <div class="menu-divider" role="separator"></div>
 
       <a class="menu-item" id="menu-blockchain" href="/BlockChain_Luu_Ket_Qua_Phan_Loai_Review/Trang_Chinh.html"
+         data-ui-open-confirm data-ui-open-title="Mở Ứng dụng lưu vết Blockchain"
          title="Ứng dụng lưu vết Blockchain">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
           <path d="M12 3 4 7v5c0 5 3.4 8.5 8 9 4.6-.5 8-4 8-9V7l-8-4Zm-3 9 2 2 4-4"></path>
@@ -78,6 +81,7 @@
       </a>
 
       <a class="menu-item" id="menu-admin" href="/BlockChain_Luu_Ket_Qua_Phan_Loai_Review/roles/admin/index.html"
+         data-ui-open-confirm data-ui-open-title="Mở Quản trị sàn &amp; Duyệt ML"
          title="Quản trị sàn &amp; Duyệt ML">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
           <path d="M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
@@ -86,6 +90,7 @@
       </a>
 
       <a class="menu-item" id="menu-marketplace" href="/marketplace/"
+         data-ui-open-confirm data-ui-open-title="Mở Sàn giả lập review"
          title="Sàn giả lập review">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
           <path d="M4 9h16l-1.2 11H5.2L4 9ZM3 9l2-5h14l2 5M9 9v3a3 3 0 0 0 6 0V9"></path>

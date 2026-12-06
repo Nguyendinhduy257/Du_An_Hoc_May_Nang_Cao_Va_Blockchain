@@ -1,5 +1,5 @@
-// Service Worker: cache giao diện tĩnh để khi mất kết nối 127.0.0.1 vẫn mở/reload được trang ngoại tuyến.
-const CACHE_NAME = 'trustreview-offline-shell-v3';
+﻿// Service Worker: cache giao diện tĩnh để khi mất kết nối 127.0.0.1 vẫn mở/reload được trang ngoại tuyến.
+const CACHE_NAME = 'trustreview-offline-shell-v8';
 
 const APP_SHELL = [
   './Trang_Chinh.html',
@@ -28,6 +28,7 @@ const APP_SHELL = [
   './js/common/Dinh_Dang.js',
   './js/common/Goi_API.js',
   './js/common/Hieu_Ung.js',
+  './js/common/Hop_Thoai.js',
   './js/common/Khung_Giao_Dien.js',
   './js/common/Khung_Vai_Tro.js',
   './js/common/Phan_Trang.js',
@@ -54,6 +55,9 @@ const APP_SHELL = [
   './js/view/Nguon_Goc_View.js',
   './js/view/Xac_Minh_View.js',
   './js/view/Thong_Bao_View.js',
+  // Thư viện modal/toast dùng chung toàn dự án (phục vụ từ Web/ qua server).
+  '/ui_modal.js',
+  '/ui_modal.css',
 ];
 
 self.addEventListener('install', (event) => {

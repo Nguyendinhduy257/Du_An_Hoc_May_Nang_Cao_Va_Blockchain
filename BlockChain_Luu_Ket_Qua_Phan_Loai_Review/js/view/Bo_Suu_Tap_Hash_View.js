@@ -5,6 +5,7 @@ import { bieuTuong } from '../common/Bieu_Tuong.js';
 import { thoat, so, ngay } from '../common/Dinh_Dang.js';
 import { hienLoiBieuMau } from '../common/Bieu_Mau.js';
 import { taoThanhPhanTrang, ganVienThuoc, kichHoatChuyenTrang } from '../common/Phan_Trang.js';
+import { moDialog, dongDialog, moLop, dongLop } from '../common/Hop_Thoai.js';
 
 const LOAI_MUC_LUC = ['batch', 'dataset', 'review', 'proof', 'other'];
 
@@ -94,17 +95,18 @@ export class BoSuuTapHashView {
 
       ${noiDung}
 
-      <div class="modal" id="modalTao">
-        <div class="modal-backdrop" data-hanh-dong="dong-tao"></div>
-        <div class="modal-panel">
-          <div class="modal-head">
-            <div>
-              <h2 class="card-title" id="tieuDeModalCollection">Tạo collection</h2>
-              <p class="card-sub" id="moTaModalCollection">Lớp tổ chức trên giao diện và PostgreSQL, không tạo stack riêng trên chain.</p>
-            </div>
-            <button class="icon-btn" data-hanh-dong="dong-tao" title="Đóng">${bieuTuong('dong', 16)}</button>
+      <dialog class="ui-modal ui-modal--md" id="modalTao" aria-labelledby="tieuDeModalCollection">
+        <header class="ui-modal__head">
+          <span class="ui-modal__icon" aria-hidden="true">#</span>
+          <div class="ui-modal__titles">
+            <p class="ui-modal__eyebrow">Hash Collections</p>
+            <h2 class="ui-modal__title" id="tieuDeModalCollection">Tạo collection</h2>
+            <p class="ui-modal__sub" id="moTaModalCollection">Lớp tổ chức trên giao diện và PostgreSQL, không tạo stack riêng trên chain.</p>
           </div>
-          <form class="modal-body" data-bieu-mau="tao" data-che-do="tao" novalidate>
+          <button type="button" class="ui-modal__close" data-hanh-dong="dong-tao" aria-label="Đóng">&times;</button>
+        </header>
+        <form data-bieu-mau="tao" data-che-do="tao" novalidate>
+          <div class="ui-modal__body ui-modal__body--flush" style="display:grid;gap:14px">
             <input type="hidden" id="idCollectionSua" name="id" value="" />
             <div class="field">
               <label class="label" for="tenCollection">Tên collection</label>
@@ -112,23 +114,23 @@ export class BoSuuTapHashView {
             </div>
             <div class="field">
               <label class="label" for="mucDichCollection">Loại bộ sưu tập (kind)</label>
-                <select class="select" id="mucDichCollection" name="purpose">
-                  <option value="">Chưa phân loại</option>
-                  ${LOAI_MUC_LUC.map((loai) => `<option value="${loai}">${loai}</option>`).join('')}
-                </select>
+              <select class="select" id="mucDichCollection" name="purpose">
+                <option value="">Chưa phân loại</option>
+                ${LOAI_MUC_LUC.map((loai) => `<option value="${loai}">${loai}</option>`).join('')}
+              </select>
             </div>
             <div class="field">
               <label class="label" for="moTaCollection">Mô tả</label>
               <textarea class="textarea" id="moTaCollection" name="description" rows="3" placeholder="Ghi chú ngắn về nội dung collection"></textarea>
             </div>
             <p class="form-error" data-loi="tao" hidden></p>
-            <div class="form-actions">
-              <button type="button" class="btn" data-hanh-dong="dong-tao">Hủy</button>
-              <button type="submit" class="btn btn-primary" id="nutLuuCollection">Tạo collection</button>
-            </div>
-          </form>
-        </div>
-      </div>
+          </div>
+          <footer class="ui-modal__foot">
+            <button type="button" class="ui-btn ui-btn--ghost" data-hanh-dong="dong-tao">Hủy</button>
+            <button type="submit" class="ui-btn ui-btn--primary" id="nutLuuCollection">Tạo collection</button>
+          </footer>
+        </form>
+      </dialog>
 
       <div class="drawer" id="drawerChiTiet"></div>`;
   }
@@ -180,15 +182,15 @@ export class BoSuuTapHashView {
       : 'Lớp tổ chức trên giao diện và PostgreSQL, không tạo stack riêng trên chain.';
     if (nut) nut.textContent = sua ? 'Lưu thay đổi' : 'Tạo collection';
     this.hienLoiForm('tao', '');
-    modal.classList.add('is-open');
-    document.getElementById('tenCollection')?.focus();
+    moDialog(modal);
+    window.requestAnimationFrame(() => document.getElementById('tenCollection')?.focus());
   }
 
   dongFormTao() {
     const modal = document.getElementById('modalTao');
     const form = modal?.querySelector('[data-bieu-mau="tao"]');
     if (!modal) return;
-    modal.classList.remove('is-open');
+    dongDialog(modal);
     if (form) {
       form.reset();
       form.dataset.cheDo = 'tao';
@@ -204,16 +206,19 @@ export class BoSuuTapHashView {
   moDrawer() {
     const drawer = document.getElementById('drawerChiTiet');
     if (!drawer) return;
-    // Ép trình duyệt ghi nhận trạng thái đóng trước, để panel trượt vào thay vì hiện sẵn.
     void drawer.offsetWidth;
     drawer.classList.add('is-open');
+    moLop(drawer, {
+      key: 'drawer-hash',
+      dismiss: () => drawer.querySelector('[data-hanh-dong="dong-chi-tiet"]')?.click(),
+    });
   }
 
   dongDrawer() {
     const drawer = document.getElementById('drawerChiTiet');
     if (!drawer) return;
     drawer.classList.remove('is-open');
-    // Chờ hiệu ứng trượt ra xong rồi mới xóa nội dung.
+    dongLop(drawer, { key: 'drawer-hash' });
     setTimeout(() => {
       if (!drawer.classList.contains('is-open')) drawer.innerHTML = '';
     }, 320);

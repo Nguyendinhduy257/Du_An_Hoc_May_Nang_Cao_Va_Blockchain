@@ -4,6 +4,7 @@
 import { bieuTuong } from '../common/Bieu_Tuong.js';
 import { thoat, so, thoiDiem, rutGonHash } from '../common/Dinh_Dang.js';
 import { taoThanhPhanTrang, ganVienThuoc } from '../common/Phan_Trang.js';
+import { moLop, dongLop } from '../common/Hop_Thoai.js';
 
 const TEN_HANH_DONG = {
   created: 'Tạo bản ghi',
@@ -300,12 +301,17 @@ export class NguonGocView {
     if (!drawer) return;
     void drawer.offsetWidth;
     drawer.classList.add('is-open');
+    moLop(drawer, {
+      key: 'drawer-provenance',
+      dismiss: () => drawer.querySelector('[data-hanh-dong="dong-nguon"]')?.click(),
+    });
   }
 
   dongDrawer() {
     const drawer = document.getElementById('drawerNguonGoc');
     if (!drawer) return;
     drawer.classList.remove('is-open');
+    dongLop(drawer, { key: 'drawer-provenance' });
     setTimeout(() => {
       if (!drawer.classList.contains('is-open')) drawer.innerHTML = '';
     }, 320);

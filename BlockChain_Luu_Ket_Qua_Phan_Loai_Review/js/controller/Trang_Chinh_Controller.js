@@ -25,7 +25,7 @@ export class TrangChinhController {
       if(act==='all-category'){this.danhMucMoRong=!this.danhMucMoRong;this.view.render(this.state());return;}
       if(act==='more-review'){this.soReview+=10;this.reviewMoRong=false;await this.taiReviewThem();this.view.render(this.state());return;}
       if(act==='all-review'){this.reviewMoRong=!this.reviewMoRong;this.soReview=this.reviewMoRong?(this.duLieu.flagged_total||this.duLieu.flagged_reviews.length):10;if(this.reviewMoRong)await this.taiTatCaReview();this.view.render(this.state());return;}
-      if(e.target.closest('[data-modal-close]')){this.modalState=null;this.view.render(this.state());return;}
+      if(e.target.closest('[data-modal-close]')){this.modalState=null;this.view.dongModal();return;}
       const page=e.target.closest('[data-modal-page]'); if(page&&this.modalState){this.modalState.offset=Math.max(0,this.modalState.offset+(page.dataset.modalPage==='next'?10:-10));await this.taiModal();return;}
       const pageButton=e.target.closest('[data-dashboard-modal] [data-trang]');
       if(pageButton&&this.modalState){
@@ -52,14 +52,6 @@ export class TrangChinhController {
       const target=Math.max(1,Math.min(Number(input?.dataset.max)||1,Number(input?.value)||1));
       this.modalState.direction=target>Math.floor(this.modalState.offset/this.modalState.limit)+1?'next':'prev';
       this.modalState.offset=(target-1)*this.modalState.limit;
-      await this.taiModal();
-    });
-    app.addEventListener('change', async e => {
-      const sizeSel = e.target.closest('[data-dashboard-modal] [data-pg-size]');
-      if (!sizeSel || !this.modalState) return;
-      this.modalState.limit = Math.max(1, Number(sizeSel.value) || 10);
-      this.modalState.offset = 0;
-      this.modalState.direction = 'next';
       await this.taiModal();
     });
     app.addEventListener('keydown',e=>{const row=e.target.closest('tr[data-modal-type]');if(row&&(e.key==='Enter'||e.key===' ')){e.preventDefault();row.click();}});

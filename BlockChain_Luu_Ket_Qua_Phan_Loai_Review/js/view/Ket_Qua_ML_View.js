@@ -4,6 +4,7 @@
 import { bieuTuong } from '../common/Bieu_Tuong.js';
 import { thoat, so, thoiDiem, rutGonHash } from '../common/Dinh_Dang.js';
 import { taoThanhPhanTrang, ganVienThuoc, kichHoatChuyenTrang } from '../common/Phan_Trang.js';
+import { moLop, dongLop } from '../common/Hop_Thoai.js';
 
 function docLo(muc) {
   return {
@@ -391,15 +392,19 @@ export class KetQuaMLView {
   moDrawer() {
     const drawer = document.getElementById('drawerKetQua');
     if (!drawer) return;
-    // Ép trình duyệt ghi nhận trạng thái đóng trước, để panel trượt vào thay vì hiện sẵn.
     void drawer.offsetWidth;
     drawer.classList.add('is-open');
+    moLop(drawer, {
+      key: 'drawer-ml',
+      dismiss: () => drawer.querySelector('[data-hanh-dong="dong-lo"]')?.click(),
+    });
   }
 
   dongDrawer() {
     const drawer = document.getElementById('drawerKetQua');
     if (!drawer) return;
     drawer.classList.remove('is-open');
+    dongLop(drawer, { key: 'drawer-ml' });
     setTimeout(() => {
       if (!drawer.classList.contains('is-open')) drawer.innerHTML = '';
     }, 320);
