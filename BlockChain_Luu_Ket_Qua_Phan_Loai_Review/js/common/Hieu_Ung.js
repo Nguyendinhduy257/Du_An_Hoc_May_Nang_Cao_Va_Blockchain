@@ -312,6 +312,179 @@ function ganXuLyFocusMenu() {
   });
 }
 
+const NAV_STACK_KEY = 'trustreview_nav_stack_v1';
+const NAV_BACK_FLAG = 'trustreview_nav_backing_v1';
+
+function chuanHoaUrlDieuHuong(rawUrl) {
+  try {
+    const u = new URL(rawUrl || window.location.href, window.location.href);
+    return `${u.pathname}${u.search}${u.hash}`;
+  } catch (_e) {
+    return `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  }
+}
+
+function laUrlTrangGocTongQuan(urlPath) {
+  const pathOnly = String(urlPath || '').split('?')[0].split('#')[0];
+  return /(?:^|\/)Trang_Chinh\.html$/i.test(pathOnly);
+}
+
+function docNganXepDieuHuong() {
+  try {
+    const parsed = JSON.parse(sessionStorage.getItem(NAV_STACK_KEY) || '[]');
+    return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string' && x) : [];
+  } catch (_e) {
+    return [];
+  }
+}
+
+function luuNganXepDieuHuong(stack) {
+  try {
+    sessionStorage.setItem(NAV_STACK_KEY, JSON.stringify(stack.slice(-40)));
+  } catch (_e) {
+    /* ignore storage quota */
+  }
+}
+
+function ghiNhanTrangHienTaiVaoNganXep(rootUrl) {
+  const current = chuanHoaUrlDieuHuong(window.location.href);
+  const rootNorm = chuanHoaUrlDieuHuong(rootUrl);
+
+  if (laUrlTrangGocTongQuan(current)) {
+    luuNganXepDieuHuong([current]);
+    sessionStorage.removeItem(NAV_BACK_FLAG);
+    return [current];
+  }
+
+  const isBacking = sessionStorage.getItem(NAV_BACK_FLAG) === '1';
+  sessionStorage.removeItem(NAV_BACK_FLAG);
+
+  let stack = docNganXepDieuHuong();
+  if (isBacking) {
+    if (!stack.length) stack = [rootNorm, current];
+    return stack;
+  }
+
+  if (!stack.length) {
+    stack = [rootNorm];
+  }
+  if (stack[stack.length - 1] !== current) {
+    stack.push(current);
+  }
+  luuNganXepDieuHuong(stack);
+  return stack;
+}
+
+export function taoNutQuayLaiSidebar({
+  isRoot = false,
+  backHref = 'Trang_Chinh.html',
+  backLabel = 'Quay lại bước trước',
+  disabledTitle = 'Đang ở trang chủ gốc (Tổng quan)',
+  disabledReason = 'Bạn đang đứng ở trang gốc nên không thể quay lại thêm nữa.',
+} = {}) {
+  const safeHref = String(backHref).replace(/"/g, '&quot;');
+  const safeLabel = String(backLabel).replace(/"/g, '&quot;');
+  return `
+    <span class="sidebar-edge-back-wrap${isRoot ? ' is-disabled-wrap' : ''}">
+      <button type="button"
+              class="sidebar-edge-back"
+              data-sidebar-back
+              data-back-href="${safeHref}"
+              ${isRoot ? 'disabled aria-disabled="true"' : ''}
+              aria-label="${isRoot ? disabledTitle : safeLabel}"
+              title="${isRoot ? '' : safeLabel}">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor"
+             stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M19 12H5M11 6l-6 6 6 6"></path>
+        </svg>
+      </button>
+      ${isRoot ? `
+        <span class="sidebar-edge-popover" role="tooltip">
+          <span class="sidebar-edge-popover__icon" aria-hidden="true">i</span>
+          <span class="sidebar-edge-popover__text">
+            <strong>${disabledTitle}</strong>
+            <span>${disabledReason}</span>
+          </span>
+        </span>
+      ` : ''}
+    </span>`;
+}
+
+export function ganDieuHuongQuayLaiVaCanNutMoRong(anchorSelector, rootHref = 'Trang_Chinh.html') {
+  const rootNorm = chuanHoaUrlDieuHuong(rootHref);
+  ghiNhanTrangHienTaiVaoNganXep(rootNorm);
+
+  const capNhatGhiNhanTab = () => {
+    ghiNhanTrangHienTaiVaoNganXep(rootNorm);
+  };
+
+  if (!window.__trustreviewNavPatched) {
+    window.__trustreviewNavPatched = true;
+    const origReplace = history.replaceState.bind(history);
+    history.replaceState = function (...args) {
+      const res = origReplace(...args);
+      window.dispatchEvent(new CustomEvent('trustreview-url-change'));
+      return res;
+    };
+    const origPush = history.pushState.bind(history);
+    history.pushState = function (...args) {
+      const res = origPush(...args);
+      window.dispatchEvent(new CustomEvent('trustreview-url-change'));
+      return res;
+    };
+  }
+  window.addEventListener('hashchange', capNhatGhiNhanTab);
+  window.addEventListener('trustreview-url-change', capNhatGhiNhanTab);
+
+  const backBtn = document.querySelector('[data-sidebar-back]');
+  if (backBtn && !backBtn.disabled) {
+    backBtn.addEventListener('click', () => {
+      let stack = docNganXepDieuHuong();
+      const current = chuanHoaUrlDieuHuong(window.location.href);
+      if (stack.length && stack[stack.length - 1] === current) {
+        stack.pop();
+      }
+      const target = stack.length ? stack[stack.length - 1] : rootNorm;
+      luuNganXepDieuHuong(stack.length ? stack : [rootNorm]);
+      sessionStorage.setItem(NAV_BACK_FLAG, '1');
+
+      const curUrl = new URL(window.location.href);
+      const dstUrl = new URL(target, window.location.href);
+      if (curUrl.pathname === dstUrl.pathname && curUrl.search === dstUrl.search && dstUrl.hash !== curUrl.hash) {
+        if (dstUrl.hash) {
+          window.location.hash = dstUrl.hash;
+        } else {
+          window.location.href = dstUrl.href;
+        }
+        return;
+      }
+      window.location.href = dstUrl.href;
+    });
+  }
+
+  const canViTri = () => {
+    const sidebar = document.querySelector('.sidebar');
+    const toggle = sidebar?.querySelector('[data-thu-gon-sidebar]');
+    const anchor = sidebar?.querySelector(anchorSelector);
+    if (!sidebar || !toggle || !anchor) return;
+    const sRect = sidebar.getBoundingClientRect();
+    const aRect = anchor.getBoundingClientRect();
+    if (aRect.height <= 0) return;
+    const top = Math.round(aRect.top - sRect.top + (aRect.height - toggle.offsetHeight) / 2);
+    toggle.style.top = `${Math.max(64, top)}px`;
+  };
+
+  requestAnimationFrame(canViTri);
+  window.addEventListener('resize', canViTri);
+  document.querySelector('[data-thu-gon-sidebar]')?.addEventListener('click', () => {
+    window.setTimeout(canViTri, 40);
+    window.setTimeout(canViTri, 290);
+  });
+  document.querySelector('[data-toggle-group]')?.addEventListener('click', () => {
+    window.setTimeout(canViTri, 40);
+  });
+}
+
 export function khoiDongHieuUng(goc) {
   if (!goc) return;
 

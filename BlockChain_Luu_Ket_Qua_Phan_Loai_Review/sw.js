@@ -1,5 +1,5 @@
 ﻿// Service Worker: cache giao diện tĩnh để khi mất kết nối 127.0.0.1 vẫn mở/reload được trang ngoại tuyến.
-const CACHE_NAME = 'trustreview-offline-shell-v8';
+const CACHE_NAME = 'trustreview-offline-shell-v16';
 
 const APP_SHELL = [
   './Trang_Chinh.html',

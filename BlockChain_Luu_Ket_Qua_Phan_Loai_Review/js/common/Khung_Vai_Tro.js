@@ -2,6 +2,7 @@
 // Hỗ trợ sidebar thu gọn giống Khung_Giao_Dien.
 
 import { bieuTuong } from './Bieu_Tuong.js';
+import { taoNutQuayLaiSidebar, ganDieuHuongQuayLaiVaCanNutMoRong } from './Hieu_Ung.js';
 
 export const VAI_TRO = {
   owner: { ten: 'Owner', moTa: 'Chủ sở hữu hệ thống', icon: 'chu_so_huu' },
@@ -70,9 +71,11 @@ function capNhatNutThuGon(body) {
   const icon = nut?.querySelector('.sidebar-toggle-icon');
   if (!icon) return;
   const collapsed = body.classList.contains('sidebar-collapsed');
+  const label = collapsed ? 'Mở rộng menu' : 'Thu gọn menu';
   icon.className = 'fi fi-br-angle-left sidebar-toggle-icon' + (collapsed ? ' is-rotated' : '');
-  nut.setAttribute('aria-label', collapsed ? 'Mở rộng menu' : 'Thu gọn menu');
-  nut.setAttribute('title', collapsed ? 'Mở rộng menu' : 'Thu gọn menu');
+  nut.setAttribute('aria-label', label);
+  nut.setAttribute('data-toggle-tip', label);
+  nut.removeAttribute('title');
 }
 
 function ganSidebar() {
@@ -103,6 +106,11 @@ export function dungKhungVaiTro({ vaiTro, active, tieuDe, moTa }) {
           </span>
         </a>
       </div>
+      ${taoNutQuayLaiSidebar({
+        isRoot: false,
+        backHref: '../../Trang_Chinh.html',
+        backLabel: 'Quay lại bước trước (về tới Tổng quan)',
+      })}
       <button type="button" class="sidebar-edge-toggle" data-thu-gon-sidebar aria-label="Thu gọn menu" title="Thu gọn menu">
         <i class="fi fi-br-angle-left sidebar-toggle-icon"></i>
       </button>
@@ -132,6 +140,7 @@ export function dungKhungVaiTro({ vaiTro, active, tieuDe, moTa }) {
 
   document.title = `${tieuDe} · ${thongTin.ten} · TrustReview`;
   ganSidebar();
+  ganDieuHuongQuayLaiVaCanNutMoRong('.nav > .nav-link:last-of-type', '../../Trang_Chinh.html');
 }
 
 function khungCho() {

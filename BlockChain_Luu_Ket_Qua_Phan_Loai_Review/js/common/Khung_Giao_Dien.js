@@ -4,6 +4,7 @@
 import { bieuTuong } from './Bieu_Tuong.js';
 import { API_BASE, api } from './Goi_API.js';
 import { toast } from './Hop_Thoai.js';
+import { taoNutQuayLaiSidebar, ganDieuHuongQuayLaiVaCanNutMoRong } from './Hieu_Ung.js';
 
 const DIEU_HUONG = [
   { khoa: 'trang-chinh', nhan: 'Tổng quan', href: 'Trang_Chinh.html', icon: 'tong_quan' },
@@ -91,9 +92,11 @@ function capNhatNutThuGon(body) {
   const icon = nut?.querySelector('.sidebar-toggle-icon');
   if (!icon) return;
   const collapsed = body.classList.contains('sidebar-collapsed');
+  const label = collapsed ? 'Mở rộng menu' : 'Thu gọn menu';
   icon.className = 'fi fi-br-angle-left sidebar-toggle-icon' + (collapsed ? ' is-rotated' : '');
-  nut.setAttribute('aria-label', collapsed ? 'Mở rộng menu' : 'Thu gọn menu');
-  nut.setAttribute('title', collapsed ? 'Mở rộng menu' : 'Thu gọn menu');
+  nut.setAttribute('aria-label', label);
+  nut.setAttribute('data-toggle-tip', label);
+  nut.removeAttribute('title');
 }
 
 function ganSidebar() {
@@ -154,6 +157,13 @@ export function dungKhung({ active, tieuDe, moTa }) {
           </span>
         </a>
       </div>
+      ${taoNutQuayLaiSidebar({
+        isRoot: active === 'trang-chinh',
+        backHref: 'Trang_Chinh.html',
+        backLabel: 'Quay lại bước trước',
+        disabledTitle: 'Đang ở trang chủ gốc (Tổng quan)',
+        disabledReason: 'Không thể quay lại thêm vì đây là trang gốc của ứng dụng.',
+      })}
       <button type="button" class="sidebar-edge-toggle" data-thu-gon-sidebar aria-label="Thu gọn menu" title="Thu gọn menu">
         <i class="fi fi-br-angle-left sidebar-toggle-icon"></i>
       </button>
@@ -238,6 +248,7 @@ export function dungKhung({ active, tieuDe, moTa }) {
   document.body.querySelector('[data-tai-lai]').addEventListener('click', () => location.reload());
   dangKyServiceWorker();
   ganSidebar();
+  ganDieuHuongQuayLaiVaCanNutMoRong('.nav-link[href="Nguon_Goc.html"]', 'Trang_Chinh.html');
   khoiTaoBannerNgoaiTuyen();
   khoiTaoTrangThaiKetNoi();
   khoiTaoThongBao();

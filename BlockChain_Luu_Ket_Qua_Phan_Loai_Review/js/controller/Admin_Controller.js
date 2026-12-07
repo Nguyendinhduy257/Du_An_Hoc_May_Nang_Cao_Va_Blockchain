@@ -426,6 +426,128 @@ export class AdminController {
     `;
   }
 
+  getScanProposedCounts(scan) {
+    const raw = scan?.proposed_counts;
+    const fromScan = raw && typeof raw === 'object' ? raw : null;
+    const scanSum = fromScan
+      ? Object.keys(TAG_META).reduce((acc, k) => acc + Number(fromScan[k] || 0), 0)
+      : 0;
+    if (scanSum > 0) return { counts: fromScan, total: scanSum, isPendingFallback: false };
+
+    const pending = this.dashboard?.pending_proposed_counts;
+    const pendingSum = pending && typeof pending === 'object'
+      ? Object.keys(TAG_META).reduce((acc, k) => acc + Number(pending[k] || 0), 0)
+      : 0;
+    if (pendingSum > 0) return { counts: pending, total: pendingSum, isPendingFallback: true };
+    return { counts: {}, total: 0, isPendingFallback: false };
+  }
+
+  renderScanCompactSummaryHtml(scan) {
+    const { counts, total, isPendingFallback } = this.getScanProposedCounts(scan);
+    if (!total || scan?.running) return '';
+
+    const usefulCount = Number(counts.genuine || 0);
+    const usefulPct = ((usefulCount / total) * 100).toFixed(1);
+    const chipsHtml = Object.entries(TAG_META).map(([cat, info]) => {
+      const cnt = Number(counts[cat] || 0);
+      const pct = ((cnt / total) * 100).toFixed(1);
+      return `
+        <button type="button" class="admin-scan-chip ${info.tone}"
+                data-action="filter-ml-by-cat" data-category="${cat}"
+                title="Lọc danh sách chờ duyệt: ${esc(info.label)} (${cnt.toLocaleString('vi-VN')} · ${pct}%)">
+          <span class="admin-scan-chip__top">
+            <span class="admin-scan-chip__label">${esc(info.label)}</span>
+            <strong class="admin-scan-chip__val">${cnt.toLocaleString('vi-VN')}</strong>
+            <small>${pct}%</small>
+          </span>
+          <span class="admin-scan-chip__bar"><i style="width:${Math.max(cnt > 0 ? 4 : 0, Math.round((cnt / total) * 100))}%"></i></span>
+        </button>
+      `;
+    }).join('');
+
+    return `
+      <div class="admin-scan-summary" data-scan-summary>
+        <div class="admin-scan-summary__head">
+          <div class="admin-scan-summary__title">
+            <span>${isPendingFallback ? 'Tổng hợp phân loại chờ duyệt' : 'Tổng hợp phân loại vừa quét'}</span>
+            <b>${total.toLocaleString('vi-VN')} review</b>
+            <span class="admin-scan-useful-pill">Hữu ích: ${usefulCount.toLocaleString('vi-VN')} (${usefulPct}%)</span>
+          </div>
+          <button type="button" class="admin-action" data-action="open-scan-summary-modal">
+            Xem chi tiết
+          </button>
+        </div>
+        <div class="admin-scan-chips">${chipsHtml}</div>
+      </div>
+    `;
+  }
+
+  openScanSummaryModal() {
+    const scan = this.dashboard?.scan_status || {};
+    const { counts, total } = this.getScanProposedCounts(scan);
+    if (!total || !window.UiModal) return;
+
+    const usefulCount = Number(counts.genuine || 0);
+    const usefulPct = ((usefulCount / total) * 100).toFixed(1);
+    const flaggedCount = total - usefulCount;
+    const flaggedPct = ((flaggedCount / total) * 100).toFixed(1);
+
+    const rowsHtml = Object.entries(TAG_META).map(([cat, info]) => {
+      const cnt = Number(counts[cat] || 0);
+      const pct = ((cnt / total) * 100).toFixed(1);
+      const barW = Math.max(cnt > 0 ? 3 : 0, Math.round((cnt / total) * 100));
+      return `
+        <div class="admin-summary-modal-row">
+          <div class="admin-summary-modal-row__top">
+            <span class="admin-badge ${info.tone}">${esc(info.label)}</span>
+            <span class="admin-summary-modal-row__nums">
+              <b>${cnt.toLocaleString('vi-VN')}</b> review · ${pct}%
+            </span>
+          </div>
+          <div class="admin-bar-track"><div class="admin-bar-fill ${cat === 'genuine' ? '' : (cat === 'low_content' ? 'is-muted' : 'is-warn')}" style="width:${barW}%"></div></div>
+        </div>
+      `;
+    }).join('');
+
+    const handle = window.UiModal.open({
+      eyebrow: 'Tổng hợp kết quả mô hình ML',
+      title: 'Phân bổ 5 lớp phân loại sau quét sàn',
+      subtitle: `Tổng cộng ${total.toLocaleString('vi-VN')} bài review đã được mô hình phân loại`,
+      size: 'md',
+      icon: '∑',
+      html: `
+        <div class="admin-summary-modal-kpis">
+          <div class="admin-summary-modal-kpi is-ok">
+            <small>Review thật · Hữu ích</small>
+            <strong>${usefulCount.toLocaleString('vi-VN')}</strong>
+            <span>${usefulPct}% tổng số quét</span>
+          </div>
+          <div class="admin-summary-modal-kpi is-warn">
+            <small>Review cần lưu ý / gắn cờ</small>
+            <strong>${flaggedCount.toLocaleString('vi-VN')}</strong>
+            <span>${flaggedPct}% tổng số quét</span>
+          </div>
+        </div>
+        <div class="admin-summary-modal-list">${rowsHtml}</div>
+      `,
+      actions: [
+        { label: 'Đóng', value: 'close', variant: 'ghost' },
+        {
+          label: 'Mở danh sách duyệt',
+          value: 'approve',
+          variant: 'primary',
+          autofocus: true,
+          onClick: () => {
+            this.mlFilter.view = 'pending';
+            this.mlFilter.offset = 0;
+            this.switchTab('reviews');
+          },
+        },
+      ],
+    });
+    return handle;
+  }
+
   renderScanBannerHtml(scan) {
     if (!scan) return '<div data-scan-banner></div>';
     const pct = Math.max(0, Math.min(100, Number(scan.percent || 0)));
@@ -488,6 +610,7 @@ export class AdminController {
                 <span class="admin-progress-label">${scan.processed || 0} / ${scan.total || 0} review (${pct.toFixed(1)}%)</span>
               </div>
             ` : ''}
+            ${this.renderScanCompactSummaryHtml(scan)}
           </div>
         </div>
       </section>
@@ -805,8 +928,10 @@ export class AdminController {
         <article class="admin-card admin-span-5 ${covCollapsed ? 'is-collapsed' : ''}" data-collapsible-card="ml-coverage">
           <div class="admin-card-head admin-card-head--collapsible">
             <div class="admin-card-head__main">
-              <h3>Độ phủ sóng 5 lớp phân loại của Mô hình Học máy</h3>
-              <p class="admin-collapse-sub">
+              <h3 title="Độ phủ sóng 5 lớp phân loại của Mô hình Học máy">Độ phủ sóng 5 lớp phân loại của Mô hình Học máy</h3>
+              <p class="admin-collapse-sub" title="${covCollapsed
+                ? `Tóm tắt: ${c.approved_reviews ?? 0} đã gắn tag · ${c.pending_approval ?? 0} chờ duyệt`
+                : 'Số lượng bài review đã được Admin duyệt gắn tag chính thức và số bài đang chờ duyệt'}">
                 ${covCollapsed
                   ? `Tóm tắt: ${c.approved_reviews ?? 0} đã gắn tag · ${c.pending_approval ?? 0} chờ duyệt`
                   : 'Số lượng bài review đã được Admin duyệt gắn tag chính thức và số bài đang chờ duyệt'}
@@ -866,8 +991,10 @@ export class AdminController {
         <article class="admin-card admin-span-7 ${notCollapsed ? 'is-collapsed' : ''}" data-collapsible-card="admin-notices-card">
           <div class="admin-card-head admin-card-head--collapsible">
             <div class="admin-card-head__main">
-              <h3>Thông báo quản trị & Đường dẫn truy vấn trực tiếp</h3>
-              <p class="admin-collapse-sub">
+              <h3 title="Thông báo quản trị & Đường dẫn truy vấn trực tiếp">Thông báo quản trị & Đường dẫn truy vấn trực tiếp</h3>
+              <p class="admin-collapse-sub" title="${notCollapsed
+                ? `Tóm tắt: ${unreadCount} thông báo chưa đọc / tổng ${allNotices.length} thông báo`
+                : 'Mỗi thông báo đính kèm liên kết mở thẳng lô duyệt ML, report hoặc truy vấn nguồn gốc bài review / khách hàng'}">
                 ${notCollapsed
                   ? `Tóm tắt: ${unreadCount} thông báo chưa đọc / tổng ${allNotices.length} thông báo`
                   : 'Mỗi thông báo đính kèm liên kết mở thẳng lô duyệt ML, report hoặc truy vấn nguồn gốc bài review / khách hàng'}
@@ -1953,10 +2080,21 @@ export class AdminController {
           return;
         }
 
+        if (action === 'open-scan-summary-modal') {
+          this.openScanSummaryModal();
+          return;
+        }
+
         if (action === 'filter-ml-by-cat') {
           this.mlFilter.category = btn.dataset.category || 'all';
           this.mlFilter.offset = 0;
           this.switchTab('reviews');
+          window.requestAnimationFrame(() => {
+            this.root?.querySelector('#admin-ml-container')?.scrollIntoView({
+              behavior: 'smooth',
+              block: 'start',
+            });
+          });
           return;
         }
 

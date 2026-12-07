@@ -35,3 +35,7 @@ DuLieuDeHoc/DuLieuTho/fake-reviews-dataset.zip
 
 # File cá nhân
 /AGENTS.md
+
+# ===== Công cụ / ngữ cảnh hỗ trợ AI (chỉ dùng cục bộ) =====
+/.agents/
+/.serena/
