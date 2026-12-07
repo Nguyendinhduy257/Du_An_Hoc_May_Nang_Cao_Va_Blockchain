@@ -250,7 +250,9 @@ function ganGonSong() {
   });
 }
 
-export function capNhatVachNav() {
+const NAV_INDICATOR_KEY = 'trustreview_nav_indicator_v1';
+
+export function capNhatVachNav(animateFromStorage = false) {
   const nav = document.querySelector('.nav');
   if (!nav) return;
   const dangChon = nav.querySelector('.nav-link.is-active');
@@ -259,14 +261,54 @@ export function capNhatVachNav() {
     if (vach) vach.style.opacity = '0';
     return;
   }
+  const targetH = Math.max(dangChon.offsetHeight - 14, 14);
+  const targetY = dangChon.offsetTop + 7;
+
   if (!vach) {
     vach = document.createElement('span');
     vach.className = 'nav-indicator';
     nav.appendChild(vach);
   }
-  vach.style.opacity = '1';
-  vach.style.height = `${Math.max(dangChon.offsetHeight - 14, 14)}px`;
-  vach.style.transform = `translateY(${dangChon.offsetTop + 7}px)`;
+
+  let prev = null;
+  if (animateFromStorage) {
+    try {
+      const raw = sessionStorage.getItem(NAV_INDICATOR_KEY);
+      if (raw) prev = JSON.parse(raw);
+    } catch (_e) {}
+  }
+
+  if (animateFromStorage && prev && typeof prev.y === 'number' && Math.abs(prev.y - targetY) > 1) {
+    const prevTransition = vach.style.transition;
+    vach.style.transition = 'none';
+    vach.style.opacity = '1';
+    vach.style.height = `${prev.h || targetH}px`;
+    vach.style.transform = `translateY(${prev.y}px)`;
+    void vach.offsetWidth;
+    vach.style.transition = prevTransition;
+    requestAnimationFrame(() => {
+      vach.style.height = `${targetH}px`;
+      vach.style.transform = `translateY(${targetY}px)`;
+    });
+  } else {
+    if (animateFromStorage) {
+      const prevTransition = vach.style.transition;
+      vach.style.transition = 'none';
+      vach.style.opacity = '1';
+      vach.style.height = `${targetH}px`;
+      vach.style.transform = `translateY(${targetY}px)`;
+      void vach.offsetWidth;
+      vach.style.transition = prevTransition;
+    } else {
+      vach.style.opacity = '1';
+      vach.style.height = `${targetH}px`;
+      vach.style.transform = `translateY(${targetY}px)`;
+    }
+  }
+
+  try {
+    sessionStorage.setItem(NAV_INDICATOR_KEY, JSON.stringify({ y: targetY, h: targetH }));
+  } catch (_e) {}
 }
 
 function ganVachNav() {
@@ -274,12 +316,12 @@ function ganVachNav() {
   if (!nav || nav.dataset.daGanVachNav === '1') return;
   nav.dataset.daGanVachNav = '1';
 
-  capNhatVachNav();
-  window.addEventListener('resize', capNhatVachNav);
+  capNhatVachNav(true);
+  window.addEventListener('resize', () => capNhatVachNav(false));
 
   // Tự động trượt vạch highlight khi mục .is-active đổi qua click hoặc đổi hash
   new MutationObserver(() => {
-    requestAnimationFrame(capNhatVachNav);
+    requestAnimationFrame(() => capNhatVachNav(false));
   }).observe(nav, {
     attributes: true,
     subtree: true,
@@ -288,8 +330,8 @@ function ganVachNav() {
 
   // Khi thu gọn/mở rộng sidebar thì canh lại vị trí vạch trượt
   new MutationObserver(() => {
-    setTimeout(capNhatVachNav, 60);
-    setTimeout(capNhatVachNav, 300);
+    setTimeout(() => capNhatVachNav(false), 60);
+    setTimeout(() => capNhatVachNav(false), 300);
   }).observe(document.body, {
     attributes: true,
     attributeFilter: ['class'],
@@ -557,4 +599,34 @@ export function khoiTaoCanhBaoTamper(verifyBaseHref = 'Xac_Minh.html') {
   kiemTra();
   window.addEventListener('tamper-status-changed', (ev) => renderState(ev.detail || {}));
   window.addEventListener('focus', kiemTra);
+}
+
+export function taoKhungSkeleton(soTheThongKe = 4) {
+  const colsCls = soTheThongKe === 3 ? 'cols-3' : 'cols-4';
+  const statHtml = Array.from({ length: soTheThongKe }).map(() => `
+    <div class="stat">
+      <div class="skeleton skeleton-line w-40"></div>
+      <div class="skeleton" style="height:28px;width:62%;margin-top:10px"></div>
+      <div class="skeleton skeleton-line w-70" style="margin-top:10px"></div>
+    </div>`).join('');
+  const rowHtml = Array.from({ length: 5 }).map(() => `
+    <div class="skeleton-row">
+      <div class="skeleton skeleton-line w-40"></div>
+      <div class="skeleton skeleton-line w-90"></div>
+      <div class="skeleton skeleton-line w-70"></div>
+    </div>`).join('');
+  return `
+    <div class="stack skeleton-shell" aria-busy="true" aria-label="Đang tải dữ liệu trang">
+      <div class="stat-grid ${colsCls}">${statHtml}</div>
+      <section class="card">
+        <div class="card-head">
+          <div style="flex:1">
+            <div class="skeleton" style="height:18px;width:210px"></div>
+            <div class="skeleton skeleton-line w-40" style="margin-top:8px"></div>
+          </div>
+          <div class="skeleton" style="height:30px;width:96px;border-radius:999px"></div>
+        </div>
+        <div class="card-body">${rowHtml}</div>
+      </section>
+    </div>`;
 }

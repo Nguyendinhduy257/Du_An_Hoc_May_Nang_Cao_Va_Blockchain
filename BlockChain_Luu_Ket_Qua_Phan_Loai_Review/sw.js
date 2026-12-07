@@ -1,5 +1,5 @@
-﻿// Service Worker: cache giao diện tĩnh để khi mất kết nối 127.0.0.1 vẫn mở/reload được trang ngoại tuyến.
-const CACHE_NAME = 'trustreview-offline-shell-v19';
+﻿// Service Worker: Stale-While-Revalidate cho CSS/JS tĩnh (mở trang tức thì) + hỗ trợ ngoại tuyến.
+const CACHE_NAME = 'trustreview-offline-shell-v30';
 
 const APP_SHELL = [
   './Trang_Chinh.html',
@@ -85,6 +85,33 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/')) return;
+
+  if (request.mode !== 'navigate' && /\.(?:js|css|svg|png|jpg|jpeg|webp|ico)$/i.test(url.pathname)) {
+    event.respondWith(
+      caches.open(CACHE_NAME).then(async (cache) => {
+        const cached = await cache.match(request, { ignoreSearch: true });
+        const networkFetch = fetch(request)
+          .then((response) => {
+            if (response && response.ok) {
+              cache.put(request, response.clone()).catch(() => {});
+            }
+            return response;
+          })
+          .catch(() => null);
+        if (cached) {
+          event.waitUntil(networkFetch);
+          return cached;
+        }
+        const fresh = await networkFetch;
+        if (fresh) return fresh;
+        return new Response('Ngoại tuyến: chưa có bản lưu cho tài nguyên này.', {
+          status: 503,
+          headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+        });
+      })
+    );
+    return;
+  }
 
   event.respondWith(
     fetch(request)

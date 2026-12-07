@@ -1029,8 +1029,37 @@ def _events(cursor, review_id=None, limit=500):
             for r in cursor.fetchall()]
 
 
-def _inspect_registry_break(cursor):
+_REGISTRY_CACHE = {"sig": None, "expires": 0.0, "result": None}
+_REGISTRY_CACHE_TTL_SECONDS = 20.0
+_V1_BATCH_ROOT_CACHE = {}
+
+
+def invalidate_registry_cache():
+    _REGISTRY_CACHE["sig"] = None
+    _REGISTRY_CACHE["expires"] = 0.0
+    _REGISTRY_CACHE["result"] = None
+
+
+def _inspect_registry_break(cursor, force=False):
     """Kiểm tra toàn vẹn hash-chain marketplace_provenance và trả về thông tin vị trí đứt gãy nếu có."""
+    cursor.execute(
+        """SELECT count(*),
+                  coalesce(max(id), 0),
+                  coalesce((SELECT md5(payload_text) || ':' || trim(record_hash)
+                            FROM marketplace_provenance ORDER BY id DESC LIMIT 1), '')
+           FROM marketplace_provenance"""
+    )
+    cnt, max_id, tail_fp = cursor.fetchone()
+    sig = (int(cnt), int(max_id), str(tail_fp), bool(TAMPER_BACKUP.get("active")))
+    now = time.monotonic()
+    if (
+        not force
+        and _REGISTRY_CACHE["result"] is not None
+        and _REGISTRY_CACHE["sig"] == sig
+        and now < _REGISTRY_CACHE["expires"]
+    ):
+        return _REGISTRY_CACHE["result"]
+
     cursor.execute(
         """SELECT id, review_id, content_hash, previous_record_hash, record_hash, event_type, payload_text
            FROM marketplace_provenance ORDER BY id"""
@@ -1076,7 +1105,7 @@ def _inspect_registry_break(cursor):
                 payload_preview = ("..." if snippet_start > 0 else "") + payload_str[snippet_start:tamper_marker_idx + 24]
             else:
                 payload_preview = payload_str[-96:] if len(payload_str) > 96 else payload_str
-            return {
+            res = {
                 "valid": False,
                 "checked": checked + 1,
                 "total_records": total,
@@ -1098,10 +1127,18 @@ def _inspect_registry_break(cursor):
                     "payload_preview": payload_preview,
                 },
             }
+            _REGISTRY_CACHE["sig"] = sig
+            _REGISTRY_CACHE["expires"] = time.monotonic() + _REGISTRY_CACHE_TTL_SECONDS
+            _REGISTRY_CACHE["result"] = res
+            return res
         previous = record_hash
         prev_id = rec_id
         checked += 1
-    return {"valid": True, "checked": checked, "total_records": total, "break_info": None}
+    ok_res = {"valid": True, "checked": checked, "total_records": total, "break_info": None}
+    _REGISTRY_CACHE["sig"] = sig
+    _REGISTRY_CACHE["expires"] = time.monotonic() + _REGISTRY_CACHE_TTL_SECONDS
+    _REGISTRY_CACHE["result"] = ok_res
+    return ok_res
 
 
 def _verify_registry(cursor):
@@ -1132,47 +1169,79 @@ def _marketplace_batch_leaves(cursor, batch_id, leaf_version):
             for row in cursor.fetchall()]
 
 
-def _results(cursor, batch_key=None):
+def _results(cursor, batch_key=None, limit=None):
     where = "WHERE b.batch_key=%s" if batch_key is not None else ""
-    params = (batch_key,) if batch_key is not None else ()
+    params = [batch_key] if batch_key is not None else []
+    limit_sql = ""
+    if limit is not None:
+        limit_sql = " LIMIT %s"
+        params.append(max(1, int(limit)))
     cursor.execute(
         f"""SELECT b.id,b.batch_key,b.source_file,b.model_version,b.source,
                    count(p.id),b.created_at,b.leaf_version,b.merkle_root
             FROM marketplace_prediction_batches b
             LEFT JOIN marketplace_predictions p ON p.batch_id=b.id
             {where}
-            GROUP BY b.id ORDER BY b.created_at DESC""",
-        params,
+            GROUP BY b.id ORDER BY b.created_at DESC{limit_sql}""",
+        tuple(params),
     )
+    batch_rows = cursor.fetchall()
+    if not batch_rows:
+        return []
     row_limit = 1000 if batch_key is not None else 25
-    batches = []
-    for batch_id, key, source_file, version, source, count, created_at, leaf_version, merkle_root in cursor.fetchall():
-        cursor.execute(
-            """SELECT r.id,r.content,p.predicted_label,p.fake_probability,r.normalized_hash,
-                      r.ml_category,r.moderation_status
-               FROM marketplace_predictions p
-               JOIN marketplace_reviews r ON r.id=p.review_id
-               WHERE p.batch_id=%s
-               ORDER BY p.id
-               LIMIT %s""",
-            (batch_id, row_limit),
+    batch_ids = [int(r[0]) for r in batch_rows]
+    placeholders = ",".join(["%s"] * len(batch_ids))
+    cursor.execute(
+        f"""SELECT batch_id, id, content, predicted_label, fake_probability,
+                   normalized_hash, ml_category, moderation_status
+            FROM (
+                SELECT p.batch_id, r.id, r.content, p.predicted_label, p.fake_probability,
+                       r.normalized_hash, r.ml_category, r.moderation_status,
+                       ROW_NUMBER() OVER (PARTITION BY p.batch_id ORDER BY p.id) AS rn
+                FROM marketplace_predictions p
+                JOIN marketplace_reviews r ON r.id=p.review_id
+                WHERE p.batch_id IN ({placeholders})
+            ) sub
+            WHERE rn <= %s
+            ORDER BY batch_id, rn""",
+        tuple(batch_ids) + (row_limit,),
+    )
+    reviews_by_batch = {}
+    for b_id, r_id, content, pred_lbl, fake_prob, norm_h, ml_cat, mod_st in cursor.fetchall():
+        reviews_by_batch.setdefault(int(b_id), []).append(
+            dict(
+                id=int(r_id),
+                text=content,
+                label=pred_lbl,
+                score=float(fake_prob) if fake_prob is not None else None,
+                hash=str(norm_h).strip(),
+                ml_category=ml_cat,
+                moderation_status=mod_st,
+            )
         )
-        rows = cursor.fetchall()
-        if int(leaf_version) >= 2 and merkle_root:
+
+    batches = []
+    for batch_id, key, source_file, version, source, count, created_at, leaf_version, merkle_root in batch_rows:
+        b_id_int = int(batch_id)
+        cnt_int = int(count)
+        lv_int = int(leaf_version)
+        if lv_int >= 2 and merkle_root:
             root = merkle_root
         else:
-            leaves = _marketplace_batch_leaves(cursor, batch_id, leaf_version)
-            root = merkle_root if int(leaf_version) >= 2 and merkle_root else _merkle_root(leaves)
+            cache_k = (b_id_int, cnt_int, lv_int)
+            if lv_int < 2 and cache_k in _V1_BATCH_ROOT_CACHE:
+                root = _V1_BATCH_ROOT_CACHE[cache_k]
+            else:
+                leaves = _marketplace_batch_leaves(cursor, b_id_int, leaf_version)
+                root = merkle_root if lv_int >= 2 and merkle_root else _merkle_root(leaves)
+                if lv_int < 2 and root:
+                    _V1_BATCH_ROOT_CACHE[cache_k] = root
         batches.append(dict(id=key, batch_id=key, source_file=source_file, source=source,
-                            model_version=version, review_count=int(count),
+                            model_version=version, review_count=cnt_int,
                             merkle_root=root, merkle_root_stored=merkle_root,
-                            leaf_version=int(leaf_version),
+                            leaf_version=lv_int,
                             on_chain=False, created_at=created_at,
-                            reviews=[dict(id=int(row[0]), text=row[1], label=row[2],
-                                          score=float(row[3]) if row[3] is not None else None,
-                                          hash=str(row[4]).strip(),
-                                          ml_category=row[5],
-                                          moderation_status=row[6]) for row in rows]))
+                            reviews=reviews_by_batch.get(b_id_int, [])))
     return batches
 
 
@@ -1262,7 +1331,13 @@ def _resolve_collection_by_kind(cursor, kind):
     return int(row[0]), kind
 
 
+_NOTIFICATIONS_READY = False
+
+
 def _ensure_notifications(cursor):
+    global _NOTIFICATIONS_READY
+    if _NOTIFICATIONS_READY:
+        return
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS blockchain_notifications (
             id BIGSERIAL PRIMARY KEY,
@@ -1282,6 +1357,7 @@ def _ensure_notifications(cursor):
     cursor.execute("ALTER TABLE blockchain_notifications ADD COLUMN IF NOT EXISTS resolved_at TIMESTAMPTZ")
     cursor.execute("ALTER TABLE blockchain_notifications ADD COLUMN IF NOT EXISTS resolution_action TEXT")
     cursor.execute("ALTER TABLE blockchain_notifications ADD COLUMN IF NOT EXISTS resolution_note TEXT")
+    _NOTIFICATIONS_READY = True
 
 
 def _add_notification(cursor, level, title, message, source=None, ref_kind=None, ref_id=None):
@@ -1296,6 +1372,10 @@ def _add_notification(cursor, level, title, message, source=None, ref_kind=None,
 
 
 def _dispatch(cursor, method, path, query, data):
+    if method == "GET" and path == "/ping":
+        cursor.execute("SELECT 1")
+        return dict(ok=True, database=True)
+
     if method == "GET" and path == "/notifications":
         _ensure_notifications(cursor)
         limit = max(1, min(200, int(query.get("limit", [100])[0])))
@@ -1362,7 +1442,7 @@ def _dispatch(cursor, method, path, query, data):
                     chuoi=dict(connected=False, chain_id=None, blockNumber=None,
                                contractAddress=None, note="Đang xác minh bằng PostgreSQL; chưa cấu hình Ethereum node."),
                     flagged_total=int(sum(item[1] for item in [(f['category'], f['n']) for f in flags])),
-                    gan_day=_results(cursor)[:5], recent=events)
+                    gan_day=_results(cursor, limit=5), recent=events)
 
     if method == "GET" and path == "/overview/details":
         detail_type = (query.get("type") or [""])[0]
@@ -1907,7 +1987,8 @@ def _dispatch(cursor, method, path, query, data):
             "record_hash": record_hash,
             "review_id": int(rev_id) if rev_id is not None else None,
         }
-        registry_check = _inspect_registry_break(cursor)
+        invalidate_registry_cache()
+        registry_check = _inspect_registry_break(cursor, force=True)
         break_info = registry_check.get("break_info")
         loc_parts = [f"Provenance #{record_id}"]
         if break_info:
@@ -1959,7 +2040,7 @@ def _resolve_provenance_notifications(cursor, action, note):
 
 def _repair_provenance_break(cursor, mode):
     active = TAMPER_BACKUP.get("active")
-    registry_before = _inspect_registry_break(cursor)
+    registry_before = _inspect_registry_break(cursor, force=True)
     break_before = registry_before.get("break_info")
 
     if mode == "restore":
@@ -2000,7 +2081,8 @@ def _repair_provenance_break(cursor, mode):
                 "message": "Chuỗi Provenance đang toàn vẹn, không có sai lệch cần khôi phục.",
             }
 
-        registry_after = _inspect_registry_break(cursor)
+        invalidate_registry_cache()
+        registry_after = _inspect_registry_break(cursor, force=True)
         still_tampered = not registry_after["valid"]
         note = (
             f"Đã khôi phục bản ghi Provenance #{restored_id} về nguyên trạng ban đầu. "

@@ -210,3 +210,129 @@
   .dataset-dropzone,
   .dataset-dropzone::before { animation: none; transition: none; }
 }
+
+:root[data-theme="dark"] .dataset-page {
+  --surface: #192128;
+  --surface-soft: #202b36;
+  --ink: #dde6e8;
+  --muted: #98a6ad;
+  --faint: #73828a;
+  --line: #2b3742;
+  --line-soft: #232d36;
+  --line-strong: #3c4c59;
+  --accent: #60a5fa;
+  --accent-hover: #93c5fd;
+  --accent-soft: rgba(59, 130, 246, 0.16);
+  --accent-line: rgba(96, 165, 250, 0.38);
+  background:
+    radial-gradient(ellipse at 5% 2%, rgba(59, 130, 246, 0.14), transparent 36%),
+    radial-gradient(ellipse at 96% 6%, rgba(56, 189, 248, 0.1), transparent 34%),
+    #12171c;
+}
+
+:root[data-theme="dark"] .dataset-page .card,
+:root[data-theme="dark"] .dataset-upload,
+:root[data-theme="dark"] .dataset-page .dataset-stat {
+  background: var(--surface);
+  border-color: var(--line);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+}
+
+:root[data-theme="dark"] .dataset-upload__icon,
+:root[data-theme="dark"] .dataset-dropzone__symbol {
+  background: rgba(59, 130, 246, 0.18);
+  border-color: rgba(96, 165, 250, 0.35);
+  color: #93c5fd;
+}
+
+:root[data-theme="dark"] .dataset-upload__fields .input {
+  background: var(--surface-soft);
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+:root[data-theme="dark"] .dataset-dropzone {
+  background: #16202a;
+  border-color: rgba(96, 165, 250, 0.42);
+}
+
+:root[data-theme="dark"] .dataset-dropzone:hover,
+:root[data-theme="dark"] .dataset-dropzone:focus-within,
+:root[data-theme="dark"] .dataset-dropzone.is-dragging,
+:root[data-theme="dark"] .dataset-dropzone.is-processing {
+  background: #1b2836;
+  border-color: #60a5fa;
+}
+
+:root[data-theme="dark"] .dataset-dropzone.is-complete {
+  background: rgba(20, 83, 45, 0.25);
+  border-color: #4ade80;
+}
+
+:root[data-theme="dark"] .dataset-dropzone.is-error {
+  background: rgba(127, 29, 29, 0.28);
+  border-color: #f87171;
+}
+
+:root[data-theme="dark"] .dataset-dropzone__button {
+  background: var(--surface-soft);
+  border-color: rgba(96, 165, 250, 0.4);
+  color: #93c5fd;
+}
+
+:root[data-theme="dark"] .dataset-scan-status {
+  background: rgba(30, 58, 95, 0.35);
+  border-color: rgba(96, 165, 250, 0.32);
+  color: #bfdbfe;
+}
+
+:root[data-theme="dark"] .dataset-scan-status[data-state="error"] {
+  background: rgba(127, 29, 29, 0.32);
+  border-color: rgba(248, 113, 113, 0.45);
+  color: #fecaca;
+}
+
+:root[data-theme="dark"] .dataset-table th {
+  background: #1e2832;
+  color: #b5c4d1;
+}
+
+:root[data-theme="dark"] .dataset-hash {
+  background: #151d24;
+  border-color: var(--line);
+}
+
+:root[data-theme="dark"] .dataset-hash .hash {
+  color: #cbd5e1;
+}
+
+:root[data-theme="dark"] .dataset-integrity.is-ok {
+  background: rgba(34, 197, 94, 0.2);
+  border-color: rgba(74, 222, 128, 0.5);
+  color: #86efac;
+}
+
+:root[data-theme="dark"] .dataset-integrity.is-alert {
+  background: rgba(239, 68, 68, 0.22);
+  border-color: rgba(248, 113, 113, 0.5);
+  color: #fca5a5;
+}
+
+:root[data-theme="dark"] .dataset-integrity.is-idle {
+  background: var(--surface-soft);
+  border-color: var(--line-strong);
+  color: #b4c2c9;
+}
+
+:root[data-theme="dark"] .dataset-action {
+  background: var(--surface-soft);
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+:root[data-theme="dark"] .dataset-action:hover,
+:root[data-theme="dark"] .dataset-action:focus-visible {
+  background: #253445;
+  border-color: #60a5fa;
+  color: #bfdbfe;
+}

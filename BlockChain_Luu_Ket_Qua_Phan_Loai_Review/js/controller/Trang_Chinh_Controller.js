@@ -1,6 +1,6 @@
 ﻿import { TrangChinhModel } from '../model/Trang_Chinh_Model.js';
 import { TrangChinhView } from '../view/Trang_Chinh_View.js';
-import { api } from '../common/Goi_API.js';
+import { api, docCacheNhanh } from '../common/Goi_API.js';
 
 const TITLES = { flagged:'Review bị gắn cờ', batches:'Batch đã ghi nhận', predictions:'Review đã phân loại', collections:'Hash Collection', provenance:'Review có nguồn gốc', customer_reviews:'Review từ khách hàng', active_product_reviews:'Review sản phẩm đang mở bán' };
 
@@ -11,9 +11,18 @@ export class TrangChinhController {
     this.modalState = null;
   }
   async init() {
-    try { this.duLieu = await this.model.taiTongQuan(); this.view.render(this.state()); }
-    catch (e) { this.view.render({ loi:e.message }); }
     this.ganSuKien();
+    const cached = docCacheNhanh('/overview');
+    if (cached) {
+      this.duLieu = cached;
+      this.view.render(this.state());
+    }
+    try {
+      this.duLieu = await this.model.taiTongQuan();
+      this.view.render(this.state());
+    } catch (e) {
+      if (!this.duLieu) this.view.render({ loi: e.message });
+    }
   }
   state() { return { duLieu:this.duLieu, soDanhMuc:this.soDanhMuc, soReview:this.soReview, danhMucMoRong:this.danhMucMoRong, reviewMoRong:this.reviewMoRong }; }
   ganSuKien() {

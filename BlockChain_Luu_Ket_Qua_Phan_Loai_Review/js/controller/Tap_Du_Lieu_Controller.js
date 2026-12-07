@@ -2,6 +2,7 @@
 
 import { TapDuLieuModel } from '../model/Tap_Du_Lieu_Model.js';
 import { TapDuLieuView } from '../view/Tap_Du_Lieu_View.js';
+import { docCacheNhanh } from '../common/Goi_API.js';
 
 export class TapDuLieuController {
   constructor() {
@@ -17,8 +18,13 @@ export class TapDuLieuController {
   }
 
   async init() {
-    await this.taiDanhSach();
     this.ganSuKien();
+    const cached = docCacheNhanh('/dataset/list');
+    if (Array.isArray(cached)) {
+      this.danhSach = cached;
+      this.veDanhSach(false);
+    }
+    await this.taiDanhSach();
   }
 
   async taiDanhSach() {
@@ -27,7 +33,9 @@ export class TapDuLieuController {
       this.danhSach = Array.isArray(duLieu) ? duLieu : [];
       this.veDanhSach(false);
     } catch (loi) {
-      this.view.render({ loi: loi.message, uploadState: this.uploadState, scanMessage: this.scanMessage });
+      if (!this.danhSach.length) {
+        this.view.render({ loi: loi.message, uploadState: this.uploadState, scanMessage: this.scanMessage });
+      }
     }
   }
 

@@ -2,7 +2,7 @@
 // Hỗ trợ sidebar thu gọn giống Khung_Giao_Dien.
 
 import { bieuTuong } from './Bieu_Tuong.js';
-import { taoNutQuayLaiSidebar, ganDieuHuongQuayLaiVaCanNutMoRong, khoiTaoCanhBaoTamper } from './Hieu_Ung.js';
+import { taoNutQuayLaiSidebar, ganDieuHuongQuayLaiVaCanNutMoRong, khoiTaoCanhBaoTamper, taoKhungSkeleton } from './Hieu_Ung.js';
 
 export const VAI_TRO = {
   owner: { ten: 'Owner', moTa: 'Chủ sở hữu hệ thống', icon: 'chu_so_huu' },
@@ -141,7 +141,7 @@ export function dungKhungVaiTro({ vaiTro, active, tieuDe, moTa }) {
         </div>
         <a class="btn btn-sm tamper-alert-banner__link" data-tamper-banner-link href="../../Xac_Minh.html?tamper=1">Đi tới điểm đứt gãy →</a>
       </div>
-      <main class="page" id="app"><div class="stack">${khungCho()}</div></main>
+      <main class="page" id="app">${taoKhungSkeleton(3)}</main>
     </div>
   `;
 
@@ -149,15 +149,4 @@ export function dungKhungVaiTro({ vaiTro, active, tieuDe, moTa }) {
   ganSidebar();
   ganDieuHuongQuayLaiVaCanNutMoRong('.nav > .nav-link:last-of-type', '../../Trang_Chinh.html');
   khoiTaoCanhBaoTamper('../../Xac_Minh.html');
-}
-
-function khungCho() {
-  return `
-    <div class="stat-grid cols-3">
-      ${Array.from({ length: 3 }).map(() => `
-        <div class="stat">
-          <div class="skeleton skeleton-line w-40"></div>
-          <div class="skeleton skeleton-line w-70" style="height:26px"></div>
-        </div>`).join('')}
-    </div>`;
 }

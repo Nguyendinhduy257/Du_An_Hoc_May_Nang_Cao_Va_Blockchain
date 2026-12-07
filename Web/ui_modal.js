@@ -603,8 +603,12 @@
     });
     return handle.result.then(function (choice) {
       if (choice === "new") {
-        var win = window.open(url, "_blank", "noopener");
-        if (!win) {
+        // Không truyền "noopener" vào features vì theo chuẩn HTML, window.open(..., "noopener")
+        // luôn trả về null kể cả khi tab mới mở thành công, khiến fallback dưới chạy nhầm trên tab cũ.
+        var win = window.open(url, "_blank");
+        if (win) {
+          try { win.opener = null; } catch (_) {}
+        } else {
           window.location.href = url; // Trình duyệt chặn popup: đi tới ngay tại tab này.
         }
       } else if (choice === "same") {
@@ -800,8 +804,145 @@
     };
   }
 
+  /* ============================================================
+     8. Quản lý nền Sáng/Tối đồng bộ + Cụm tiện ích nổi góc dưới phải
+     ============================================================ */
+  var THEME_KEY = "fake-review-theme";
+
+  function readTheme() {
+    try {
+      return window.localStorage.getItem(THEME_KEY) === "dark" ? "dark" : "light";
+    } catch (_e) {
+      return "light";
+    }
+  }
+
+  function applyThemeState(theme, persist) {
+    var next = theme === "dark" ? "dark" : "light";
+    document.documentElement.setAttribute("data-theme", next);
+    if (persist) {
+      try { window.localStorage.setItem(THEME_KEY, next); } catch (_e) {}
+    }
+    var themeBtn = document.querySelector("[data-ui-dock-theme]");
+    var themeTip = document.querySelector("[data-ui-dock-theme-tip]");
+    if (themeBtn) {
+      var isDark = next === "dark";
+      themeBtn.setAttribute("aria-pressed", isDark ? "true" : "false");
+      themeBtn.setAttribute("aria-label", isDark ? "Chuyển sang nền sáng" : "Chuyển sang nền tối");
+      themeBtn.innerHTML = isDark
+        ? '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path></svg>'
+        : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>';
+      if (themeTip) {
+        themeTip.textContent = isDark ? "Chuyển sang nền sáng" : "Chuyển sang nền tối";
+      }
+    }
+    try {
+      window.dispatchEvent(new CustomEvent("ui-theme-change", { detail: { theme: next } }));
+    } catch (_e) {}
+    return next;
+  }
+
+  function scrollToTopSmooth() {
+    var behavior = prefersReducedMotion() ? "auto" : "smooth";
+    try {
+      window.scrollTo({ top: 0, behavior: behavior });
+    } catch (_e) {
+      window.scrollTo(0, 0);
+    }
+    var mainEl = document.querySelector(".main, main");
+    if (mainEl && mainEl.scrollTop > 0 && typeof mainEl.scrollTo === "function") {
+      mainEl.scrollTo({ top: 0, behavior: behavior });
+    }
+  }
+
+  function mountQuickDock() {
+    if (!document.body || document.querySelector("[data-ui-quick-dock]")) return;
+    var dock = document.createElement("div");
+    dock.className = "ui-quick-dock";
+    dock.setAttribute("data-ui-quick-dock", "");
+    dock.innerHTML =
+      '<div class="ui-quick-dock__menu" data-ui-dock-menu>' +
+        '<div class="ui-quick-dock__item">' +
+          '<button type="button" class="ui-quick-dock__btn" data-ui-dock-top aria-label="Quay lại đầu trang">' +
+            '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"></path></svg>' +
+          '</button>' +
+          '<span class="ui-quick-dock__tip" role="tooltip">Quay lại đầu trang</span>' +
+        '</div>' +
+        '<div class="ui-quick-dock__item">' +
+          '<button type="button" class="ui-quick-dock__btn" data-ui-dock-theme aria-pressed="false" aria-label="Chuyển sang nền tối"></button>' +
+          '<span class="ui-quick-dock__tip" data-ui-dock-theme-tip role="tooltip">Chuyển sang nền tối</span>' +
+        '</div>' +
+      '</div>' +
+      '<div class="ui-quick-dock__item">' +
+        '<button type="button" class="ui-quick-dock__btn ui-quick-dock__btn--toggle" data-ui-dock-toggle aria-expanded="false" aria-label="Mở tiện ích nhanh">' +
+          '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>' +
+        '</button>' +
+        '<span class="ui-quick-dock__tip" data-ui-dock-toggle-tip role="tooltip">Tiện ích nhanh (Sáng/Tối · Đầu trang)</span>' +
+      '</div>';
+
+    document.body.appendChild(dock);
+
+    var toggleBtn = dock.querySelector("[data-ui-dock-toggle]");
+    var toggleTip = dock.querySelector("[data-ui-dock-toggle-tip]");
+    var themeBtn = dock.querySelector("[data-ui-dock-theme]");
+    var topBtn = dock.querySelector("[data-ui-dock-top]");
+
+    function setOpen(open) {
+      dock.classList.toggle("is-open", open);
+      if (toggleBtn) {
+        toggleBtn.setAttribute("aria-expanded", open ? "true" : "false");
+        toggleBtn.setAttribute("aria-label", open ? "Thu gọn tiện ích nhanh" : "Mở tiện ích nhanh");
+      }
+      if (toggleTip) {
+        toggleTip.textContent = open ? "Thu gọn tiện ích" : "Tiện ích nhanh (Sáng/Tối · Đầu trang)";
+      }
+    }
+
+    if (toggleBtn) {
+      toggleBtn.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        setOpen(!dock.classList.contains("is-open"));
+      });
+    }
+    if (themeBtn) {
+      themeBtn.addEventListener("click", function () {
+        var next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+        applyThemeState(next, true);
+      });
+    }
+    if (topBtn) {
+      topBtn.addEventListener("click", function () {
+        scrollToTopSmooth();
+      });
+    }
+    document.addEventListener("click", function (ev) {
+      if (dock.classList.contains("is-open") && !dock.contains(ev.target)) {
+        setOpen(false);
+      }
+    });
+    document.addEventListener("keydown", function (ev) {
+      if (ev.key === "Escape" && dock.classList.contains("is-open")) {
+        setOpen(false);
+      }
+    });
+
+    applyThemeState(readTheme(), false);
+  }
+
+  applyThemeState(readTheme(), false);
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", mountQuickDock, { once: true });
+  } else {
+    mountQuickDock();
+  }
+  window.addEventListener("storage", function (ev) {
+    if (ev.key === THEME_KEY) {
+      applyThemeState(ev.newValue === "dark" ? "dark" : "light", false);
+    }
+  });
+
   window.UiModal = {
-    __version: "1.1.0",
+    __version: "1.2.0",
     open: open,
     alert: alertModal,
     confirm: confirmModal,
@@ -812,6 +953,11 @@
     hide: hide,
     layer: layer,
     toast: toast,
-    escape: esc
+    escape: esc,
+    theme: {
+      get: function () { return readTheme(); },
+      set: function (t) { return applyThemeState(t, true); },
+      toggle: function () { return applyThemeState(readTheme() === "dark" ? "light" : "dark", true); }
+    }
   };
 })();

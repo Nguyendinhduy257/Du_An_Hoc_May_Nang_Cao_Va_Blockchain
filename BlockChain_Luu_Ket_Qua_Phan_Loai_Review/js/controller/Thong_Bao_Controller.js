@@ -1,6 +1,7 @@
 // Controller Thông báo: tải danh sách, đánh dấu đã đọc, hiển thị trạng thái.
 import { ThongBaoModel } from '../model/Thong_Bao_Model.js';
 import { ThongBaoView } from '../view/Thong_Bao_View.js';
+import { docCacheNhanh } from '../common/Goi_API.js';
 
 export class ThongBaoController {
   constructor() {
@@ -29,17 +30,22 @@ export class ThongBaoController {
 
   async init() {
     this.ganSuKien();
+    const cached = docCacheNhanh('/notifications');
+    if (cached) {
+      this.duLieu = cached;
+      this.render();
+    }
     await this.taiDanhSach();
   }
 
   async taiDanhSach() {
-    this.view.render({ dangTai: true });
+    if (!this.duLieu) this.view.render({ dangTai: true });
     try {
       this.duLieu = await this.model.taiDanhSach();
       this.render();
       window.dispatchEvent(new CustomEvent('thong-bao-cap-nhat'));
     } catch (loi) {
-      this.view.render({ loi: loi.message });
+      if (!this.duLieu) this.view.render({ loi: loi.message });
     }
   }
 

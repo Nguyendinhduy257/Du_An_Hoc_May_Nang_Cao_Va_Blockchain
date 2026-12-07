@@ -119,6 +119,11 @@ async function gui(path, options = {}) {
   return data;
 }
 
+export function docCacheNhanh(path) {
+  const cached = docCacheNgoaiTuyen(path);
+  return cached ? cached.data : null;
+}
+
 async function guiFormData(path, formData) {
   let res;
   try {

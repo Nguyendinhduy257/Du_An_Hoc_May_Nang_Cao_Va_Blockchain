@@ -446,7 +446,16 @@ def save_analysis_to_database(file_name, analysis):
 
 
 class RequestHandler(BaseHTTPRequestHandler):
-    """Xử lý GET file tĩnh và POST hai endpoint API."""
+    """Xử lý GET file tĩnh và POST hai endpoint API (HTTP/1.1 Keep-Alive)."""
+
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, format_str, *args):
+        # Chỉ in log API hoặc mã lỗi >= 400 để tránh nghẽn I/O console Windows khi nạp hàng chục file tĩnh.
+        path_only = (self.path or "").split("?", 1)[0]
+        status_arg = str(args[1]) if len(args) > 1 else ""
+        if path_only.startswith("/api/") or (status_arg.isdigit() and int(status_arg) >= 400):
+            super().log_message(format_str, *args)
 
     def do_GET(self):
         if blockchain_api.handle_request(self, "GET"):
@@ -552,10 +561,22 @@ class RequestHandler(BaseHTTPRequestHandler):
             return
 
         content_type = CONTENT_TYPES.get(file_path.suffix.lower(), "application/octet-stream")
+        stat_info = file_path.stat()
+        etag = f'W/"{stat_info.st_mtime_ns:x}-{stat_info.st_size:x}"'
+        if self.headers.get("If-None-Match") == etag:
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+
         file_bytes = file_path.read_bytes()
 
         self.send_response(200)
         self.send_header("Content-Type", content_type)
+        self.send_header("ETag", etag)
+        self.send_header("Cache-Control", "no-cache")
         self.send_header("Content-Length", str(len(file_bytes)))
         self.end_headers()
         self.wfile.write(file_bytes)

@@ -56,3 +56,12 @@ tr[data-modal-type="flagged"]:hover { background: var(--surface-soft); }
 @media (prefers-reduced-motion: reduce) {
   .dashboard-modal-review, .skeleton-row i { animation: none !important; transition: none !important; }
 }
+
+:root[data-theme="dark"] .skeleton-row {
+  background: #1b242c;
+}
+
+:root[data-theme="dark"] .skeleton-row i {
+  background: linear-gradient(100deg, #1e2830 20%, #2b3842 42%, #1e2830 64%);
+  background-size: 220% 100%;
+}

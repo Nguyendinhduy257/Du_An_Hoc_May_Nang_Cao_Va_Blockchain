@@ -202,3 +202,101 @@ details[open] > .notification-diff__summary-row::before { transform: rotate(90de
   .notification-diff__value > span { display: block; margin-bottom: 4px; }
   .notification-diff__heading { flex-direction: column; }
 }
+
+:root[data-theme="dark"] .notification-item {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--ink);
+}
+
+:root[data-theme="dark"] .notification-item.is-unread {
+  background: #1f2a33;
+  border-color: var(--accent-line);
+}
+
+:root[data-theme="dark"] .notification-item.is-urgent {
+  background: rgba(127, 29, 29, 0.28);
+  border-color: rgba(248, 113, 113, 0.55);
+}
+
+:root[data-theme="dark"] .notification-item__badge.is-urgent {
+  background: rgba(239, 68, 68, 0.22);
+  border-color: rgba(248, 113, 113, 0.52);
+  color: #fecaca;
+}
+
+:root[data-theme="dark"] .notification-item__message,
+:root[data-theme="dark"] .notification-detail__meta dd,
+:root[data-theme="dark"] .notification-diff__hashes dd,
+:root[data-theme="dark"] .notification-diff__value pre {
+  color: #cbd5e1;
+}
+
+:root[data-theme="dark"] .notification-detail__content > h4,
+:root[data-theme="dark"] .notification-diff__heading h4,
+:root[data-theme="dark"] .notification-diff__field-name {
+  color: var(--ink);
+}
+
+:root[data-theme="dark"] .notification-detail,
+:root[data-theme="dark"] .notification-diff__field,
+:root[data-theme="dark"] .notification-diff__hashes {
+  border-color: var(--line);
+}
+
+:root[data-theme="dark"] .notification-banner {
+  background: rgba(20, 83, 45, 0.28);
+  border-color: rgba(74, 222, 128, 0.45);
+  color: #86efac;
+}
+
+:root[data-theme="dark"] .notification-diff {
+  background: #151c22;
+  border-color: var(--line);
+}
+
+:root[data-theme="dark"] .notification-diff__row,
+:root[data-theme="dark"] .notification-diff__schema,
+:root[data-theme="dark"] .notification-diff__decision-bar {
+  background: var(--surface);
+  border-color: var(--line);
+}
+
+:root[data-theme="dark"] .notification-diff__row > summary,
+:root[data-theme="dark"] .notification-diff__schema > summary,
+:root[data-theme="dark"] .notification-diff__decision-info,
+:root[data-theme="dark"] .notification-diff__summary,
+:root[data-theme="dark"] .notification-diff__state {
+  color: #cbd5e1;
+}
+
+:root[data-theme="dark"] .notification-diff__columns span {
+  background: rgba(59, 130, 246, 0.16);
+  color: #bfdbfe;
+}
+
+:root[data-theme="dark"] .notification-diff__columns span:last-child {
+  background: var(--surface-soft);
+  color: var(--muted);
+}
+
+:root[data-theme="dark"] .notification-diff__value.is-copy {
+  background: rgba(127, 29, 29, 0.25);
+}
+
+:root[data-theme="dark"] .notification-diff__value.is-original {
+  background: var(--surface-soft);
+}
+
+:root[data-theme="dark"] .notification-diff__format-bar,
+:root[data-theme="dark"] .notification-diff__format-tag {
+  background: rgba(120, 53, 15, 0.28);
+  border-color: rgba(245, 158, 11, 0.45);
+  color: #fde68a;
+}
+
+:root[data-theme="dark"] .notification-confirm-note {
+  background: rgba(42, 168, 155, 0.18);
+  border-color: rgba(94, 234, 212, 0.4);
+  color: #99f6e4;
+}

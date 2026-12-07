@@ -10,6 +10,8 @@ psycopg2 cần thư viện biên dịch nên dễ không có bản cài tương 
 """
 
 import json
+import queue
+import threading
 import time
 
 import pg8000.dbapi
@@ -37,18 +39,33 @@ ENV_PATH = DEPLOY_DIR / ".env"
 SCHEMA_PATH = DEPLOY_DIR / "db" / "schema.sql"
 
 
+_ENV_CACHE_LOCK = threading.Lock()
+_ENV_CACHE = {"mtime": None, "values": {}}
+_POOL_LOCK = threading.Lock()
+_CONN_POOLS = {}
+_POOL_MAX_SIZE = 12
+
+
 def read_env_file(path):
     """
-    Đọc file .env dạng KEY=VALUE thành dict.
+    Đọc file .env dạng KEY=VALUE thành dict (có cache theo mtime để tránh đọc đĩa lặp lại).
 
     Tự viết thay vì dùng python-dotenv để khỏi thêm thư viện chỉ nhằm đọc vài
     dòng cấu hình; định dạng .env ở đây rất đơn giản.
     """
-    values = {}
-
     if not path.exists():
-        return values
+        return {}
 
+    try:
+        mtime = path.stat().st_mtime_ns
+    except OSError:
+        mtime = None
+
+    with _ENV_CACHE_LOCK:
+        if mtime is not None and _ENV_CACHE["mtime"] == mtime:
+            return dict(_ENV_CACHE["values"])
+
+    values = {}
     for raw_line in path.read_text(encoding="utf-8").splitlines():
         line = raw_line.strip()
 
@@ -61,6 +78,10 @@ def read_env_file(path):
         # split("=", 1): giá trị có thể chứa dấu "=", chỉ tách ở dấu đầu tiên.
         key, value = line.split("=", 1)
         values[key.strip()] = value.strip()
+
+    with _ENV_CACHE_LOCK:
+        _ENV_CACHE["mtime"] = mtime
+        _ENV_CACHE["values"] = dict(values)
 
     return values
 
@@ -83,22 +104,117 @@ def get_settings():
     }
 
 
+def _pool_key(settings, socket_timeout):
+    return (
+        settings["host"],
+        settings["port"],
+        settings["database"],
+        settings["user"],
+        socket_timeout,
+    )
+
+
+def _get_pool(key):
+    with _POOL_LOCK:
+        pool = _CONN_POOLS.get(key)
+        if pool is None:
+            pool = queue.LifoQueue(maxsize=_POOL_MAX_SIZE)
+            _CONN_POOLS[key] = pool
+        return pool
+
+
+def _ping_raw_connection(raw_conn):
+    cursor = raw_conn.cursor()
+    try:
+        cursor.execute("SELECT 1")
+        cursor.fetchone()
+    finally:
+        cursor.close()
+    raw_conn.rollback()
+
+
+class _PooledConnection:
+    """Bọc kết nối pg8000 để khi gọi .close() sẽ rollback sạch và trả về pool."""
+
+    __slots__ = ("_raw", "_pool", "_closed")
+
+    def __init__(self, raw_conn, pool):
+        object.__setattr__(self, "_raw", raw_conn)
+        object.__setattr__(self, "_pool", pool)
+        object.__setattr__(self, "_closed", False)
+
+    def cursor(self, *args, **kwargs):
+        return self._raw.cursor(*args, **kwargs)
+
+    def commit(self):
+        return self._raw.commit()
+
+    def rollback(self):
+        return self._raw.rollback()
+
+    def close(self):
+        if self._closed:
+            return
+        object.__setattr__(self, "_closed", True)
+        raw = self._raw
+        object.__setattr__(self, "_raw", None)
+        if raw is None:
+            return
+        try:
+            raw.rollback()
+            self._pool.put_nowait(raw)
+        except Exception:
+            try:
+                raw.close()
+            except Exception:
+                pass
+
+    def __getattr__(self, name):
+        return getattr(self._raw, name)
+
+    def __setattr__(self, name, value):
+        if name in self.__slots__:
+            object.__setattr__(self, name, value)
+        else:
+            setattr(self._raw, name, value)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        self.close()
+        return False
+
+
 def connect(timeout=None):
     """
-    Mở kết nối tới PostgreSQL, có thử lại.
+    Mở hoặc mượn lại kết nối tới PostgreSQL từ pool (có thử lại khi mở mới).
 
-    Thử lại vì container Docker vừa bật có thể mất vài giây mới nhận kết nối.
-    Nếu chỉ thử một lần, script sẽ báo lỗi oan ngay sau docker compose up.
-    Tham số timeout (giây) áp dụng cho socket của pg8000; các tác vụ nền xử lý
-    hàng chục nghìn dòng có thể truyền timeout lớn hơn mặc định 10 giây.
+    Tái sử dụng kết nối giúp bỏ qua ~130ms bắt tay SCRAM-SHA-256 của pg8000 trên
+    mỗi request API đồng thời.
     """
     settings = get_settings()
     socket_timeout = DB_CONNECT_TIMEOUT_SECONDS if timeout is None else timeout
-    last_error = None
+    pool = _get_pool(_pool_key(settings, socket_timeout))
 
+    while True:
+        try:
+            raw_conn = pool.get_nowait()
+        except queue.Empty:
+            break
+        try:
+            _ping_raw_connection(raw_conn)
+            return _PooledConnection(raw_conn, pool)
+        except Exception:
+            try:
+                raw_conn.close()
+            except Exception:
+                pass
+
+    last_error = None
     for attempt in range(1, DB_CONNECT_ATTEMPTS + 1):
         try:
-            return pg8000.dbapi.connect(
+            raw_conn = pg8000.dbapi.connect(
                 user=settings["user"],
                 password=settings["password"],
                 host=settings["host"],
@@ -106,6 +222,7 @@ def connect(timeout=None):
                 database=settings["database"],
                 timeout=socket_timeout,
             )
+            return _PooledConnection(raw_conn, pool)
         except Exception as error:  # pg8000 ném nhiều loại lỗi khác nhau
             last_error = error
             print(
@@ -660,8 +777,33 @@ def check_health():
         error (str)        : mô tả lỗi ngắn gọn, rỗng nếu thành công.
     """
     settings = get_settings()
+    default_pool = _get_pool(_pool_key(settings, DB_CONNECT_TIMEOUT_SECONDS))
     started_at = time.perf_counter()
 
+    while True:
+        try:
+            pooled_raw = default_pool.get_nowait()
+        except queue.Empty:
+            break
+        try:
+            _ping_raw_connection(pooled_raw)
+            try:
+                default_pool.put_nowait(pooled_raw)
+            except queue.Full:
+                pooled_raw.close()
+            latency_ms = (time.perf_counter() - started_at) * 1000.0
+            return {
+                "connected": True,
+                "latency_ms": round(latency_ms, 1),
+                "error": "",
+            }
+        except Exception:
+            try:
+                pooled_raw.close()
+            except Exception:
+                pass
+
+    started_at = time.perf_counter()
     try:
         connection = pg8000.dbapi.connect(
             user=settings["user"],

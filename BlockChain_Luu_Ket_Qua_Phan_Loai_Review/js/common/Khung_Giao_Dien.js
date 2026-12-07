@@ -4,7 +4,7 @@
 import { bieuTuong } from './Bieu_Tuong.js';
 import { API_BASE, api } from './Goi_API.js';
 import { toast } from './Hop_Thoai.js';
-import { taoNutQuayLaiSidebar, ganDieuHuongQuayLaiVaCanNutMoRong, khoiTaoCanhBaoTamper } from './Hieu_Ung.js';
+import { taoNutQuayLaiSidebar, ganDieuHuongQuayLaiVaCanNutMoRong, khoiTaoCanhBaoTamper, taoKhungSkeleton } from './Hieu_Ung.js';
 
 const DIEU_HUONG = [
   { khoa: 'trang-chinh', nhan: 'Tổng quan', href: 'Trang_Chinh.html', icon: 'tong_quan' },
@@ -247,7 +247,7 @@ export function dungKhung({ active, tieuDe, moTa }) {
         <span class="offline-banner__text" data-offline-banner-text></span>
         <button type="button" class="btn btn-sm" data-offline-retry>Thử kết nối lại</button>
       </div>
-      <main class="page" id="app"></main>
+      <main class="page" id="app">${taoKhungSkeleton(4)}</main>
     </div>
   `;
 
@@ -293,7 +293,7 @@ function khoiTaoBannerNgoaiTuyen() {
   retryBtn?.addEventListener('click', async () => {
     retryBtn.disabled = true;
     try {
-      const r = await fetch('/api/blockchain/overview', { cache: 'no-store' });
+      const r = await fetch('/api/blockchain/ping', { cache: 'no-store' });
       if (r.ok) {
         location.reload();
         return;
@@ -498,44 +498,62 @@ function khoiTaoTrangThaiKetNoi() {
     }
   });
 
+  const CONN_CACHE_KEY = 'tr_conn_status_v1';
   const renderState = (el, ok, text) => {
     if (!el) return;
     el.innerHTML = `<span class="conn-dot ${ok ? 'is-ok' : 'is-down'}"></span><span>${text}</span>`;
   };
 
-  const capNhat = async () => {
+  const apDungTrangThai = ({ dbOk, bcOk, latencyMs, bcErrText }) => {
     const icon = document.querySelector('[data-conn-icon]');
     const label = document.querySelector('[data-conn-label]');
     const dbEl = document.querySelector('[data-conn-db]');
     const bcEl = document.querySelector('[data-conn-bc]');
-
-    let dbOk = false;
-    let bcOk = false;
-
-    try {
-      const r = await fetch('/api/health', { cache: 'no-store' });
-      const d = await r.json();
-      dbOk = !!d.database;
-      renderState(dbEl, dbOk, dbOk ? `Hoạt động${d.latency_ms != null ? ` · ${d.latency_ms}ms` : ''}` : 'Mất kết nối');
-    } catch {
-      renderState(dbEl, false, 'Mất kết nối');
-    }
-
-    try {
-      const r = await fetch('/api/blockchain/overview', { cache: 'no-store' });
-      bcOk = r.ok;
-      renderState(bcEl, bcOk, bcOk ? 'Hoạt động' : `Lỗi ${r.status}`);
-    } catch {
-      renderState(bcEl, false, 'Mất kết nối');
-    }
-
+    renderState(dbEl, dbOk, dbOk ? `Hoạt động${latencyMs != null ? ` · ${latencyMs}ms` : ''}` : 'Mất kết nối');
+    renderState(bcEl, bcOk, bcOk ? 'Hoạt động' : (bcErrText || 'Mất kết nối'));
     const allOk = dbOk && bcOk;
     const someOk = dbOk || bcOk;
     icon?.classList.toggle('is-ok', allOk);
     icon?.classList.toggle('is-warn', someOk && !allOk);
     icon?.classList.toggle('is-down', !someOk);
     if (label) label.textContent = allOk ? 'Đã kết nối' : (someOk ? 'Chập chờn' : 'Mất kết nối');
-    if (allOk) {
+  };
+
+  try {
+    const cachedRaw = sessionStorage.getItem(CONN_CACHE_KEY);
+    if (cachedRaw) {
+      const cached = JSON.parse(cachedRaw);
+      if (cached && typeof cached.dbOk === 'boolean') apDungTrangThai(cached);
+    }
+  } catch (_e) {}
+
+  const capNhat = async () => {
+    let dbOk = false;
+    let bcOk = false;
+    let latencyMs = null;
+    let bcErrText = 'Mất kết nối';
+
+    const [healthRes, bcRes] = await Promise.allSettled([
+      fetch('/api/health', { cache: 'no-store' }).then(async (r) => {
+        const d = await r.json();
+        return { ok: !!d.database, latency: d.latency_ms ?? null };
+      }),
+      fetch('/api/blockchain/ping', { cache: 'no-store' }).then((r) => ({ ok: r.ok, status: r.status })),
+    ]);
+
+    if (healthRes.status === 'fulfilled') {
+      dbOk = healthRes.value.ok;
+      latencyMs = healthRes.value.latency;
+    }
+    if (bcRes.status === 'fulfilled') {
+      bcOk = bcRes.value.ok;
+      if (!bcOk) bcErrText = `Lỗi ${bcRes.value.status}`;
+    }
+
+    const snap = { dbOk, bcOk, latencyMs, bcErrText };
+    apDungTrangThai(snap);
+    try { sessionStorage.setItem(CONN_CACHE_KEY, JSON.stringify(snap)); } catch (_e) {}
+    if (dbOk && bcOk) {
       window.dispatchEvent(new CustomEvent('ket-noi-trang-thai', { detail: { offline: false } }));
     }
   };

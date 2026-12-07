@@ -17,3 +17,7 @@
 .shopper-page .orders-toolbar,.shopper-page .orders-list,.shopper-page .page-head{padding-left:max(5vw,38px);padding-right:max(5vw,38px)}
 .shopper-page .view{min-height:50vh}
 @media(max-width:760px){.store-topbar{height:auto;min-height:68px;padding:10px 16px}.store-footer{padding:18px 18px;display:grid}.shopper-page .hero,.shopper-page .catalog-section,.shopper-page .registry-strip,.shopper-page .orders-toolbar,.shopper-page .orders-list,.shopper-page .page-head{padding-left:18px;padding-right:18px}}
+
+:root[data-theme="dark"] .store-topbar .store-nav-link{color:var(--muted)}
+:root[data-theme="dark"] .store-topbar .store-nav-link:hover{color:#99f6e4;background:rgba(45,212,191,.14)}
+:root[data-theme="dark"] .store-topbar .store-nav-link.active{color:#5eead4;background:rgba(45,212,191,.18)}

@@ -3,6 +3,7 @@
 import { BoSuuTapHashModel } from '../model/Bo_Suu_Tap_Hash_Model.js';
 import { BoSuuTapHashView } from '../view/Bo_Suu_Tap_Hash_View.js';
 import { xacNhanNguyHiem, baoLoi, toast } from '../common/Hop_Thoai.js';
+import { docCacheNhanh } from '../common/Goi_API.js';
 
 export class BoSuuTapHashController {
   constructor() {
@@ -21,8 +22,13 @@ export class BoSuuTapHashController {
   }
 
   async init() {
-    await this.taiDanhSach();
     this.ganSuKien();
+    const cached = docCacheNhanh('/collections');
+    if (Array.isArray(cached)) {
+      this.danhSach = cached;
+      this.veDanhSach(false);
+    }
+    await this.taiDanhSach();
   }
 
   async taiDanhSach() {
@@ -31,7 +37,7 @@ export class BoSuuTapHashController {
       this.danhSach = Array.isArray(duLieu) ? duLieu : [];
       this.veDanhSach(false);
     } catch (loi) {
-      this.view.render({ loi: loi.message });
+      if (!this.danhSach.length) this.view.render({ loi: loi.message });
     }
   }
 

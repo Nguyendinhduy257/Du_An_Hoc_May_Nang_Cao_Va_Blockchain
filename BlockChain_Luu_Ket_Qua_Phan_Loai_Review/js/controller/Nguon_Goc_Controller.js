@@ -2,6 +2,7 @@
 
 import { NguonGocModel } from '../model/Nguon_Goc_Model.js';
 import { NguonGocView } from '../view/Nguon_Goc_View.js';
+import { docCacheNhanh } from '../common/Goi_API.js';
 
 export class NguonGocController {
   constructor() {
@@ -17,8 +18,13 @@ export class NguonGocController {
   }
 
   async init() {
-    await this.taiDanhSach();
     this.ganSuKien();
+    const cached = docCacheNhanh('/provenance/list');
+    if (cached) {
+      this.duLieu = Array.isArray(cached) ? cached : Array.isArray(cached?.events) ? cached.events : [];
+      if (this.duLieu.length) this.veDanhSach();
+    }
+    await this.taiDanhSach();
   }
 
   async taiDanhSach() {
@@ -28,7 +34,7 @@ export class NguonGocController {
       this.trang = 1;
       this.veDanhSach();
     } catch (loi) {
-      this.view.render({ loi: loi.message });
+      if (!this.duLieu.length) this.view.render({ loi: loi.message });
     }
   }
 

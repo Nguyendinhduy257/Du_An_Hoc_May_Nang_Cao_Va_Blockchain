@@ -60,6 +60,10 @@ function applyTheme(theme) {
 function initTheme() {
   applyTheme(currentTheme());
 
+  window.addEventListener("ui-theme-change", function () {
+    redrawCharts();
+  });
+
   const button = document.getElementById("viz-theme-toggle");
   if (!button) {
     return;

@@ -613,3 +613,84 @@
     border-bottom: 0;
   }
 }
+
+:root[data-theme="dark"] .circuit-board,
+:root[data-theme="dark"] .circuit-legend {
+  background: #12181b;
+  border-color: #273338;
+  color: #d7e2de;
+}
+
+:root[data-theme="dark"] .circuit-sub-title {
+  color: #e2ece8;
+}
+
+:root[data-theme="dark"] .circuit-node.is-ok,
+:root[data-theme="dark"] .merkle-gate.is-ok {
+  background: rgba(20, 83, 45, 0.25);
+  border-color: #22c55e;
+}
+
+:root[data-theme="dark"] .circuit-node.is-ok .circuit-node__inner,
+:root[data-theme="dark"] .merkle-gate.is-ok .merkle-gate__inner {
+  background: linear-gradient(180deg, rgba(20, 83, 45, 0.34) 0%, rgba(16, 62, 36, 0.42) 100%);
+  border-color: #4ade80;
+  color: #dcfce7;
+}
+
+:root[data-theme="dark"] .circuit-node.is-broken,
+:root[data-theme="dark"] .merkle-gate.is-broken {
+  background: rgba(127, 29, 29, 0.28);
+  border-color: #ef4444;
+}
+
+:root[data-theme="dark"] .circuit-node.is-broken .circuit-node__inner,
+:root[data-theme="dark"] .merkle-gate.is-broken .merkle-gate__inner {
+  background: linear-gradient(180deg, rgba(127, 29, 29, 0.36) 0%, rgba(92, 21, 21, 0.46) 100%);
+  border-color: #f87171;
+  color: #fee2e2;
+}
+
+:root[data-theme="dark"] .circuit-node.is-cascade {
+  background: rgba(124, 45, 18, 0.28);
+  border-color: #fb923c;
+}
+
+:root[data-theme="dark"] .circuit-node.is-cascade .circuit-node__inner {
+  background: rgba(124, 45, 18, 0.38);
+  border-color: #fdba74;
+  color: #ffedd5;
+}
+
+:root[data-theme="dark"] .circuit-node__hash,
+:root[data-theme="dark"] .merkle-branch,
+:root[data-theme="dark"] .merkle-gate__out,
+:root[data-theme="dark"] .tamper-locator__cell {
+  background: rgba(15, 20, 22, 0.72);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #eef4f2;
+}
+
+:root[data-theme="dark"] .tamper-locator {
+  background: rgba(127, 29, 29, 0.28);
+  border-color: #f87171;
+  color: #fee2e2;
+}
+
+:root[data-theme="dark"] .tamper-locator__cell small,
+:root[data-theme="dark"] .tamper-locator__cell strong,
+:root[data-theme="dark"] .tamper-locator__cell code {
+  color: #fecaca;
+}
+
+:root[data-theme="dark"] .btn-repair-reseal {
+  background: var(--surface-soft);
+  border-color: rgba(251, 191, 36, 0.55);
+  color: #fde68a;
+}
+
+:root[data-theme="dark"] .btn-repair-reseal:hover:not(:disabled) {
+  background: rgba(245, 158, 11, 0.22);
+  border-color: #fbbf24;
+  color: #fef3c7;
+}

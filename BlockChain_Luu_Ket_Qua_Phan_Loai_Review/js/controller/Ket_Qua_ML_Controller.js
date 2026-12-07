@@ -2,6 +2,7 @@
 
 import { KetQuaMLModel } from '../model/Ket_Qua_ML_Model.js';
 import { KetQuaMLView } from '../view/Ket_Qua_ML_View.js';
+import { docCacheNhanh } from '../common/Goi_API.js';
 
 export class KetQuaMLController {
   constructor() {
@@ -23,8 +24,13 @@ export class KetQuaMLController {
   }
 
   async init() {
-    await this.taiDanhSach();
     this.ganSuKien();
+    const cached = docCacheNhanh('/results/list');
+    if (Array.isArray(cached)) {
+      this.danhSach = cached;
+      this.veDanhSach(false);
+    }
+    await this.taiDanhSach();
   }
 
   async taiDanhSach() {
@@ -34,7 +40,7 @@ export class KetQuaMLController {
       this.trang = 1;
       this.veDanhSach(false);
     } catch (loi) {
-      this.view.render({ loi: loi.message });
+      if (!this.danhSach.length) this.view.render({ loi: loi.message });
     }
   }
 
