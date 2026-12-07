@@ -171,6 +171,7 @@ export const api = {
   tamperStatus: () => gui('/demo/tamper/status'),
   taoTamper: () => gui('/demo/tamper', { method: 'POST', body: {} }),
   khoiPhucTamper: () => gui('/demo/restore', { method: 'POST', body: {} }),
+  suaDutGayProvenance: (mode) => gui('/provenance/repair', { method: 'POST', body: { mode } }),
   thongBao: () => gui('/notifications'),
   docThongBao: (id) => gui('/notifications/read', { method: 'POST', body: id ? { id } : {} }),
 };

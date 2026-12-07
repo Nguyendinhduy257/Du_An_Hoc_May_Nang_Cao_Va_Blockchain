@@ -6,12 +6,31 @@ import { thoat, so, thoiDiem, rutGonHash } from '../common/Dinh_Dang.js';
 import { hienLoiBieuMau } from '../common/Bieu_Mau.js';
 
 function docBuocProof(buoc, chiSo) {
-  if (typeof buoc === 'string') return { hash: buoc, viTri: '', viTriSo: chiSo };
+  if (typeof buoc === 'string') {
+    return {
+      hash: buoc,
+      viTri: '',
+      viTriSo: chiSo,
+      currentHash: '',
+      leftHash: '',
+      rightHash: '',
+      parentHash: '',
+    };
+  }
   return {
     hash: buoc.hash || buoc.value || '',
     viTri: String(buoc.position || buoc.side || buoc.vi_tri || '').toLowerCase(),
     viTriSo: chiSo,
+    currentHash: buoc.current_hash || '',
+    leftHash: buoc.left_hash || '',
+    rightHash: buoc.right_hash || '',
+    parentHash: buoc.parent_hash || '',
   };
+}
+
+function toDoanTamper(preview) {
+  const safe = thoat(preview || '');
+  return safe.replace(/\[TAMPERED_DEMO\]/g, '<span class="tamper-snippet-highlight">[TAMPERED_DEMO]</span>');
 }
 
 export class XacMinhView {
@@ -24,7 +43,8 @@ export class XacMinhView {
     this.loList = danhSach;
     this.dsList = danhSachDs;
     this.tabDangChon = 'dataset';
-    const tamperInfo = tamper || { tampered: false, message: 'Đang kiểm tra trạng thái demo...' };
+    this.tamperInfo = tamper || { tampered: false, message: 'Đang kiểm tra trạng thái demo...' };
+    const tamperInfo = this.tamperInfo;
 
     const MODES = {
       dataset: {
@@ -153,7 +173,8 @@ export class XacMinhView {
             <span id="tamperBadge" class="badge ${tamperInfo.tampered ? 'badge-danger' : 'badge-ok'}"><span class="dot"></span>${tamperInfo.tampered ? 'Đang có sai lệch' : 'Bình thường'}</span>
           </div>
           <div class="card-body">
-            <p id="tamperMessage" class="state-text" style="max-width:none;margin-bottom:12px">${thoat(tamperInfo.message || '')}</p>
+            <p id="tamperMessage" class="state-text" style="max-width:none;margin-bottom:10px">${thoat(tamperInfo.message || '')}</p>
+            <div id="tamperLocator">${this._renderTamperLocator(tamperInfo)}</div>
             <div class="form-actions">
               <button type="button" class="btn btn-sm" data-hanh-dong="tao-tamper">${bieuTuong('canh_bao', 14)} Tạo sai lệch demo</button>
               <button type="button" class="btn btn-sm" data-hanh-dong="khoi-phuc-tamper">${bieuTuong('lam_moi', 14)} Khôi phục dữ liệu</button>
@@ -165,15 +186,76 @@ export class XacMinhView {
       </div>`;
   }
 
+  _renderTamperLocator(tamperInfo) {
+    if (!tamperInfo?.tampered) return '';
+    const br = tamperInfo.break_info || {};
+    const recordId = br.record_id ?? tamperInfo.record_id ?? '—';
+    const brokenIndex = br.broken_index ? `${so(br.broken_index)} / ${so(br.total_records || br.broken_index)}` : '—';
+    const reviewId = br.review_id ? `Review #${br.review_id}` : 'Không gắn review';
+    const batchKey = br.batch_key || '';
+    const expectedHash = br.expected_hash ? rutGonHash(br.expected_hash, 10, 8) : '—';
+    const storedHash = br.stored_hash ? rutGonHash(br.stored_hash, 10, 8) : '—';
+    const previewHtml = br.payload_preview ? toDoanTamper(br.payload_preview) : '';
+    return `
+      <div class="tamper-locator">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+          <strong>Vị trí đứt gãy trên chuỗi Blockchain</strong>
+          <button type="button" class="btn btn-sm" style="background:#b91c1c;border-color:#b91c1c;color:#fff"
+                  data-hanh-dong="nhay-diem-gay"
+                  data-batch="${thoat(batchKey)}"
+                  data-review="${thoat(br.review_id ?? '')}"
+                  data-record-id="${thoat(recordId)}">
+            Đi tới điểm đứt gãy trên sơ đồ ↓
+          </button>
+        </div>
+        <div class="tamper-locator__grid">
+          <div class="tamper-locator__cell">
+            <small>Bản ghi bị sửa (Provenance)</small>
+            <strong>Provenance #${thoat(recordId)} · ${thoat(br.event_type || 'hash_chain')}</strong>
+          </div>
+          <div class="tamper-locator__cell">
+            <small>Thứ tự mắt xích trong sổ</small>
+            <strong>Mắt xích ${thoat(brokenIndex)}</strong>
+          </div>
+          <div class="tamper-locator__cell">
+            <small>Đối tượng liên kết</small>
+            <strong>${thoat(reviewId)}${batchKey ? ` · Lô ${thoat(batchKey)}` : ''}</strong>
+          </div>
+          <div class="tamper-locator__cell">
+            <small>Sai lệch SHA-256</small>
+            <code>Tính lại: ${thoat(expectedHash)} ≠ Lưu: ${thoat(storedHash)}</code>
+          </div>
+        </div>
+        ${previewHtml ? `<p style="margin:9px 0 0;font-size:12px"><b>Đoạn dữ liệu gây đứt gãy:</b> <code style="word-break:break-all">${previewHtml}</code></p>` : ''}
+        ${this._renderRepairActions('Chú ý: chọn xử lý để khôi phục hoặc niêm phong lại điểm đứt gãy này.')}
+      </div>`;
+  }
+
+  _renderRepairActions(noteText = '') {
+    return `
+      <div class="tamper-repair-bar">
+        <button type="button" class="btn btn-sm btn-repair-restore" data-hanh-dong="sua-dut-gay" data-mode="restore">
+          ${bieuTuong('lam_moi', 13)} Khôi phục sai lệch về bản gốc
+        </button>
+        <button type="button" class="btn btn-sm btn-repair-reseal" data-hanh-dong="sua-dut-gay" data-mode="reseal_chain">
+          ${bieuTuong('xac_minh', 13)} Chấp nhận dữ liệu &amp; Niêm phong lại chuỗi
+        </button>
+        ${noteText ? `<span style="font-size:11.5px;opacity:0.88">${thoat(noteText)}</span>` : ''}
+      </div>`;
+  }
+
   hienTamper(tamperInfo) {
+    this.tamperInfo = tamperInfo || { tampered: false, message: '' };
     const badge = document.getElementById('tamperBadge');
     const message = document.getElementById('tamperMessage');
+    const locator = document.getElementById('tamperLocator');
     if (badge) {
       const tampered = Boolean(tamperInfo?.tampered);
       badge.className = `badge ${tampered ? 'badge-danger' : 'badge-ok'}`;
       badge.innerHTML = `<span class="dot"></span>${tampered ? 'Đang có sai lệch' : 'Bình thường'}`;
     }
     if (message) message.textContent = tamperInfo?.message || '';
+    if (locator) locator.innerHTML = this._renderTamperLocator(this.tamperInfo);
   }
 
   khungCho() {
@@ -219,88 +301,453 @@ export class XacMinhView {
     if (!vung) return;
 
     const hopLe = Boolean(kq.verified ?? kq.hop_le ?? kq.valid);
+    const batchExists = kq.batch_exists !== false;
+    const reviewExists = kq.review_exists !== false;
+    const inBatch = kq.in_batch !== false;
+    const thieuMa = !batchExists || !reviewExists || !inBatch;
+    const badgeLabel = hopLe
+      ? 'Toàn vẹn · Hợp lệ'
+      : (!batchExists || !reviewExists ? 'Không tồn tại' : (!inBatch ? 'Sai lô' : 'Phát hiện sai lệch'));
+    const actualBatches = Array.isArray(kq.actual_batches) ? kq.actual_batches : [];
     const gocTinhLai = kq.computed_root || kq.tinh_lai || kq.calculated_root || '';
     const gocOnChain = kq.merkle_root || kq.on_chain_root || kq.root || '';
     const proof = (kq.proof || kq.merkle_proof || kq.path || []).map(docBuocProof);
     const la = kq.leaf || {};
     const luc = kq.verified_at || kq.checked_at || kq.created_at;
     const lyDo = kq.reason || kq.ly_do || '';
+    const goiYLoHtml = actualBatches.length ? `
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+        <span style="font-size:12.5px;color:#475569;font-weight:600">Chuyển sang lô thực tế của Review #${thoat(reviewId)}:</span>
+        ${actualBatches.map((b) => `<button type="button" class="btn btn-sm" data-hanh-dong="xac-minh-nhanh" data-batch="${thoat(b.batch_id)}" data-review="${thoat(reviewId)}">${bieuTuong('xac_minh', 13)} Xác minh trong ${thoat(b.batch_id)}</button>`).join('')}
+      </div>` : '';
 
     vung.innerHTML = `
-      <section class="card hien-dan" style="--tre:80ms">
+      <div class="stack">
+        <section class="card hien-dan" style="--tre:80ms">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">Kết quả xác minh</h2>
+              <p class="card-sub">${thoat(loId)} · Review #${thoat(reviewId)}${luc ? ` · ${thoat(thoiDiem(luc))}` : ''}</p>
+            </div>
+            <span class="badge ${hopLe ? 'badge-ok' : 'badge-danger'}">
+              <span class="dot"></span>${thoat(badgeLabel)}
+            </span>
+          </div>
+
+          <div class="card-body">
+            ${lyDo ? `<p class="state-text" style="max-width:none;margin-bottom:${actualBatches.length ? '8px' : '12px'};${thieuMa ? 'color:#991b1b;font-weight:600' : ''}">${thoat(lyDo)}</p>` : ''}
+            ${goiYLoHtml}
+
+            <dl class="kv-3">
+              <div class="kv-cell">
+                <dt>Hash lá (Leaf v${so(kq.leaf_version || 1)})</dt>
+                <dd class="num">${thoat(rutGonHash(la.hash, 10, 8))}</dd>
+              </div>
+              <div class="kv-cell">
+                <dt>Vị trí trong lô</dt>
+                <dd class="num">${la.index === undefined || la.index === null ? '—' : so(la.index)}</dd>
+              </div>
+              <div class="kv-cell">
+                <dt>Số bước Sibling Proof</dt>
+                <dd class="num">${so(proof.length)}</dd>
+              </div>
+            </dl>
+
+            <div class="addr">
+              <div class="addr-head">
+                <span class="addr-label">Root tính lại từ proof</span>
+                ${gocTinhLai
+                  ? `<button class="icon-btn" data-hanh-dong="sao-chep" data-gia-tri="${thoat(gocTinhLai)}" title="Sao chép root">${bieuTuong('sao_chep', 14)}</button>`
+                  : ''}
+              </div>
+              <div class="addr-row"><code class="hash">${gocTinhLai ? thoat(gocTinhLai) : '—'}</code></div>
+              <div class="addr-head" style="margin-top:8px">
+                <span class="addr-label">Root đã lưu (sổ hash nội bộ)</span>
+                ${gocOnChain
+                  ? `<button class="icon-btn" data-hanh-dong="sao-chep" data-gia-tri="${thoat(gocOnChain)}" title="Sao chép root">${bieuTuong('sao_chep', 14)}</button>`
+                  : ''}
+              </div>
+              <div class="addr-row"><code class="hash">${gocOnChain ? thoat(gocOnChain) : '—'}</code></div>
+            </div>
+          </div>
+        </section>
+
+        ${this._renderCircuitSection({ loId, reviewId, kq, proof, la, gocTinhLai, gocOnChain })}
+      </div>`;
+  }
+
+  _renderCircuitLegend() {
+    return `
+      <div class="circuit-legend" aria-label="Chú giải sơ đồ mạch dẫn">
+        <span class="circuit-legend__item"><span class="circuit-legend__swatch is-ok"></span> Bước hoàn thành / Toàn vẹn</span>
+        <span class="circuit-legend__item"><span class="circuit-legend__swatch is-broken"></span> Bước bị đứt gãy / Sai lệch</span>
+        <span class="circuit-legend__item"><span class="circuit-legend__wire is-ok"></span> Liên kết toàn vẹn</span>
+        <span class="circuit-legend__item"><span class="circuit-legend__wire is-broken"></span> Liên kết đứt gãy</span>
+      </div>`;
+  }
+
+  _renderCircuitNode({ id = '', step, statusCls, statusLabel, title, detail, hashLabel = '', hashValue = '', extraHtml = '' }) {
+    return `
+      <div class="circuit-node ${statusCls}" ${id ? `id="${thoat(id)}"` : ''}>
+        <div class="circuit-node__inner">
+          <div class="circuit-node__head">
+            <span class="circuit-node__step">${thoat(step)}</span>
+            <span class="circuit-status-pill">${thoat(statusLabel)}</span>
+          </div>
+          <h3 class="circuit-node__title">${thoat(title)}</h3>
+          <p class="circuit-node__detail">${thoat(detail)}</p>
+          ${hashValue ? `
+            <div class="circuit-node__hash" title="${thoat(hashValue)}">
+              <span>${hashLabel ? `${thoat(hashLabel)}: ` : ''}${thoat(rutGonHash(hashValue, 8, 6))}</span>
+              <button type="button" class="icon-btn" data-hanh-dong="sao-chep" data-gia-tri="${thoat(hashValue)}" title="Sao chép">${bieuTuong('sao_chep', 12)}</button>
+            </div>` : ''}
+          ${extraHtml}
+        </div>
+      </div>`;
+  }
+
+  _renderCircuitWire({ statusCls, label }) {
+    return `
+      <div class="circuit-wire ${statusCls}" aria-hidden="true">
+        <div class="circuit-wire__line"></div>
+        <span class="circuit-wire__tag">${thoat(label)}</span>
+      </div>`;
+  }
+
+  _renderProvenanceSegment(chainBreak, totalRecords, hashChainValid) {
+    if (hashChainValid || !chainBreak) {
+      return `
+        <div class="circuit-sub-block">
+          <div class="circuit-sub-title">
+            <span>Mạch nối tiếp Hash-chain Provenance</span>
+            <span class="badge badge-ok"><span class="dot"></span>${so(totalRecords)} mắt xích liên tục</span>
+          </div>
+          <div class="circuit-board">
+            <div class="provenance-track">
+              ${this._renderCircuitNode({
+                step: 'Genesis → N-1',
+                statusCls: 'is-ok',
+                statusLabel: '✓ Toàn vẹn',
+                title: 'Chuỗi sự kiện trước',
+                detail: 'Mọi record_hash và previous_record_hash khớp liên hoàn SHA-256.',
+              })}
+              ${this._renderCircuitWire({ statusCls: 'is-ok', label: '✓ Khớp prev_hash' })}
+              ${this._renderCircuitNode({
+                step: `Mắt xích #${so(totalRecords)}`,
+                statusCls: 'is-ok',
+                statusLabel: '✓ Toàn vẹn',
+                title: 'Bản ghi Provenance mới nhất',
+                detail: 'Không có dấu hiệu chỉnh sửa payload hay chèn xóa bản ghi.',
+              })}
+            </div>
+          </div>
+        </div>`;
+    }
+
+    const br = chainBreak;
+    const prevNode = br.prev_record_id
+      ? this._renderCircuitNode({
+          step: `Mắt xích #${so(br.broken_index - 1)}`,
+          statusCls: 'is-ok',
+          statusLabel: '✓ Toàn vẹn',
+          title: `Provenance #${br.prev_record_id}`,
+          detail: 'Bản ghi liền trước vẫn khớp SHA-256 gốc.',
+          hashLabel: 'Hash',
+          hashValue: br.expected_previous || br.stored_previous || '',
+        })
+      : this._renderCircuitNode({
+          step: 'Khởi đầu chuỗi',
+          statusCls: 'is-ok',
+          statusLabel: '✓ Toàn vẹn',
+          title: 'Genesis Record',
+          detail: 'Điểm gốc trước mắt xích lỗi.',
+        });
+
+    const brokenSnippet = br.payload_preview
+      ? `<p class="circuit-node__detail"><b>Dữ liệu sai:</b> <code>${toDoanTamper(br.payload_preview)}</code></p>`
+      : '';
+
+    const brokenNode = this._renderCircuitNode({
+      id: 'circuitBreakTarget',
+      step: `Mắt xích #${so(br.broken_index)} / ${so(br.total_records)}`,
+      statusCls: 'is-broken',
+      statusLabel: '✕ Đứt gãy tại đây',
+      title: `Provenance #${br.record_id}${br.review_id ? ` · Review #${br.review_id}` : ''}`,
+      detail: `SHA-256 payload tính lại không khớp record_hash đã niêm phong (${br.event_type || 'provenance'}).`,
+      hashLabel: 'Tính lại',
+      hashValue: br.expected_hash || '',
+      extraHtml: `
+        ${br.stored_hash ? `<div class="circuit-node__hash"><span>Đã lưu: ${thoat(rutGonHash(br.stored_hash, 8, 6))}</span></div>` : ''}
+        ${brokenSnippet}
+        ${this._renderRepairActions('')}
+      `,
+    });
+
+    const nextNode = br.next_record_id
+      ? [
+          this._renderCircuitWire({ statusCls: 'is-broken', label: '✕ Gãy dây chuyền' }),
+          this._renderCircuitNode({
+            step: `Mắt xích #${so(br.broken_index + 1)}`,
+            statusCls: 'is-cascade',
+            statusLabel: '! Mất tin cậy',
+            title: `Provenance #${br.next_record_id}`,
+            detail: 'Mắt xích phía sau phụ thuộc prev_hash từ nút bị sửa nên không còn bảo toàn.',
+          }),
+        ].join('')
+      : '';
+
+    return `
+      <div class="circuit-sub-block">
+        <div class="circuit-sub-title">
+          <span>Vị trí đứt gãy trên mạch Hash-chain Provenance</span>
+          <span class="badge badge-danger"><span class="dot"></span>Đứt gãy tại Provenance #${thoat(br.record_id)}</span>
+        </div>
+        <div class="circuit-board">
+          <div class="provenance-track">
+            ${prevNode}
+            ${this._renderCircuitWire({ statusCls: 'is-broken', label: '✕ Sai lệch SHA-256' })}
+            ${brokenNode}
+            ${nextNode}
+          </div>
+        </div>
+      </div>`;
+  }
+
+  _renderCircuitSection({ loId, reviewId, kq, proof, la, gocTinhLai, gocOnChain }) {
+    const leafOk = Boolean(kq.review_exists && la?.hash);
+    const merkleOk = Boolean(kq.merkle_valid);
+    const chainOk = Boolean(kq.hash_chain_valid);
+    const hasBreakTarget = !chainOk && kq.chain_break;
+    const totalProv = kq.total_provenance || kq.records_checked || 0;
+
+    const batchExists = kq.batch_exists !== false;
+    const reviewExists = kq.review_exists !== false;
+    const inBatch = kq.in_batch !== false;
+    const leafDetail = leafOk
+      ? `Nạp Leaf v${so(kq.leaf_version || 1)} tại vị trí #${la.index ?? '—'} trong lô ${loId}.`
+      : (!batchExists
+        ? `Không tồn tại lô kết quả “${loId}” trong hệ thống.`
+        : (!reviewExists
+          ? `Mã Review #${reviewId} không tồn tại hoặc đã bị xóa.`
+          : `Review #${reviewId} không nằm trong lô “${loId}”.`));
+
+    const leafNode = this._renderCircuitNode({
+      step: 'Bước 1 · Dữ liệu lá',
+      statusCls: leafOk ? 'is-ok' : 'is-broken',
+      statusLabel: leafOk ? '✓ Hoàn thành' : (!batchExists || !reviewExists ? '✕ Không tồn tại' : '✕ Sai lô'),
+      title: `Review #${reviewId}`,
+      detail: leafDetail,
+      hashLabel: 'Leaf',
+      hashValue: la?.hash || '',
+    });
+
+    const proofOk = leafOk && Boolean(gocTinhLai);
+    const proofNode = this._renderCircuitNode({
+      step: 'Bước 2 · Merkle Proof',
+      statusCls: proofOk ? 'is-ok' : 'is-broken',
+      statusLabel: proofOk ? '✓ Hoàn thành' : '✕ Không tính được',
+      title: proof.length ? `Ghép ${so(proof.length)} Sibling` : 'Lô đơn (1 lá)',
+      detail: proof.length
+        ? `Băm nối tiếp ${so(proof.length)} cặp Trái/Phải từ lá lên đỉnh cây.`
+        : 'Lô chỉ có 1 review nên Leaf Hash chính là Merkle Root.',
+      hashLabel: 'Computed',
+      hashValue: gocTinhLai || '',
+    });
+
+    const rootNode = this._renderCircuitNode({
+      id: !merkleOk && chainOk ? 'circuitBreakTarget' : '',
+      step: 'Bước 3 · So khớp Root',
+      statusCls: merkleOk ? 'is-ok' : 'is-broken',
+      statusLabel: merkleOk ? '✓ Khớp Root' : '✕ Lệch Root',
+      title: merkleOk ? 'Computed == Stored' : 'Computed ≠ Stored',
+      detail: merkleOk
+        ? 'Merkle Root tính lại khớp hoàn toàn với Root đã niêm phong.'
+        : 'Root tính lại khác Root đã lưu — dữ liệu trong lô hoặc tag đã thay đổi.',
+      hashLabel: 'Stored',
+      hashValue: gocOnChain || '',
+    });
+
+    const chainNode = this._renderCircuitNode({
+      id: hasBreakTarget ? '' : (!chainOk ? 'circuitBreakTarget' : ''),
+      step: 'Bước 4 · Hash-chain',
+      statusCls: chainOk ? 'is-ok' : 'is-broken',
+      statusLabel: chainOk ? '✓ Toàn vẹn' : '✕ Đứt gãy',
+      title: chainOk ? 'Sổ Provenance liền mạch' : `Đứt tại #${kq.chain_break?.record_id ?? '?'}`,
+      detail: chainOk
+        ? `Kiểm tra toàn bộ ${so(kq.records_checked)} bản ghi provenance đều khớp SHA-256.`
+        : `Phát hiện chỉnh sửa tại mắt xích ${so(kq.chain_break?.broken_index || 0)}/${so(totalProv)}.`,
+    });
+
+    const siblingStepsHtml = this._renderMerkleGateCircuit({ proof, la, gocTinhLai, gocOnChain, leafOk, proofOk, merkleOk });
+
+    return `
+      <section class="card circuit-card hien-dan" id="soDoMachDan" style="--tre:110ms">
         <div class="card-head">
           <div>
-            <h2 class="card-title">Kết quả xác minh</h2>
-            <p class="card-sub">${thoat(loId)} · ${thoat(reviewId)}${luc ? ` · ${thoat(thoiDiem(luc))}` : ''}</p>
+            <h2 class="card-title">Sơ đồ mạch dẫn xác minh Blockchain</h2>
+            <p class="card-sub">Theo dõi trực tiếp luồng toàn vẹn từ Review lá → Merkle Proof → Merkle Root → Hash-chain Provenance.</p>
           </div>
-          <span class="badge ${hopLe ? 'badge-ok' : 'badge-danger'}">
-            <span class="dot"></span>${hopLe ? 'Proof hợp lệ' : 'Không khớp'}
+          <span class="badge ${merkleOk && chainOk ? 'badge-ok' : 'badge-danger'}">
+            <span class="dot"></span>${merkleOk && chainOk ? 'Mạch thông suốt' : 'Mạch bị đứt gãy'}
           </span>
         </div>
-
         <div class="card-body">
-          ${lyDo ? `<p class="state-text" style="max-width:none;margin-bottom:12px">${thoat(lyDo)}</p>` : ''}
-
-          <dl class="kv-3">
-            <div class="kv-cell">
-              <dt>Hash của review</dt>
-              <dd class="num">${thoat(rutGonHash(la.hash, 10, 8))}</dd>
+          ${this._renderCircuitLegend()}
+          <div class="circuit-board">
+            <div class="circuit-track">
+              ${leafNode}
+              ${this._renderCircuitWire({ statusCls: leafOk ? 'is-ok' : 'is-broken', label: leafOk ? '✓ Hợp lệ' : '✕ Lỗi lá' })}
+              ${proofNode}
+              ${this._renderCircuitWire({ statusCls: merkleOk ? 'is-ok' : 'is-broken', label: merkleOk ? '✓ Khớp Root' : '✕ Lệch Root' })}
+              ${rootNode}
+              ${this._renderCircuitWire({ statusCls: chainOk ? 'is-ok' : 'is-broken', label: chainOk ? '✓ Khóa sổ' : '✕ Đứt mạch' })}
+              ${chainNode}
             </div>
-            <div class="kv-cell">
-              <dt>Vị trí trong lô</dt>
-              <dd class="num">${la.index === undefined || la.index === null ? '—' : so(la.index)}</dd>
-            </div>
-            <div class="kv-cell">
-              <dt>Số bước proof</dt>
-              <dd class="num">${so(proof.length)}</dd>
-            </div>
-          </dl>
-
-          <div class="addr">
-            <div class="addr-head">
-              <span class="addr-label">Root tính lại từ proof</span>
-              ${gocTinhLai
-                ? `<button class="icon-btn" data-hanh-dong="sao-chep" data-gia-tri="${thoat(gocTinhLai)}" title="Sao chép root">${bieuTuong('sao_chep', 14)}</button>`
-                : ''}
-            </div>
-            <div class="addr-row"><code class="hash">${gocTinhLai ? thoat(gocTinhLai) : '—'}</code></div>
-            <div class="addr-head" style="margin-top:8px">
-              <span class="addr-label">Root đã lưu (sổ hash nội bộ)</span>
-              ${gocOnChain
-                ? `<button class="icon-btn" data-hanh-dong="sao-chep" data-gia-tri="${thoat(gocOnChain)}" title="Sao chép root">${bieuTuong('sao_chep', 14)}</button>`
-                : ''}
-            </div>
-            <div class="addr-row"><code class="hash">${gocOnChain ? thoat(gocOnChain) : '—'}</code></div>
           </div>
 
-          <section style="margin-top:16px">
-            <div class="section-label"><span>Đường dẫn proof</span><span class="num">${so(proof.length)}</span></div>
-            ${proof.length === 0
-              ? `<div class="state state-inline">
-                   <span class="state-icon">${bieuTuong('trong', 15)}</span>
-                   <p class="state-text">Lô chỉ có một review nên proof rỗng.</p>
-                 </div>`
-              : `<div class="entry-list">${proof.map((buoc) => this.theBuocProof(buoc)).join('')}</div>`}
-          </section>
+          <div class="circuit-sub-block">
+            <div class="circuit-sub-title">
+              <span>Sơ đồ mạch cổng ghép tầng Sibling Proof (SHA-256 từng tầng)</span>
+              <span class="num">${so(proof.length)} tầng ghép</span>
+            </div>
+            ${siblingStepsHtml}
+          </div>
+
+          ${this._renderProvenanceSegment(kq.chain_break, totalProv, chainOk)}
         </div>
       </section>`;
   }
 
-  theBuocProof(buoc) {
-    const nhan = buoc.viTri === 'left' || buoc.viTri === 'trai'
-      ? 'Bên trái'
-      : buoc.viTri === 'right' || buoc.viTri === 'phai'
-        ? 'Bên phải'
-        : `Bước ${buoc.viTriSo + 1}`;
+  _renderMerkleGateCircuit({ proof, la, gocTinhLai, gocOnChain, leafOk, proofOk, merkleOk }) {
+    if (!proof.length) {
+      return `
+        <div class="circuit-board">
+          <div class="merkle-gates-track">
+            ${this._renderCircuitNode({
+              step: 'Tầng duy nhất',
+              statusCls: leafOk && merkleOk ? 'is-ok' : 'is-broken',
+              statusLabel: leafOk && merkleOk ? '✓ Hoàn thành' : '✕ Sai lệch',
+              title: 'Lô 1 lá (Leaf = Root)',
+              detail: 'Không cần ghép Sibling vì lô chỉ có một bài review.',
+              hashLabel: 'Root',
+              hashValue: gocTinhLai || la?.hash || '',
+            })}
+          </div>
+        </div>`;
+    }
+
+    const parts = [];
+    proof.forEach((b, idx) => {
+      const siblingIsLeft = b.viTri === 'left' || b.viTri === 'trai';
+      const selfLabel = idx === 0 ? 'Lá gốc (Review)' : `Đầu ra Tầng ${idx}`;
+      const selfHash = b.currentHash || (idx === 0 ? la?.hash || '' : proof[idx - 1]?.parentHash || '');
+      const leftIsSibling = siblingIsLeft;
+      const leftRole = leftIsSibling ? `Sibling Tầng ${idx + 1} (Trái)` : `${selfLabel} (Trái)`;
+      const rightRole = leftIsSibling ? `${selfLabel} (Phải)` : `Sibling Tầng ${idx + 1} (Phải)`;
+      const leftHash = b.leftHash || (leftIsSibling ? b.hash : selfHash);
+      const rightHash = b.rightHash || (leftIsSibling ? selfHash : b.hash);
+      const outHash = b.parentHash || (idx === proof.length - 1 ? gocTinhLai : '');
+      const gateCls = proofOk && (idx < proof.length - 1 || merkleOk) ? 'is-ok' : (proofOk ? 'is-ok' : 'is-broken');
+
+      parts.push(`
+        <div class="merkle-gate ${gateCls}">
+          <div class="merkle-gate__inner">
+            <div class="merkle-gate__head">
+              <span class="circuit-node__step">Tầng ${idx + 1}</span>
+              <span class="circuit-status-pill">${gateCls === 'is-ok' ? '✓ Đã ghép' : '✕ Lỗi'}</span>
+            </div>
+            <div class="merkle-gate__inputs">
+              <div class="merkle-branch${leftIsSibling ? ' is-sibling' : ''}" title="${thoat(leftHash)}">
+                <span class="merkle-branch__role"><span>${thoat(leftRole)}</span><span>L</span></span>
+                <div class="merkle-branch__code">
+                  <code>${thoat(rutGonHash(leftHash, 7, 5))}</code>
+                  ${leftHash ? `<button type="button" class="icon-btn" data-hanh-dong="sao-chep" data-gia-tri="${thoat(leftHash)}" title="Sao chép">${bieuTuong('sao_chep', 11)}</button>` : ''}
+                </div>
+              </div>
+              <div class="merkle-branch${!leftIsSibling ? ' is-sibling' : ''}" title="${thoat(rightHash)}">
+                <span class="merkle-branch__role"><span>${thoat(rightRole)}</span><span>R</span></span>
+                <div class="merkle-branch__code">
+                  <code>${thoat(rutGonHash(rightHash, 7, 5))}</code>
+                  ${rightHash ? `<button type="button" class="icon-btn" data-hanh-dong="sao-chep" data-gia-tri="${thoat(rightHash)}" title="Sao chép">${bieuTuong('sao_chep', 11)}</button>` : ''}
+                </div>
+              </div>
+            </div>
+            <div class="merkle-gate__core">
+              <span>Cổng SHA-256(L || R)</span>
+              <span>▼</span>
+            </div>
+            <div class="merkle-gate__out" title="${thoat(outHash)}">
+              <span><b>Out ${idx + 1}:</b> ${thoat(rutGonHash(outHash, 7, 6))}</span>
+              ${outHash ? `<button type="button" class="icon-btn" data-hanh-dong="sao-chep" data-gia-tri="${thoat(outHash)}" title="Sao chép">${bieuTuong('sao_chep', 11)}</button>` : ''}
+            </div>
+          </div>
+        </div>`);
+
+      if (idx < proof.length - 1) {
+        parts.push(this._renderCircuitWire({
+          statusCls: gateCls,
+          label: `Tầng ${idx + 1} → ${idx + 2}`,
+        }));
+      }
+    });
+
+    parts.push(this._renderCircuitWire({
+      statusCls: merkleOk ? 'is-ok' : 'is-broken',
+      label: merkleOk ? '✓ == Stored Root' : '✕ ≠ Stored Root',
+    }));
+
+    parts.push(this._renderCircuitNode({
+      step: 'Đỉnh cây Merkle',
+      statusCls: merkleOk ? 'is-ok' : 'is-broken',
+      statusLabel: merkleOk ? '✓ Khớp Root' : '✕ Lệch Root',
+      title: merkleOk ? 'Toàn vẹn tới Root' : 'Không khớp Stored Root',
+      detail: merkleOk ? 'Đầu ra tầng cuối trùng khít Root đã niêm phong.' : 'Đầu ra tầng cuối khác Root lưu trong DB.',
+      hashLabel: 'Stored',
+      hashValue: gocOnChain || '',
+    }));
 
     return `
-      <article class="entry">
-        <div class="entry-top">
-          <span class="chip chip-sm">${thoat(nhan)}</span>
-          <code class="hash" style="flex:1">${thoat(rutGonHash(buoc.hash, 14, 12))}</code>
-          <button class="icon-btn" data-hanh-dong="sao-chep" data-gia-tri="${thoat(buoc.hash)}" title="Sao chép hash">${bieuTuong('sao_chep', 13)}</button>
+      <div class="circuit-board">
+        <div class="merkle-gates-track">${parts.join('')}</div>
+      </div>`;
+  }
+
+  hienSoDoTamperDocLap(tamperInfo) {
+    const vung = document.getElementById('vungKetQua');
+    if (!vung) return;
+    const totalProv = tamperInfo?.total_records || tamperInfo?.break_info?.total_records || 0;
+    const broken = Boolean(tamperInfo?.tampered);
+    vung.innerHTML = `
+      <section class="card circuit-card hien-dan" id="soDoMachDan" style="--tre:80ms">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">Sơ đồ mạch dẫn Hash-chain Provenance</h2>
+            <p class="card-sub">Định vị trực tiếp mắt xích bị chỉnh sửa trong sổ Provenance.</p>
+          </div>
+          <span class="badge ${broken ? 'badge-danger' : 'badge-ok'}"><span class="dot"></span>${broken ? 'Đứt gãy mạch' : 'Mạch thông suốt'}</span>
         </div>
-      </article>`;
+        <div class="card-body">
+          ${this._renderCircuitLegend()}
+          ${this._renderProvenanceSegment(tamperInfo?.break_info, totalProv, !broken)}
+        </div>
+      </section>`;
+  }
+
+  focusDiemDutGay() {
+    const target = document.getElementById('circuitBreakTarget') || document.getElementById('soDoMachDan');
+    if (!target) return;
+    target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    target.classList.remove('is-break-spotlight');
+    void target.offsetWidth;
+    target.classList.add('is-break-spotlight');
+  }
+
+  cuonToiKetQua() {
+    const vung = document.getElementById('vungKetQua');
+    if (!vung) return;
+    requestAnimationFrame(() => {
+      vung.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
   }
 
   dienForm(loId, reviewId, hashValue) {

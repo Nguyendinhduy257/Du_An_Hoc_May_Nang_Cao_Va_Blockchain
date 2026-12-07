@@ -196,3 +196,30 @@
   [data-page-transition="true"] .review-card,
   [data-page-transition="true"] .order-card{animation:none!important}
 }
+
+/* Huy hiệu & popover Xác minh Blockchain (tái sử dụng thiết kế popover nút Quay lại) */
+.review-card{overflow:visible}
+.review-card__meta-chain{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+.bc-verify-wrap{position:relative;display:inline-flex;align-items:center}
+.bc-verify-badge{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;border:1px solid #cce0d5;background:#f2f8f5;color:#175943;font-size:11px;font-weight:700;text-decoration:none;transition:background .16s ease,border-color .16s ease,transform .14s ease,box-shadow .16s ease}
+.bc-verify-badge:hover{background:#e2f2ea;border-color:#1d654f;transform:translateY(-1px);box-shadow:0 3px 10px rgba(29,101,79,.16)}
+.bc-verify-badge__dot{width:7px;height:7px;border-radius:50%;background:#16a34a;flex:0 0 7px}
+.bc-verify-badge.is-batched{background:#eff6ff;border-color:#bfdbfe;color:#1e40af}
+.bc-verify-badge.is-batched .bc-verify-badge__dot{background:#2563eb}
+.bc-verify-badge.is-pending{background:#f5f7f6;border-color:#d4dcd7;color:#526159}
+.bc-verify-badge.is-pending .bc-verify-badge__dot{background:#94a3b8}
+.bc-verify-popover{position:absolute;bottom:calc(100% + 10px);left:0;z-index:45;display:flex;align-items:flex-start;gap:8px;width:max-content;max-width:290px;padding:9px 12px;border:1px solid rgba(255,255,255,.14);border-radius:11px;background:rgba(20,24,26,.96);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:#f4f7f6;font-size:11.5px;line-height:1.45;text-align:left;box-shadow:0 12px 28px rgba(0,0,0,.28);pointer-events:none;opacity:0;visibility:hidden;transform:translateY(5px) scale(.97);transition:opacity .16s ease,transform .18s cubic-bezier(.22,1,.36,1),visibility .16s ease}
+.bc-verify-popover::before{content:"";position:absolute;bottom:-5px;left:18px;width:8px;height:8px;background:rgba(20,24,26,.96);border-right:1px solid rgba(255,255,255,.14);border-bottom:1px solid rgba(255,255,255,.14);transform:rotate(45deg)}
+.bc-verify-popover__icon{flex:0 0 18px;display:grid;place-items:center;width:18px;height:18px;margin-top:1px;border-radius:50%;background:rgba(15,118,110,.28);border:1px solid rgba(45,212,191,.45);color:#5eead4;font:700 11px/1 ui-serif,Georgia,serif}
+.bc-verify-popover__text{display:grid;gap:2px}
+.bc-verify-popover__text strong{font-size:11.5px;font-weight:700;color:#fff}
+.bc-verify-popover__text span{font-size:11px;color:rgba(255,255,255,.78)}
+.bc-verify-popover__text code{padding:1px 4px;border-radius:4px;background:rgba(255,255,255,.12);color:#99f6e4;font-size:10.5px}
+.bc-verify-wrap:hover .bc-verify-popover,.bc-verify-wrap:focus-within .bc-verify-popover{opacity:1;visibility:visible;transform:translateY(0) scale(1)}
+
+/* Dải cảnh báo toàn cục khi sổ Blockchain bị phát hiện sai lệch */
+.bc-tamper-banner{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px max(5vw,24px);background:#fef2f2;border-bottom:1px solid #fca5a5;color:#7f1d1d;font-size:13px}
+.bc-tamper-banner__main{display:flex;align-items:center;gap:10px}
+.bc-tamper-banner__dot{width:9px;height:9px;border-radius:50%;background:#dc2626;box-shadow:0 0 0 4px rgba(220,38,38,.16);flex:0 0 9px}
+.bc-tamper-banner__link{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;background:#dc2626;color:#fff;font-size:12px;font-weight:700;text-decoration:none;white-space:nowrap}
+.bc-tamper-banner__link:hover{background:#b91c1c}

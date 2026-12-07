@@ -4,7 +4,7 @@
 import { bieuTuong } from './Bieu_Tuong.js';
 import { API_BASE, api } from './Goi_API.js';
 import { toast } from './Hop_Thoai.js';
-import { taoNutQuayLaiSidebar, ganDieuHuongQuayLaiVaCanNutMoRong } from './Hieu_Ung.js';
+import { taoNutQuayLaiSidebar, ganDieuHuongQuayLaiVaCanNutMoRong, khoiTaoCanhBaoTamper } from './Hieu_Ung.js';
 
 const DIEU_HUONG = [
   { khoa: 'trang-chinh', nhan: 'Tổng quan', href: 'Trang_Chinh.html', icon: 'tong_quan' },
@@ -236,6 +236,13 @@ export function dungKhung({ active, tieuDe, moTa }) {
         </div>
       </header>
       <div class="notification-toast-region" data-notification-toast-region></div>
+      <div class="tamper-alert-banner" data-tamper-banner hidden role="alert" aria-live="assertive">
+        <div class="tamper-alert-banner__main">
+          <span class="tamper-alert-banner__dot" aria-hidden="true"></span>
+          <span class="tamper-alert-banner__text" data-tamper-banner-text></span>
+        </div>
+        <a class="btn btn-sm tamper-alert-banner__link" data-tamper-banner-link href="Xac_Minh.html?tamper=1">Đi tới điểm đứt gãy →</a>
+      </div>
       <div class="offline-banner" data-offline-banner hidden role="status" aria-live="polite">
         <span class="offline-banner__text" data-offline-banner-text></span>
         <button type="button" class="btn btn-sm" data-offline-retry>Thử kết nối lại</button>
@@ -250,6 +257,7 @@ export function dungKhung({ active, tieuDe, moTa }) {
   ganSidebar();
   ganDieuHuongQuayLaiVaCanNutMoRong('.nav-link[href="Nguon_Goc.html"]', 'Trang_Chinh.html');
   khoiTaoBannerNgoaiTuyen();
+  khoiTaoCanhBaoTamper('Xac_Minh.html');
   khoiTaoTrangThaiKetNoi();
   khoiTaoThongBao();
 }

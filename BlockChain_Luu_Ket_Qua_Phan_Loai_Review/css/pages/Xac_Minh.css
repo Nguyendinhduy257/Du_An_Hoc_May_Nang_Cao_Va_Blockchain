@@ -1,1 +1,615 @@
-/* Xác minh currently uses shared form, card, and proof-entry components. */
+/* Trang Xác minh: Sơ đồ mạch dẫn Merkle Proof & Định vị đứt gãy toàn chiều rộng */
+
+.circuit-card {
+  width: 100%;
+  grid-column: 1 / -1;
+}
+
+.circuit-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  align-items: center;
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #f8faf9;
+  border: 1px solid #dbe4de;
+  font-size: 12px;
+  color: #33413a;
+}
+
+.circuit-legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+}
+
+.circuit-legend__swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+}
+
+.circuit-legend__swatch.is-ok {
+  background: #eaf7ef;
+  border: 2px solid #15803d;
+  box-shadow: 0 0 0 2px #86efac;
+}
+
+.circuit-legend__swatch.is-broken {
+  background: #feecec;
+  border: 2px solid #b91c1c;
+  box-shadow: 0 0 0 2px #fca5a5;
+}
+
+.circuit-legend__wire {
+  width: 24px;
+  height: 0;
+  display: inline-block;
+}
+
+.circuit-legend__wire.is-ok {
+  border-top: 3px solid #16a34a;
+}
+
+.circuit-legend__wire.is-broken {
+  border-top: 3px dashed #dc2626;
+}
+
+/* Sơ đồ mạch dẫn chính: đặt riêng 1 khu vực toàn chiều rộng */
+.circuit-board {
+  width: 100%;
+  padding: 18px 16px;
+  border-radius: 14px;
+  background: #f6f9f7;
+  border: 1px solid #dce5df;
+  overflow-x: auto;
+}
+
+.circuit-track {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  min-width: 820px;
+}
+
+.circuit-node {
+  flex: 1 1 0;
+  min-width: 185px;
+  border-radius: 14px;
+  padding: 4px;
+  display: flex;
+  transition: transform .18s ease, box-shadow .22s ease;
+}
+
+.circuit-node__inner {
+  width: 100%;
+  border-radius: 10px;
+  padding: 12px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.circuit-node.is-ok {
+  background: #edf9f2;
+  border: 2px solid #86efac;
+}
+
+.circuit-node.is-ok .circuit-node__inner {
+  background: linear-gradient(180deg, #f8fdf9 0%, #ebf8f0 100%);
+  border: 1.5px solid #15803d;
+  color: #14532d;
+}
+
+.circuit-node.is-broken {
+  background: #fef2f2;
+  border: 2px solid #fca5a5;
+}
+
+.circuit-node.is-broken .circuit-node__inner {
+  background: linear-gradient(180deg, #fffafa 0%, #feecec 100%);
+  border: 1.5px solid #b91c1c;
+  color: #7f1d1d;
+}
+
+.circuit-node.is-cascade {
+  background: #fff7ed;
+  border: 2px solid #fdba74;
+}
+
+.circuit-node.is-cascade .circuit-node__inner {
+  background: linear-gradient(180deg, #fffdf9 0%, #ffedd5 100%);
+  border: 1.5px solid #c2410c;
+  color: #7c2d12;
+}
+
+.circuit-node.is-neutral {
+  background: #f1f5f9;
+  border: 2px solid #cbd5e1;
+}
+
+.circuit-node.is-neutral .circuit-node__inner {
+  background: #ffffff;
+  border: 1.5px solid #64748b;
+  color: #334155;
+}
+
+.circuit-node__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.circuit-node__step {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.85;
+}
+
+.circuit-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.circuit-node.is-ok .circuit-status-pill {
+  background: #dcfce7;
+  border: 1px solid #15803d;
+  color: #14532d;
+}
+
+.circuit-node.is-broken .circuit-status-pill {
+  background: #fee2e2;
+  border: 1px solid #b91c1c;
+  color: #7f1d1d;
+}
+
+.circuit-node.is-cascade .circuit-status-pill {
+  background: #ffedd5;
+  border: 1px solid #c2410c;
+  color: #7c2d12;
+}
+
+.circuit-node.is-neutral .circuit-status-pill {
+  background: #e2e8f0;
+  border: 1px solid #64748b;
+  color: #334155;
+}
+
+.circuit-node__title {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.circuit-node__detail {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  opacity: 0.92;
+}
+
+.circuit-node__hash {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  word-break: break-all;
+}
+
+.circuit-node.is-broken .circuit-node__hash {
+  background: rgba(255, 255, 255, 0.85);
+  border-color: rgba(185, 28, 28, 0.35);
+}
+
+/* Dây liên kết giữa các bước mạch */
+.circuit-wire {
+  flex: 0 0 84px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 4px;
+  position: relative;
+}
+
+.circuit-wire__line {
+  width: 100%;
+  height: 0;
+  position: relative;
+}
+
+.circuit-wire__line::after {
+  content: "";
+  position: absolute;
+  right: -1px;
+  top: -5px;
+  border-top: 4.5px solid transparent;
+  border-bottom: 4.5px solid transparent;
+  border-left: 7px solid currentColor;
+}
+
+.circuit-wire.is-ok {
+  color: #15803d;
+}
+
+.circuit-wire.is-ok .circuit-wire__line {
+  border-top: 3px solid #16a34a;
+}
+
+.circuit-wire.is-broken {
+  color: #b91c1c;
+}
+
+.circuit-wire.is-broken .circuit-wire__line {
+  border-top: 3px dashed #dc2626;
+}
+
+.circuit-wire.is-cascade {
+  color: #c2410c;
+}
+
+.circuit-wire.is-cascade .circuit-wire__line {
+  border-top: 3px dashed #ea580c;
+}
+
+.circuit-wire__tag {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  text-align: center;
+}
+
+.circuit-wire.is-ok .circuit-wire__tag {
+  background: #dcfce7;
+  border: 1px solid #86efac;
+  color: #14532d;
+}
+
+.circuit-wire.is-broken .circuit-wire__tag {
+  background: #fee2e2;
+  border: 1px solid #ef4444;
+  color: #991b1b;
+}
+
+.circuit-wire.is-cascade .circuit-wire__tag {
+  background: #ffedd5;
+  border: 1px solid #fb923c;
+  color: #9a3412;
+}
+
+/* Tầng mạch ghép Merkle Gate từng cấp & Mạch Provenance */
+.circuit-sub-block {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px dashed #cfd9d3;
+}
+
+.circuit-sub-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.merkle-gates-track {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  min-width: 780px;
+}
+
+.merkle-gate {
+  flex: 1 1 255px;
+  min-width: 245px;
+  border-radius: 14px;
+  padding: 4px;
+  display: flex;
+}
+
+.merkle-gate__inner {
+  width: 100%;
+  border-radius: 10px;
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.merkle-gate.is-ok {
+  background: #edf9f2;
+  border: 2px solid #86efac;
+}
+
+.merkle-gate.is-ok .merkle-gate__inner {
+  background: linear-gradient(180deg, #f8fdf9 0%, #ebf8f0 100%);
+  border: 1.5px solid #15803d;
+  color: #14532d;
+}
+
+.merkle-gate.is-broken {
+  background: #fef2f2;
+  border: 2px solid #fca5a5;
+}
+
+.merkle-gate.is-broken .merkle-gate__inner {
+  background: linear-gradient(180deg, #fffafa 0%, #feecec 100%);
+  border: 1.5px solid #b91c1c;
+  color: #7f1d1d;
+}
+
+.merkle-gate__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.merkle-gate__inputs {
+  display: grid;
+  gap: 6px;
+  position: relative;
+  padding-right: 10px;
+  border-right: 2.5px solid #16a34a;
+}
+
+.merkle-gate.is-broken .merkle-gate__inputs {
+  border-right: 2.5px dashed #dc2626;
+}
+
+.merkle-branch {
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.86);
+  border: 1px solid rgba(21, 128, 61, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.merkle-gate.is-broken .merkle-branch {
+  border-color: rgba(185, 28, 28, 0.34);
+}
+
+.merkle-branch.is-sibling {
+  border-style: dashed;
+}
+
+.merkle-branch__role {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.merkle-branch__code {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+}
+
+.merkle-gate__core {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: #dcfce7;
+  border: 1px solid #15803d;
+  color: #14532d;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.merkle-gate.is-broken .merkle-gate__core {
+  background: #fee2e2;
+  border-color: #b91c1c;
+  color: #7f1d1d;
+}
+
+.merkle-gate__out {
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: #ffffff;
+  border: 1.5px solid #15803d;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+}
+
+.merkle-gate.is-broken .merkle-gate__out {
+  border-color: #b91c1c;
+}
+
+.merkle-gate.is-ok .circuit-status-pill {
+  background: #dcfce7;
+  border: 1px solid #15803d;
+  color: #14532d;
+}
+
+.merkle-gate.is-broken .circuit-status-pill {
+  background: #fee2e2;
+  border: 1px solid #b91c1c;
+  color: #7f1d1d;
+}
+
+.tamper-repair-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed #fca5a5;
+}
+
+.btn-repair-restore {
+  background: #15803d;
+  border-color: #15803d;
+  color: #fff;
+}
+
+.btn-repair-restore:hover:not(:disabled) {
+  background: #166534;
+  border-color: #166534;
+  color: #fff;
+}
+
+.btn-repair-reseal {
+  background: #fff;
+  border: 1.5px solid #b45309;
+  color: #92400e;
+}
+
+.btn-repair-reseal:hover:not(:disabled) {
+  background: #fffbeb;
+  border-color: #92400e;
+  color: #78350f;
+}
+
+/* Mạch Provenance quanh điểm đứt gãy */
+.provenance-track {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  min-width: 720px;
+}
+
+/* Hộp định vị sai lệch demo */
+.tamper-locator {
+  margin-top: 10px;
+  margin-bottom: 14px;
+  padding: 13px 14px;
+  border-radius: 12px;
+  background: #fef5f5;
+  border: 2px solid #fca5a5;
+  box-shadow: inset 0 0 0 1px #b91c1c;
+  color: #7f1d1d;
+}
+
+.tamper-locator__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.tamper-locator__cell {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid #fecaca;
+}
+
+.tamper-locator__cell small {
+  display: block;
+  font-size: 11px;
+  color: #991b1b;
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+
+.tamper-locator__cell strong,
+.tamper-locator__cell code {
+  font-size: 12px;
+  color: #7f1d1d;
+  word-break: break-all;
+}
+
+.tamper-snippet-highlight {
+  display: inline-block;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #fee2e2;
+  border: 1px solid #ef4444;
+  color: #991b1b;
+  font-weight: 700;
+}
+
+.is-break-spotlight {
+  animation: break-spotlight-pulse 1.2s ease-out 2;
+}
+
+@keyframes break-spotlight-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.45); }
+  70% { box-shadow: 0 0 0 12px rgba(220, 38, 38, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0); }
+}
+
+@media (max-width: 1080px) {
+  .circuit-track,
+  .merkle-gates-track,
+  .provenance-track {
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .circuit-wire {
+    flex: 0 0 auto;
+    flex-direction: row;
+    padding: 8px 0;
+  }
+
+  .circuit-wire__line {
+    width: 0;
+    height: 28px;
+    border-top: 0 !important;
+  }
+
+  .circuit-wire.is-ok .circuit-wire__line {
+    border-left: 3px solid #16a34a;
+  }
+
+  .circuit-wire.is-broken .circuit-wire__line {
+    border-left: 3px dashed #dc2626;
+  }
+
+  .circuit-wire.is-cascade .circuit-wire__line {
+    border-left: 3px dashed #ea580c;
+  }
+
+  .circuit-wire__line::after {
+    right: auto;
+    top: auto;
+    bottom: -1px;
+    left: -6px;
+    border-left: 4.5px solid transparent;
+    border-right: 4.5px solid transparent;
+    border-top: 7px solid currentColor;
+    border-bottom: 0;
+  }
+}

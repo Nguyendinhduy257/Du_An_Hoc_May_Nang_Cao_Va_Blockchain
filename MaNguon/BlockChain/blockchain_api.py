@@ -983,10 +983,20 @@ def _merkle_proof(leaves, index):
             level.append(level[-1])
         sibling_idx = idx + 1 if idx % 2 == 0 else idx - 1
         position = "right" if idx % 2 == 0 else "left"
-        proof.append({"hash": level[sibling_idx].hex(), "position": position})
+        left_bytes = level[sibling_idx] if position == "left" else level[idx]
+        right_bytes = level[idx] if position == "left" else level[sibling_idx]
         next_level = []
         for i in range(0, len(level), 2):
             next_level.append(hashlib.sha256(level[i] + level[i + 1]).digest())
+        parent_hex = next_level[idx // 2].hex()
+        proof.append({
+            "hash": level[sibling_idx].hex(),
+            "position": position,
+            "current_hash": level[idx].hex(),
+            "left_hash": left_bytes.hex(),
+            "right_hash": right_bytes.hex(),
+            "parent_hash": parent_hex,
+        })
         level = next_level
         idx //= 2
     return level[0].hex(), proof, leaf_hash
@@ -1019,25 +1029,84 @@ def _events(cursor, review_id=None, limit=500):
             for r in cursor.fetchall()]
 
 
-def _verify_registry(cursor):
-    cursor.execute("""SELECT content_hash,previous_record_hash,record_hash,event_type,payload_text
-                      FROM marketplace_provenance ORDER BY id""")
+def _inspect_registry_break(cursor):
+    """Kiểm tra toàn vẹn hash-chain marketplace_provenance và trả về thông tin vị trí đứt gãy nếu có."""
+    cursor.execute(
+        """SELECT id, review_id, content_hash, previous_record_hash, record_hash, event_type, payload_text
+           FROM marketplace_provenance ORDER BY id"""
+    )
+    rows = cursor.fetchall()
+    total = len(rows)
     previous = None
+    prev_id = None
     checked = 0
-    for digest, stored_previous, record_hash, event_type, payload in cursor.fetchall():
-        digest = digest.strip()
-        record_hash = record_hash.strip()
+    for idx, (rec_id, rev_id, digest, stored_previous, record_hash, event_type, payload) in enumerate(rows):
+        digest = (digest or "").strip()
+        record_hash = (record_hash or "").strip()
+        stored_prev_clean = stored_previous.strip() if stored_previous else None
         expected = hashlib.sha256(str(payload).encode("utf-8")).hexdigest()
+        break_kind = None
         if expected != record_hash:
-            return False, checked + 1
-        if event_type == "csv_import":
-            if stored_previous is not None:
-                return False, checked + 1
-        elif (stored_previous.strip() if stored_previous else None) != previous:
-            return False, checked + 1
+            break_kind = "payload_hash_mismatch"
+        elif event_type == "csv_import" and stored_prev_clean is not None:
+            break_kind = "unexpected_genesis_previous"
+        elif event_type != "csv_import" and stored_prev_clean != previous:
+            break_kind = "previous_hash_mismatch"
+
+        if break_kind:
+            batch_key = None
+            if rev_id is not None:
+                cursor.execute(
+                    """SELECT b.batch_key
+                       FROM marketplace_predictions p
+                       JOIN marketplace_prediction_batches b ON b.id = p.batch_id
+                       WHERE p.review_id = %s
+                       ORDER BY p.id DESC
+                       LIMIT 1""",
+                    (int(rev_id),),
+                )
+                brow = cursor.fetchone()
+                if brow:
+                    batch_key = brow[0]
+            next_id = int(rows[idx + 1][0]) if idx + 1 < total else None
+            payload_str = str(payload or "")
+            tamper_marker_idx = payload_str.find("[TAMPERED_DEMO]")
+            if tamper_marker_idx >= 0:
+                snippet_start = max(0, tamper_marker_idx - 48)
+                payload_preview = ("..." if snippet_start > 0 else "") + payload_str[snippet_start:tamper_marker_idx + 24]
+            else:
+                payload_preview = payload_str[-96:] if len(payload_str) > 96 else payload_str
+            return {
+                "valid": False,
+                "checked": checked + 1,
+                "total_records": total,
+                "break_info": {
+                    "record_id": int(rec_id),
+                    "prev_record_id": int(prev_id) if prev_id is not None else None,
+                    "next_record_id": next_id,
+                    "broken_index": idx + 1,
+                    "total_records": total,
+                    "break_kind": break_kind,
+                    "review_id": int(rev_id) if rev_id is not None else None,
+                    "batch_key": batch_key,
+                    "event_type": event_type,
+                    "content_hash": digest,
+                    "expected_hash": expected,
+                    "stored_hash": record_hash,
+                    "expected_previous": previous,
+                    "stored_previous": stored_prev_clean,
+                    "payload_preview": payload_preview,
+                },
+            }
         previous = record_hash
+        prev_id = rec_id
         checked += 1
-    return True, checked
+    return {"valid": True, "checked": checked, "total_records": total, "break_info": None}
+
+
+def _verify_registry(cursor):
+    result = _inspect_registry_break(cursor)
+    return result["valid"], result["checked"]
 
 
 def _marketplace_batch_leaves(cursor, batch_id, leaf_version):
@@ -1655,15 +1724,21 @@ def _dispatch(cursor, method, path, query, data):
         return dict(hash=raw, count=len(matches), matches=matches)
 
     if method == "GET" and len(parts) == 3 and parts[0] == "verify":
-        batch_id = parts[1]
-        review_id = int(parts[2])
+        batch_id = parts[1].strip()
+        raw_review_id = str(parts[2] or "").strip()
+        if not raw_review_id.isdigit() or int(raw_review_id) <= 0:
+            return dict(error="Mã review không hợp lệ. Vui lòng nhập số nguyên dương (ví dụ: 1111)."), 400
+        review_id = int(raw_review_id)
         cursor.execute(
             "SELECT id, normalized_hash FROM marketplace_reviews WHERE id=%s AND removed_at IS NULL",
             (review_id,),
         )
         review_row = cursor.fetchone()
         exists = review_row is not None
-        hash_chain_valid, checked = _verify_registry(cursor)
+        registry_check = _inspect_registry_break(cursor)
+        hash_chain_valid = registry_check["valid"]
+        checked = registry_check["checked"]
+        chain_break = registry_check["break_info"]
         events = _events(cursor, review_id=review_id, limit=500)
 
         cursor.execute(
@@ -1671,6 +1746,7 @@ def _dispatch(cursor, method, path, query, data):
             (batch_id,),
         )
         batch_meta = cursor.fetchone()
+        batch_exists = batch_meta is not None
         leaf_version = int(batch_meta[0]) if batch_meta else 1
         stored_batch_root = batch_meta[1] if batch_meta else None
 
@@ -1698,17 +1774,37 @@ def _dispatch(cursor, method, path, query, data):
         leaf_hash = None
         leaf_index = None
         computed_root = None
-        in_batch = exists and review_id in review_ids
+        in_batch = exists and batch_exists and review_id in review_ids
+        actual_batches = []
         if in_batch:
             leaf_index = review_ids.index(review_id)
             computed_root, proof, leaf_hash = _merkle_proof(leaves, leaf_index)
+        elif exists:
+            cursor.execute(
+                """SELECT DISTINCT b.batch_key, b.model_version
+                   FROM marketplace_predictions p
+                   JOIN marketplace_prediction_batches b ON b.id = p.batch_id
+                   WHERE p.review_id = %s
+                   ORDER BY b.batch_key DESC
+                   LIMIT 10""",
+                (review_id,),
+            )
+            actual_batches = [dict(batch_id=r[0], model_version=r[1]) for r in cursor.fetchall()]
 
         merkle_valid = bool(in_batch and stored_root and computed_root == stored_root)
-        verified = bool(exists and in_batch and merkle_valid and hash_chain_valid)
-        if not exists:
-            reason = "Không tìm thấy review hoặc review đã bị xóa."
+        verified = bool(exists and batch_exists and in_batch and merkle_valid and hash_chain_valid)
+        if not batch_exists and not exists:
+            reason = f"Cả mã lô “{batch_id}” và mã review #{review_id} đều không tồn tại trong hệ thống."
+        elif not batch_exists:
+            reason = f"Không tìm thấy lô kết quả “{batch_id}” trong hệ thống."
+        elif not exists:
+            reason = f"Không tìm thấy mã review #{review_id} hoặc review đã bị xóa."
         elif not in_batch:
-            reason = "Review không thuộc lô/batch này."
+            if actual_batches:
+                other_keys = ", ".join(b["batch_id"] for b in actual_batches)
+                reason = f"Review #{review_id} không thuộc lô “{batch_id}” (review này đang nằm ở lô: {other_keys})."
+            else:
+                reason = f"Review #{review_id} tồn tại nhưng chưa được đưa vào lô kết quả nào."
         elif leaf_version >= 2 and not stored_root:
             reason = "Batch v2 chưa có Merkle root đã lưu; không thể xác minh."
         elif not merkle_valid:
@@ -1722,11 +1818,16 @@ def _dispatch(cursor, method, path, query, data):
             valid=verified,
             verified=verified,
             review_exists=exists,
+            batch_exists=batch_exists,
+            in_batch=in_batch,
+            actual_batches=actual_batches,
             review_id=review_id,
             batch_id=batch_id,
             leaf_version=leaf_version,
             records_checked=checked,
+            total_provenance=registry_check["total_records"],
             hash_chain_valid=hash_chain_valid,
+            chain_break=chain_break,
             merkle_valid=merkle_valid,
             on_chain=False,
             merkle_root=stored_root,
@@ -1742,30 +1843,59 @@ def _dispatch(cursor, method, path, query, data):
 
     if method == "GET" and path == "/demo/tamper/status":
         active = TAMPER_BACKUP.get("active")
+        registry_check = _inspect_registry_break(cursor)
+        break_info = registry_check.get("break_info")
+        tampered = bool(active or not registry_check["valid"])
+        if tampered and break_info:
+            loc_parts = [
+                f"Provenance #{break_info['record_id']} (mắt xích {break_info['broken_index']}/{break_info['total_records']})"
+            ]
+            if break_info.get("review_id"):
+                loc_parts.append(f"Review #{break_info['review_id']}")
+            if break_info.get("batch_key"):
+                loc_parts.append(f"Lô {break_info['batch_key']}")
+            msg = "Phát hiện đứt gãy chuỗi băm tại " + " · ".join(loc_parts) + "."
+        elif tampered and active:
+            msg = f"Đang có sai lệch demo tại Provenance #{active['id']}."
+        else:
+            msg = f"Sổ hash toàn vẹn ({registry_check['total_records']} bản ghi provenance khớp chuỗi SHA-256)."
         return {
-            "tampered": bool(active),
-            "record_id": active.get("id") if active else None,
-            "message": "Đang có sai lệch demo trong sổ hash." if active else "Sổ hash đang ở trạng thái bình thường.",
+            "tampered": tampered,
+            "record_id": (break_info or active or {}).get("record_id") if break_info else (active.get("id") if active else None),
+            "break_info": break_info,
+            "total_records": registry_check["total_records"],
+            "message": msg,
         }
 
     if method == "POST" and path == "/demo/tamper":
         if TAMPER_BACKUP.get("active"):
             active = TAMPER_BACKUP["active"]
+            registry_check = _inspect_registry_break(cursor)
             return {
                 "tampered": True,
                 "record_id": active["id"],
-                "message": f"Đã có sai lệch demo ở bản ghi provenance #{active['id']}. Hãy khôi phục trước khi tạo sai lệch mới.",
+                "break_info": registry_check.get("break_info"),
+                "message": f"Đã có sai lệch demo ở Provenance #{active['id']}. Hãy kiểm tra trên sơ đồ hoặc khôi phục trước khi tạo mới.",
             }
         cursor.execute(
-            """SELECT id, payload_text, record_hash
-               FROM marketplace_provenance
-               ORDER BY id DESC
+            """SELECT mpv.id, mpv.payload_text, mpv.record_hash, mpv.review_id
+               FROM marketplace_provenance mpv
+               JOIN marketplace_predictions mp ON mp.review_id = mpv.review_id
+               ORDER BY mpv.id DESC
                LIMIT 1"""
         )
         row = cursor.fetchone()
         if not row:
+            cursor.execute(
+                """SELECT id, payload_text, record_hash, review_id
+                   FROM marketplace_provenance
+                   ORDER BY id DESC
+                   LIMIT 1"""
+            )
+            row = cursor.fetchone()
+        if not row:
             raise ValueError("Chưa có bản ghi provenance để tạo demo sai lệch.")
-        record_id, payload_text, record_hash = int(row[0]), str(row[1]), str(row[2]).strip()
+        record_id, payload_text, record_hash, rev_id = int(row[0]), str(row[1]), str(row[2]).strip(), row[3]
         tampered_payload = payload_text + " [TAMPERED_DEMO]"
         cursor.execute(
             "UPDATE marketplace_provenance SET payload_text=%s WHERE id=%s",
@@ -1775,28 +1905,202 @@ def _dispatch(cursor, method, path, query, data):
             "id": record_id,
             "payload_text": payload_text,
             "record_hash": record_hash,
+            "review_id": int(rev_id) if rev_id is not None else None,
         }
+        registry_check = _inspect_registry_break(cursor)
+        break_info = registry_check.get("break_info")
+        loc_parts = [f"Provenance #{record_id}"]
+        if break_info:
+            loc_parts = [
+                f"Provenance #{break_info['record_id']} (mắt xích {break_info['broken_index']}/{break_info['total_records']})"
+            ]
+            if break_info.get("review_id"):
+                loc_parts.append(f"Review #{break_info['review_id']}")
+            if break_info.get("batch_key"):
+                loc_parts.append(f"Lô {break_info['batch_key']}")
+        alert_msg = "Phát hiện đứt gãy chuỗi băm tại " + " · ".join(loc_parts) + "."
+        _add_notification(
+            cursor,
+            "urgent",
+            f"Cảnh báo đứt gãy Provenance #{record_id}",
+            alert_msg,
+            source="provenance-tamper",
+            ref_kind="provenance",
+            ref_id=str(record_id),
+        )
         return {
             "tampered": True,
             "record_id": record_id,
-            "message": f"Đã tạo sai lệch demo tại provenance #{record_id}. Bấm Xác minh để thấy hệ thống phát hiện dữ liệu bị thay đổi.",
+            "break_info": break_info,
+            "notification_created": True,
+            "message": "Đã tạo sai lệch demo tại " + " · ".join(loc_parts) + ". Chọn phương án xử lý hoặc định vị trên sơ đồ.",
         }
 
     if method == "POST" and path == "/demo/restore":
-        active = TAMPER_BACKUP.get("active")
-        if not active:
-            return {"tampered": False, "message": "Không có sai lệch demo nào cần khôi phục."}
-        cursor.execute(
-            "UPDATE marketplace_provenance SET payload_text=%s WHERE id=%s",
-            (active["payload_text"], active["id"]),
+        return _repair_provenance_break(cursor, "restore")
+
+    if method == "POST" and path == "/provenance/repair":
+        mode = str(data.get("mode", "restore")).strip().lower()
+        if mode not in ("restore", "reseal_chain"):
+            return {"error": "Chế độ xử lý không hợp lệ (chỉ hỗ trợ restore hoặc reseal_chain)."}, 400
+        return _repair_provenance_break(cursor, mode)
+    return None
+
+
+def _resolve_provenance_notifications(cursor, action, note):
+    _ensure_notifications(cursor)
+    cursor.execute(
+        """UPDATE blockchain_notifications
+           SET is_read=TRUE, resolved_at=now(), resolution_action=%s, resolution_note=%s
+           WHERE source='provenance-tamper' AND resolved_at IS NULL""",
+        (action, note),
+    )
+
+
+def _repair_provenance_break(cursor, mode):
+    active = TAMPER_BACKUP.get("active")
+    registry_before = _inspect_registry_break(cursor)
+    break_before = registry_before.get("break_info")
+
+    if mode == "restore":
+        restored_id = None
+        if active:
+            restored_id = int(active["id"])
+            cursor.execute(
+                "UPDATE marketplace_provenance SET payload_text=%s WHERE id=%s",
+                (active["payload_text"], restored_id),
+            )
+            TAMPER_BACKUP.pop("active", None)
+        elif break_before:
+            cursor.execute(
+                "SELECT payload_text FROM marketplace_provenance WHERE id=%s",
+                (break_before["record_id"],),
+            )
+            prow = cursor.fetchone()
+            if prow and " [TAMPERED_DEMO]" in str(prow[0]):
+                restored_id = int(break_before["record_id"])
+                cleaned = str(prow[0]).replace(" [TAMPERED_DEMO]", "")
+                cursor.execute(
+                    "UPDATE marketplace_provenance SET payload_text=%s WHERE id=%s",
+                    (cleaned, restored_id),
+                )
+            else:
+                return {
+                    "error": (
+                        f"Không có bản sao lưu gốc trong phiên cho Provenance #{break_before['record_id']} "
+                        "và không phải sai lệch demo tự động. Hãy chọn 'Niêm phong lại chuỗi' nếu đây là chỉnh sửa chủ ý."
+                    )
+                }, 409
+        else:
+            return {
+                "tampered": False,
+                "repair_mode": "restore",
+                "break_info": None,
+                "notification_created": False,
+                "message": "Chuỗi Provenance đang toàn vẹn, không có sai lệch cần khôi phục.",
+            }
+
+        registry_after = _inspect_registry_break(cursor)
+        still_tampered = not registry_after["valid"]
+        note = (
+            f"Đã khôi phục bản ghi Provenance #{restored_id} về nguyên trạng ban đầu. "
+            f"Chuỗi băm ({registry_after['total_records']} mắt xích) đã toàn vẹn trở lại."
+            if not still_tampered
+            else f"Đã khôi phục Provenance #{restored_id}, nhưng vẫn còn điểm lệch khác trong chuỗi."
         )
-        TAMPER_BACKUP.pop("active", None)
+        if not still_tampered:
+            _resolve_provenance_notifications(cursor, "restored_original", note)
+        _add_notification(
+            cursor,
+            "info" if not still_tampered else "warning",
+            f"Đã khôi phục Provenance #{restored_id}",
+            note,
+            source="provenance-repair",
+            ref_kind="provenance",
+            ref_id=str(restored_id),
+        )
+        return {
+            "tampered": still_tampered,
+            "repair_mode": "restore",
+            "record_id": restored_id,
+            "total_records": registry_after["total_records"],
+            "break_info": registry_after.get("break_info"),
+            "notification_created": True,
+            "message": note,
+        }
+
+    # mode == "reseal_chain"
+    if not break_before and not active:
         return {
             "tampered": False,
-            "record_id": active["id"],
-            "message": f"Đã khôi phục bản ghi provenance #{active['id']} về trạng thái ban đầu.",
+            "repair_mode": "reseal_chain",
+            "resealed_count": 0,
+            "break_info": None,
+            "notification_created": False,
+            "message": "Chuỗi Provenance đang toàn vẹn, không cần niêm phong lại.",
         }
-    return None
+
+    start_id = int(break_before["record_id"]) if break_before else int(active["id"])
+    cursor.execute(
+        """SELECT record_hash
+           FROM marketplace_provenance
+           WHERE id < %s
+           ORDER BY id DESC
+           LIMIT 1""",
+        (start_id,),
+    )
+    prev_row = cursor.fetchone()
+    prev_hash = str(prev_row[0]).strip() if prev_row and prev_row[0] else None
+
+    cursor.execute(
+        """SELECT id, event_type, payload_text
+           FROM marketplace_provenance
+           WHERE id >= %s
+           ORDER BY id ASC""",
+        (start_id,),
+    )
+    tail_rows = cursor.fetchall()
+    resealed_count = 0
+    for rec_id, event_type, payload_text in tail_rows:
+        new_hash = hashlib.sha256(str(payload_text).encode("utf-8")).hexdigest()
+        linked_prev = None if event_type == "csv_import" else prev_hash
+        cursor.execute(
+            """UPDATE marketplace_provenance
+               SET previous_record_hash=%s, record_hash=%s
+               WHERE id=%s""",
+            (linked_prev, new_hash, int(rec_id)),
+        )
+        prev_hash = new_hash
+        resealed_count += 1
+
+    TAMPER_BACKUP.pop("active", None)
+    registry_after = _inspect_registry_break(cursor)
+    still_tampered = not registry_after["valid"]
+    note = (
+        f"Admin đã chấp nhận dữ liệu mới và niêm phong lại {resealed_count} mắt xích "
+        f"từ Provenance #{start_id} đến cuối chuỗi."
+    )
+    if not still_tampered:
+        _resolve_provenance_notifications(cursor, "resealed_chain", note)
+    _add_notification(
+        cursor,
+        "info" if not still_tampered else "warning",
+        f"Đã niêm phong lại chuỗi từ Provenance #{start_id}",
+        note,
+        source="provenance-repair",
+        ref_kind="provenance",
+        ref_id=str(start_id),
+    )
+    return {
+        "tampered": still_tampered,
+        "repair_mode": "reseal_chain",
+        "record_id": start_id,
+        "resealed_count": resealed_count,
+        "total_records": registry_after["total_records"],
+        "break_info": registry_after.get("break_info"),
+        "notification_created": True,
+        "message": note,
+    }
 
 
 def handle_request(handler, method):

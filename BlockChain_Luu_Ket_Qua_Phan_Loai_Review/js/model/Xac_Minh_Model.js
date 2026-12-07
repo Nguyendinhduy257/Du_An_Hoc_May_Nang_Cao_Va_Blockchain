@@ -32,4 +32,8 @@ export class XacMinhModel {
   async khoiPhucTamper() {
     return api.khoiPhucTamper();
   }
+
+  async suaDutGay(mode) {
+    return api.suaDutGayProvenance(mode);
+  }
 }

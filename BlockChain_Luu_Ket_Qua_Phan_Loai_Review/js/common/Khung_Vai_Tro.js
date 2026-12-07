@@ -2,7 +2,7 @@
 // Hỗ trợ sidebar thu gọn giống Khung_Giao_Dien.
 
 import { bieuTuong } from './Bieu_Tuong.js';
-import { taoNutQuayLaiSidebar, ganDieuHuongQuayLaiVaCanNutMoRong } from './Hieu_Ung.js';
+import { taoNutQuayLaiSidebar, ganDieuHuongQuayLaiVaCanNutMoRong, khoiTaoCanhBaoTamper } from './Hieu_Ung.js';
 
 export const VAI_TRO = {
   owner: { ten: 'Owner', moTa: 'Chủ sở hữu hệ thống', icon: 'chu_so_huu' },
@@ -134,6 +134,13 @@ export function dungKhungVaiTro({ vaiTro, active, tieuDe, moTa }) {
           ${boChuyenVaiTro(vaiTro)}
         </div>
       </header>
+      <div class="tamper-alert-banner" data-tamper-banner hidden role="alert" aria-live="assertive">
+        <div class="tamper-alert-banner__main">
+          <span class="tamper-alert-banner__dot" aria-hidden="true"></span>
+          <span class="tamper-alert-banner__text" data-tamper-banner-text></span>
+        </div>
+        <a class="btn btn-sm tamper-alert-banner__link" data-tamper-banner-link href="../../Xac_Minh.html?tamper=1">Đi tới điểm đứt gãy →</a>
+      </div>
       <main class="page" id="app"><div class="stack">${khungCho()}</div></main>
     </div>
   `;
@@ -141,6 +148,7 @@ export function dungKhungVaiTro({ vaiTro, active, tieuDe, moTa }) {
   document.title = `${tieuDe} · ${thongTin.ten} · TrustReview`;
   ganSidebar();
   ganDieuHuongQuayLaiVaCanNutMoRong('.nav > .nav-link:last-of-type', '../../Trang_Chinh.html');
+  khoiTaoCanhBaoTamper('../../Xac_Minh.html');
 }
 
 function khungCho() {

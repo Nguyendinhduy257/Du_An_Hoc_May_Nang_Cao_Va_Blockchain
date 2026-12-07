@@ -512,3 +512,49 @@ export function khoiDongHieuUng(goc) {
     henGio = setTimeout(quet, 80);
   }).observe(goc, { childList: true, subtree: true });
 }
+
+export function khoiTaoCanhBaoTamper(verifyBaseHref = 'Xac_Minh.html') {
+  const banner = document.querySelector('[data-tamper-banner]');
+  const textEl = document.querySelector('[data-tamper-banner-text]');
+  const linkEl = document.querySelector('[data-tamper-banner-link]');
+  if (!banner || !textEl || !linkEl) return;
+
+  const renderState = (data) => {
+    const tampered = Boolean(data?.tampered);
+    if (!tampered) {
+      banner.hidden = true;
+      return;
+    }
+    const br = data?.break_info || {};
+    const parts = [];
+    if (br.record_id) parts.push(`Provenance #${br.record_id}`);
+    else if (data?.record_id) parts.push(`Provenance #${data.record_id}`);
+    if (br.broken_index && br.total_records) parts.push(`Mắt xích ${br.broken_index}/${br.total_records}`);
+    if (br.review_id) parts.push(`Review #${br.review_id}`);
+    if (br.batch_key) parts.push(`Lô ${br.batch_key}`);
+
+    textEl.textContent = parts.length
+      ? `Cảnh báo toàn vẹn Blockchain · Đứt gãy tại ${parts.join(' · ')}. Dữ liệu chuỗi băm không còn khớp nguyên trạng.`
+      : (data?.message || 'Cảnh báo toàn vẹn Blockchain · Phát hiện sai lệch trong sổ Provenance.');
+
+    const qs = new URLSearchParams({ tamper: '1' });
+    if (br.batch_key && br.review_id) {
+      qs.set('lo', br.batch_key);
+      qs.set('review', String(br.review_id));
+    }
+    linkEl.href = `${verifyBaseHref}?${qs.toString()}`;
+    banner.hidden = false;
+  };
+
+  const kiemTra = async () => {
+    try {
+      const res = await fetch('/api/blockchain/demo/tamper/status', { cache: 'no-store' });
+      if (!res.ok) return;
+      renderState(await res.json());
+    } catch (_e) {}
+  };
+
+  kiemTra();
+  window.addEventListener('tamper-status-changed', (ev) => renderState(ev.detail || {}));
+  window.addEventListener('focus', kiemTra);
+}

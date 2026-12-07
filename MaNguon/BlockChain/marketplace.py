@@ -1452,7 +1452,13 @@ def _product_detail(cursor, product_id, user, query=None):
         f"""SELECT r.id, r.rating, r.content, r.verification_status, r.ml_status, r.ml_probability,
                    r.registered_at, r.user_id, coalesce(u.display_name, 'Khách hàng định danh'),
                    u.wallet_address, u.identity_hash, u.account_kind,
-                   r.source, r.moderation_status, r.ml_category, r.ml_reason_codes, r.normalized_hash
+                   r.source, r.moderation_status, r.ml_category, r.ml_reason_codes, r.normalized_hash,
+                   (SELECT b.batch_key FROM marketplace_predictions mp
+                    JOIN marketplace_prediction_batches b ON b.id = mp.batch_id
+                    WHERE mp.review_id = r.id ORDER BY mp.id DESC LIMIT 1) AS batch_key,
+                   (SELECT b.merkle_root FROM marketplace_predictions mp
+                    JOIN marketplace_prediction_batches b ON b.id = mp.batch_id
+                    WHERE mp.review_id = r.id ORDER BY mp.id DESC LIMIT 1) AS batch_merkle_root
             FROM marketplace_reviews r
             LEFT JOIN marketplace_users u ON u.id = r.user_id
             WHERE {where_clause}
@@ -1465,6 +1471,8 @@ def _product_detail(cursor, product_id, user, query=None):
     reviews = []
     for r in review_rows:
         official_tag = r[14] if r[13] == "approved" else None
+        batch_key = r[17]
+        batch_merkle_root = (r[18] or "").strip() if r[18] else None
         reviews.append({
             "id": int(r[0]),
             "rating": int(r[1]),
@@ -1486,6 +1494,9 @@ def _product_detail(cursor, product_id, user, query=None):
             ),
             "ml_reasons": _format_reasons(r[15]) if official_tag else [],
             "normalized_hash": (r[16] or "").strip(),
+            "batch_key": batch_key,
+            "merkle_root": batch_merkle_root,
+            "merkle_sealed": bool(batch_key and batch_merkle_root),
         })
 
     can_review_items = []

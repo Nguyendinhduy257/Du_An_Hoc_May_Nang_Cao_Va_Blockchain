@@ -331,6 +331,40 @@
     return '<span class="ml-tag tag-pending">Chưa gắn tag ML (Chờ Admin duyệt)</span>';
   }
 
+  function renderBlockchainVerifyBadge(review) {
+    const hash = String(review.normalized_hash || '').trim();
+    const batchKey = String(review.batch_key || '').trim();
+    const sealed = Boolean(review.merkle_sealed || (batchKey && review.merkle_root));
+    const href = batchKey
+      ? `/BlockChain_Luu_Ket_Qua_Phan_Loai_Review/Xac_Minh.html?lo=${encodeURIComponent(batchKey)}&review=${encodeURIComponent(review.id)}`
+      : hash
+        ? `/BlockChain_Luu_Ket_Qua_Phan_Loai_Review/Xac_Minh.html?hash=${encodeURIComponent(hash)}`
+        : '/BlockChain_Luu_Ket_Qua_Phan_Loai_Review/Xac_Minh.html';
+    const stateCls = sealed ? 'is-sealed' : (batchKey ? 'is-batched' : 'is-pending');
+    const stateTitle = sealed
+      ? 'Đã niêm phong Merkle Root'
+      : batchKey
+        ? 'Đã vào lô ML (chờ niêm phong Root)'
+        : 'Đã ghi nhận Hash SHA-256';
+    const batchLine = batchKey ? ` · Lô ${esc(batchKey)}` : ' · Chưa gộp lô Merkle';
+    const shortHash = hash ? esc(shortHex(hash, 10, 6)) : '—';
+    return `
+      <span class="bc-verify-wrap">
+        <a class="bc-verify-badge ${stateCls}" href="${href}" target="_blank" rel="noopener noreferrer">
+          <span class="bc-verify-badge__dot" aria-hidden="true"></span>
+          <span>Xác minh Blockchain ↗</span>
+        </a>
+        <span class="bc-verify-popover" role="tooltip">
+          <span class="bc-verify-popover__icon" aria-hidden="true">i</span>
+          <span class="bc-verify-popover__text">
+            <strong>${stateTitle}</strong>
+            <span>SHA-256: <code>${shortHash}</code>${batchLine}. Bấm để mở sơ đồ Merkle Proof &amp; kiểm tra tính toàn vẹn.</span>
+          </span>
+        </span>
+      </span>
+    `;
+  }
+
   function updateAccountUi() {
     const btn = $('#account-button');
     const menu = $('#account-menu');
@@ -606,9 +640,9 @@
         ` : ''}
 
         <div class="review-card__foot">
-          <small>
-            Review #${r.id} · ${esc(fmtDate(r.registered_at))} ·
-            SHA-256: <code>${esc(shortHex(r.normalized_hash, 10, 6))}</code>
+          <small class="review-card__meta-chain">
+            <span>Review #${r.id} · ${esc(fmtDate(r.registered_at))}</span>
+            ${renderBlockchainVerifyBadge(r)}
           </small>
           <div class="review-card__actions">
             ${r.user_id ? `
@@ -954,7 +988,12 @@
               </span>
             </div>
             <p class="review-card__content">${esc(rv.content)}</p>
-            <small>Review #${rv.id} · ${esc(fmtDate(rv.registered_at))} · Hash: <code>${esc(shortHex(rv.normalized_hash, 12, 8))}</code></small>
+            <div class="review-card__foot">
+              <small class="review-card__meta-chain">
+                <span>Review #${rv.id} · ${esc(fmtDate(rv.registered_at))}</span>
+                ${renderBlockchainVerifyBadge(rv)}
+              </small>
+            </div>
           </article>
         `).join('')}
       </div>
@@ -1526,9 +1565,44 @@
     });
   }
 
+  async function refreshStoreTamperBanner() {
+    const banner = $('#bc-tamper-banner');
+    const textEl = $('#bc-tamper-banner-text');
+    const linkEl = $('#bc-tamper-banner-link');
+    if (!banner || !textEl || !linkEl) return;
+    try {
+      const res = await fetch('/api/blockchain/demo/tamper/status', { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!data?.tampered) {
+        banner.classList.add('hidden');
+        return;
+      }
+      const br = data.break_info || {};
+      const parts = [];
+      if (br.record_id) parts.push(`Provenance #${br.record_id}`);
+      else if (data.record_id) parts.push(`Provenance #${data.record_id}`);
+      if (br.broken_index && br.total_records) parts.push(`Mắt xích ${br.broken_index}/${br.total_records}`);
+      if (br.review_id) parts.push(`Review #${br.review_id}`);
+      if (br.batch_key) parts.push(`Lô ${br.batch_key}`);
+      textEl.textContent = parts.length
+        ? `Cảnh báo toàn vẹn Blockchain · Đứt gãy tại ${parts.join(' · ')}.`
+        : (data.message || 'Cảnh báo toàn vẹn Blockchain · Sổ dữ liệu đang có sai lệch.');
+      const qs = new URLSearchParams({ tamper: '1' });
+      if (br.batch_key && br.review_id) {
+        qs.set('lo', br.batch_key);
+        qs.set('review', String(br.review_id));
+      }
+      linkEl.href = `/BlockChain_Luu_Ket_Qua_Phan_Loai_Review/Xac_Minh.html?${qs.toString()}`;
+      banner.classList.remove('hidden');
+    } catch (_err) {}
+  }
+
   async function init() {
     bindEvents();
     requestAnimationFrame(syncTopNavIndicator);
+    refreshStoreTamperBanner();
+    window.addEventListener('focus', refreshStoreTamperBanner);
     if (state.token) {
       try {
         const me = await api('/auth/me');

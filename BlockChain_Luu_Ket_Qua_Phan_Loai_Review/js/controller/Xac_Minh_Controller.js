@@ -2,6 +2,7 @@
 
 import { XacMinhModel } from '../model/Xac_Minh_Model.js';
 import { XacMinhView } from '../view/Xac_Minh_View.js';
+import { xacNhan, baoLoi, toast } from '../common/Hop_Thoai.js';
 
 export class XacMinhController {
   constructor() {
@@ -35,12 +36,22 @@ export class XacMinhController {
     const loId = (thamSo.get('lo') || thamSo.get('batch') || '').trim();
     const reviewId = (thamSo.get('review') || '').trim();
     const hash = (thamSo.get('hash') || '').trim();
+    const nhayTamper = thamSo.get('tamper') === '1';
 
     if (loId || reviewId || hash) {
       this.view.doiTabXacMinh('ml');
       this.view.dienForm(loId, reviewId, hash);
       if (hash) await this.timKiemHash(hash);
-      else if (loId && reviewId) await this.xacMinh(loId, reviewId);
+      else if (loId && reviewId) {
+        await this.xacMinh(loId, reviewId, { scroll: !(nhayTamper || tamper?.tampered) });
+        if (nhayTamper || tamper?.tampered) {
+          requestAnimationFrame(() => this.view.focusDiemDutGay());
+        }
+      }
+    } else if (nhayTamper && tamper?.tampered) {
+      await this.diToiDiemDutGay(tamper);
+    } else if (tamper?.tampered) {
+      this.view.hienSoDoTamperDocLap(tamper);
     }
   }
 
@@ -115,17 +126,93 @@ export class XacMinhController {
     }
 
     if (phanTu.dataset.hanhDong === 'khoi-phuc-tamper') {
-      await this.thucHienTamper('khoi-phuc', phanTu);
+      await this.xuLyDutGay('restore', phanTu);
+      return;
+    }
+
+    if (phanTu.dataset.hanhDong === 'sua-dut-gay') {
+      const mode = phanTu.dataset.mode === 'reseal_chain' ? 'reseal_chain' : 'restore';
+      await this.xuLyDutGay(mode, phanTu);
+      return;
+    }
+
+    if (phanTu.dataset.hanhDong === 'nhay-diem-gay') {
+      const batch = phanTu.dataset.batch || '';
+      const review = phanTu.dataset.review || '';
+      if (batch && review) {
+        await this.diToiDiemDutGay({ break_info: { batch_key: batch, review_id: review } });
+      } else {
+        await this.diToiDiemDutGay(this.view.tamperInfo);
+      }
+    }
+  }
+
+  async diToiDiemDutGay(tamperInfo) {
+    const br = tamperInfo?.break_info || {};
+    if (br.batch_key && br.review_id) {
+      this.view.doiTabXacMinh('ml');
+      this.view.dienForm(br.batch_key, br.review_id);
+      await this.xacMinh(br.batch_key, br.review_id, { scroll: false });
+    } else {
+      this.view.hienSoDoTamperDocLap(tamperInfo || this.view.tamperInfo);
+    }
+    requestAnimationFrame(() => this.view.focusDiemDutGay());
+  }
+
+  async _dongBoSauCapNhatChuoi(kq, laTaoTamper = false) {
+    this.view.hienTamper(kq || {});
+    window.dispatchEvent(new CustomEvent('tamper-status-changed', { detail: kq || {} }));
+    window.dispatchEvent(new CustomEvent('thong-bao-cap-nhat'));
+    if (laTaoTamper) {
+      await this.diToiDiemDutGay(kq || {});
+      return;
+    }
+    const loId = document.getElementById('maLo')?.value.trim();
+    const reviewId = document.getElementById('maReview')?.value.trim();
+    if (loId && reviewId) {
+      await this.xacMinh(loId, reviewId);
+    } else if (document.getElementById('soDoMachDan')) {
+      this.view.hienSoDoTamperDocLap(kq || {});
+    }
+  }
+
+  async xuLyDutGay(mode, nut) {
+    if (mode === 'reseal_chain') {
+      const ok = await xacNhan({
+        title: 'Chấp nhận dữ liệu & Niêm phong lại chuỗi?',
+        message: 'Hệ thống sẽ tính lại SHA-256 tại điểm đứt gãy và nối lại previous_record_hash / record_hash cho toàn bộ các mắt xích phía sau, đồng thời ghi thông báo kiểm toán mới.',
+        confirmText: 'Niêm phong lại chuỗi',
+        cancelText: 'Hủy',
+        variant: 'warning',
+      });
+      if (!ok) return;
+    }
+
+    this.view.datTrangThaiNut(nut, true);
+    try {
+      const kq = await this.model.suaDutGay(mode);
+      await this._dongBoSauCapNhatChuoi(kq, false);
+      toast(kq?.message || 'Đã cập nhật chuỗi Provenance.', {
+        variant: kq?.tampered ? 'warning' : 'success',
+        title: mode === 'reseal_chain' ? 'Đã niêm phong lại chuỗi' : 'Đã khôi phục toàn vẹn',
+        duration: 5000,
+      });
+    } catch (loi) {
+      await baoLoi(loi, 'Không thể xử lý điểm đứt gãy');
+    } finally {
+      this.view.datTrangThaiNut(nut, false);
     }
   }
 
   async thucHienTamper(kieu, nut) {
+    if (kieu !== 'tao') {
+      await this.xuLyDutGay('restore', nut);
+      return;
+    }
     this.view.datTrangThaiNut(nut, true);
     try {
-      const kq = kieu === 'tao'
-        ? await this.model.taoTamper()
-        : await this.model.khoiPhucTamper();
-      this.view.hienTamper(kq || {});
+      const kq = await this.model.taoTamper();
+      await this._dongBoSauCapNhatChuoi(kq, true);
     } catch (loi) {
       this.view.hienTamper({ tampered: true, message: loi.message });
     } finally {
@@ -166,6 +253,11 @@ export class XacMinhController {
       return;
     }
 
+    if (!/^\d+$/.test(reviewId) || Number(reviewId) <= 0) {
+      this.view.hienLoiForm('Mã review phải là số nguyên dương (ví dụ: 1111).');
+      return;
+    }
+
     this.view.hienLoiForm('');
     const nut = bieuMau.querySelector('button[type="submit"]');
     this.view.datTrangThaiNut(nut, true);
@@ -190,28 +282,34 @@ export class XacMinhController {
       const timThay = Boolean(ds);
       const hopLe = timThay && (!rootNorm || khop) && /^[a-f0-9]{64}$/i.test(storedRoot || rootNorm);
       this.view.hienKetQuaDataset({ version: version || ds?.version || '', rootNhap: root, ds, timThay, khop, hopLe, storedRoot });
+      this.view.cuonToiKetQua();
     } catch (loi) {
       this.view.hienLoi(loi.message);
+      this.view.cuonToiKetQua();
     }
   }
 
-  async xacMinh(loId, reviewId) {
+  async xacMinh(loId, reviewId, { scroll = true } = {}) {
     this.view.hienDangTai();
     try {
       const kq = await this.model.xacMinh(loId, reviewId);
       this.view.hienKetQua({ loId, reviewId, kq: kq || {} });
+      if (scroll) this.view.cuonToiKetQua();
     } catch (loi) {
       this.view.hienLoi(loi.message);
+      if (scroll) this.view.cuonToiKetQua();
     }
   }
 
-  async timKiemHash(hash) {
+  async timKiemHash(hash, { scroll = true } = {}) {
     this.view.hienDangTai();
     try {
       const data = await this.model.timKiemHash(hash);
       this.view.hienKetQuaTimHash(data || {});
+      if (scroll) this.view.cuonToiKetQua();
     } catch (loi) {
       this.view.hienLoi(loi.message);
+      if (scroll) this.view.cuonToiKetQua();
     }
   }
 

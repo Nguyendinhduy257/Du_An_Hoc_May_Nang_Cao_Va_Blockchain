@@ -2334,6 +2334,42 @@ body.sidebar-collapsed:has(.nav-group.flyout-open) .sidebar-edge-back-wrap {
 .offline-banner[hidden] { display: none; }
 .offline-banner__text { min-width: 0; }
 
+.tamper-alert-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 28px;
+  border-bottom: 1px solid #fca5a5;
+  background: #fef2f2;
+  color: #7f1d1d;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.tamper-alert-banner[hidden] { display: none; }
+.tamper-alert-banner__main { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.tamper-alert-banner__dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #dc2626;
+  box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.16);
+  flex: 0 0 9px;
+}
+.tamper-alert-banner__text { min-width: 0; }
+.tamper-alert-banner__link {
+  background: #b91c1c;
+  border-color: #b91c1c;
+  color: #fff;
+  white-space: nowrap;
+}
+.tamper-alert-banner__link:hover {
+  background: #991b1b;
+  border-color: #991b1b;
+  color: #fff;
+}
+
 .notification-preview {
   position: absolute;
   top: calc(100% + 10px);
