@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1220" height="926" viewBox="0 0 1220 926">
+  
+    <defs>
+      <filter id="cardShadow" x="-4%" y="-4%" width="108%" height="112%">
+        <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#0F172A" flood-opacity="0.07"/>
+      </filter>
+      <marker id="arrow-solid" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+        <path d="M 1 1 L 11 6 L 1 11 z" fill="#334155"/>
+      </marker>
+      <marker id="arrow-open" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+        <path d="M 1 1 L 11 6 L 1 11" fill="none" stroke="#334155" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </marker>
+      <marker id="arrow-include" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+        <path d="M 1 1 L 11 6 L 1 11" fill="none" stroke="#4338CA" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </marker>
+      <marker id="arrow-extend" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+        <path d="M 1 1 L 11 6 L 1 11" fill="none" stroke="#0F766E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </marker>
+      <marker id="arrow-gen" viewBox="0 0 14 14" refX="13" refY="7" markerWidth="11" markerHeight="11" orient="auto-start-reverse">
+        <path d="M 1 1 L 13 7 L 1 13 z" fill="#FFFFFF" stroke="#475569" stroke-width="1.6"/>
+      </marker>
+      <marker id="diamond-comp" viewBox="0 0 16 12" refX="1" refY="6" markerWidth="13" markerHeight="10" orient="auto-start-reverse">
+        <path d="M 1 6 L 8 1 L 15 6 L 8 11 z" fill="#334155" stroke="#334155" stroke-width="1.2"/>
+      </marker>
+      <marker id="diamond-agg" viewBox="0 0 16 12" refX="1" refY="6" markerWidth="13" markerHeight="10" orient="auto-start-reverse">
+        <path d="M 1 6 L 8 1 L 15 6 L 8 11 z" fill="#FFFFFF" stroke="#334155" stroke-width="1.5"/>
+      </marker>
+    </defs>
+    
+  <rect x="0" y="0" width="1220" height="926" fill="#FFFFFF"/>
+  <!-- Header bar -->
+  <rect x="0" y="0" width="1220" height="82" fill="#F8FAFC"/>
+  <line x1="0" y1="82" x2="1220" y2="82" stroke="#E2E8F0" stroke-width="1.5"/>
+  <rect x="28" y="16" width="224" height="22" rx="11" fill="#EEF2FF" stroke="#C7D2FE"/>
+  <text x="40" y="31" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11" font-weight="700" fill="#4338CA" letter-spacing="0.4">UML 2.5 • SEQUENCE DIAGRAM (UC4)</text>
+  <text x="264" y="32" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="18" font-weight="700" fill="#0F172A">Sơ đồ Tuần tự (Sequence Diagram) — UC4: Đồng bộ Snapshot &amp; Trực quan hóa</text>
+  <text x="28" y="64" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="13" fill="#475569">Tách riêng pha sinh dữ liệu tĩnh (.js để hỗ trợ cả file://) và pha hiển thị tương tác trên trình duyệt</text>
+
+  <rect x="289.5" y="404.0" width="641.0" height="133.0" rx="8" fill="#FFFBEB" fill-opacity="0.32" stroke="#B45309" stroke-width="1.5" stroke-dasharray="6,3"/>
+<line x1="105.0" y1="174" x2="105.0" y2="798" stroke="#94A3B8" stroke-width="1.6" stroke-dasharray="6,5"/>
+<line x1="357.5" y1="174" x2="357.5" y2="798" stroke="#94A3B8" stroke-width="1.6" stroke-dasharray="6,5"/>
+<line x1="610.0" y1="174" x2="610.0" y2="798" stroke="#94A3B8" stroke-width="1.6" stroke-dasharray="6,5"/>
+<line x1="862.5" y1="174" x2="862.5" y2="798" stroke="#94A3B8" stroke-width="1.6" stroke-dasharray="6,5"/>
+<line x1="1115.0" y1="174" x2="1115.0" y2="798" stroke="#94A3B8" stroke-width="1.6" stroke-dasharray="6,5"/>
+<rect x="351.5" y="220.0" width="12" height="305.0" rx="3" fill="#E0E7FF" stroke="#4338CA" stroke-width="1.4"/>
+<rect x="604.0" y="265.0" width="12" height="61.0" rx="3" fill="#E0E7FF" stroke="#4338CA" stroke-width="1.4"/>
+<rect x="1109.0" y="554.0" width="12" height="196.0" rx="3" fill="#E0E7FF" stroke="#4338CA" stroke-width="1.4"/>
+<path d="M 289.5 404.0 H 339.5 L 331.5 425.0 H 289.5 Z" fill="#B45309"/>
+<text x="297.5" y="418.0" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11" font-weight="800" fill="#FFFFFF">alt</text>
+<rect x="343.5" y="406.0" width="116" height="19" rx="4" fill="#FFFFFF" fill-opacity="0.96"/>
+<text x="349.5" y="419.0" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11.5" font-weight="700" fill="#B45309">[chế độ --check]</text>
+<line x1="289.5" y1="479.0" x2="930.5" y2="479.0" stroke="#B45309" stroke-width="1.3" stroke-dasharray="5,4"/>
+<rect x="297.5" y="482.0" width="149" height="19" rx="4" fill="#FFFFFF" fill-opacity="0.96"/>
+<text x="303.5" y="495.0" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11.5" font-weight="700" fill="#B45309">[chế độ ghi mặc định]</text>
+<line x1="111.0" y1="228" x2="350.5" y2="228" stroke="#1E293B" stroke-width="1.8" marker-end="url(#arrow-solid)"/>
+<rect x="100.8" y="205.0" width="260" height="19" rx="4" fill="#FFFFFF" fill-opacity="0.96"/>
+<text x="230.8" y="219.0" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12" font-weight="600" fill="#0F172A">1. Chạy export_web_data.py [--check]</text>
+<line x1="363.5" y1="273" x2="603.0" y2="273" stroke="#1E293B" stroke-width="1.8" marker-end="url(#arrow-solid)"/>
+<rect x="295.2" y="250.0" width="376" height="19" rx="4" fill="#FFFFFF" fill-opacity="0.96"/>
+<text x="483.2" y="264.0" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12" font-weight="600" fill="#0F172A">2. Truy vấn model_run, reviews &amp; probabilities đã lưu</text>
+<line x1="604.0" y1="318" x2="364.5" y2="318" stroke="#64748B" stroke-width="1.5" stroke-dasharray="5,4" marker-end="url(#arrow-open)"/>
+<rect x="363.2" y="295.0" width="242" height="19" rx="4" fill="#FFFFFF" fill-opacity="0.96"/>
+<text x="484.2" y="309.0" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12" font-weight="500" fill="#475569">3. Tập 6.062 test reviews + metadata</text>
+<path d="M 363.5 355 H 401.5 V 373 H 365.5" fill="none" stroke="#334155" stroke-width="1.7" marker-end="url(#arrow-solid)"/>
+<rect x="405.5" y="351.0" width="317" height="21" rx="5" fill="#FFFFFF" stroke="#CBD5E1"/>
+<text x="413.5" y="365.5" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11.5" font-weight="600" fill="#0F172A">4. build_histogram() &amp; build_threshold_curve()</text>
+<line x1="363.5" y1="440" x2="855.5" y2="440" stroke="#1E293B" stroke-width="1.8" marker-end="url(#arrow-solid)"/>
+<rect x="432.0" y="417.0" width="355" height="19" rx="4" fill="#FFFFFF" fill-opacity="0.96"/>
+<text x="609.5" y="431.0" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12" font-weight="600" fill="#0F172A">5. So sánh hash với data_meta.js / data_reviews.js</text>
+<line x1="363.5" y1="517" x2="855.5" y2="517" stroke="#1E293B" stroke-width="1.8" marker-end="url(#arrow-solid)"/>
+<rect x="401.0" y="494.0" width="417" height="19" rx="4" fill="#FFFFFF" fill-opacity="0.96"/>
+<text x="609.5" y="508.0" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12" font-weight="600" fill="#0F172A">6. Ghi đè data_meta.js (~10 KB) + data_reviews.js (~4.3 MB)</text>
+<line x1="111.0" y1="562" x2="1108.0" y2="562" stroke="#1E293B" stroke-width="1.8" marker-end="url(#arrow-solid)"/>
+<rect x="452.5" y="539.0" width="314" height="19" rx="4" fill="#FFFFFF" fill-opacity="0.96"/>
+<text x="609.5" y="553.0" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12" font-weight="600" fill="#0F172A">7. Mở Web/index.html hoặc Web/truc_quan.html</text>
+<line x1="1109.0" y1="607" x2="869.5" y2="607" stroke="#1E293B" stroke-width="1.8" marker-end="url(#arrow-solid)"/>
+<rect x="797.8" y="584.0" width="383" height="19" rx="4" fill="#FFFFFF" fill-opacity="0.96"/>
+<text x="989.2" y="598.0" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12" font-weight="600" fill="#0F172A">8. Nạp &lt;script src=&#x27;data_meta.js&#x27;&gt;, hình figures/*.png</text>
+<line x1="868.5" y1="652" x2="1108.0" y2="652" stroke="#64748B" stroke-width="1.5" stroke-dasharray="5,4" marker-end="url(#arrow-open)"/>
+<rect x="835.2" y="629.0" width="306" height="19" rx="4" fill="#FFFFFF" fill-opacity="0.96"/>
+<text x="988.2" y="643.0" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12" font-weight="500" fill="#475569">9. Dữ liệu summary, biểu đồ &amp; REASON_TEMPLATES</text>
+<line x1="1109.0" y1="697" x2="869.5" y2="697" stroke="#1E293B" stroke-width="1.8" marker-end="url(#arrow-solid)"/>
+<rect x="801.2" y="674.0" width="376" height="19" rx="4" fill="#FFFFFF" fill-opacity="0.96"/>
+<text x="989.2" y="688.0" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12" font-weight="600" fill="#0F172A">10. Nạp data_reviews.js (khi duyệt/lọc bảng chi tiết)</text>
+<line x1="1109.0" y1="742" x2="112.0" y2="742" stroke="#64748B" stroke-width="1.5" stroke-dasharray="5,4" marker-end="url(#arrow-open)"/>
+<rect x="400.0" y="719.0" width="421" height="19" rx="4" fill="#FFFFFF" fill-opacity="0.96"/>
+<text x="610.5" y="733.0" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12" font-weight="500" fill="#475569">11. Hiển thị Dashboard, Biểu đồ chẩn đoán &amp; Bảng review có lý do</text>
+<circle cx="105.0" cy="90" r="11" fill="#EEF2FF" stroke="#4338CA" stroke-width="2.2"/>
+<line x1="105.0" y1="101" x2="105.0" y2="128" stroke="#4338CA" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="89.0" y1="112" x2="121.0" y2="112" stroke="#4338CA" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="105.0" y1="128" x2="92.0" y2="148" stroke="#4338CA" stroke-width="2.2" stroke-linecap="round"/>
+<line x1="105.0" y1="128" x2="118.0" y2="148" stroke="#4338CA" stroke-width="2.2" stroke-linecap="round"/>
+<text x="105.0" y="167" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="13" font-weight="700" fill="#0F172A">Kỹ sư ML /</text>
+<text x="105.0" y="184" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="13" font-weight="700" fill="#0F172A">Người dùng</text>
+<rect x="20.5" y="798" width="169" height="36" rx="8" fill="#EEF2FF" stroke="#4F46E5" stroke-width="1.7"/>
+<text x="105.0" y="820" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12" font-weight="700" fill="#1E1B4B">Kỹ sư ML / Người dùng</text>
+<rect x="276.0" y="133.0" width="163" height="38" rx="8" fill="#F8FAFC" stroke="#475569" stroke-width="1.8" filter="url(#cardShadow)"/>
+<text x="357.5" y="156.0" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12" font-weight="700" fill="#0F172A">:export_web_data.py</text>
+<rect x="276.0" y="798.0" width="163" height="38" rx="8" fill="#F8FAFC" stroke="#475569" stroke-width="1.8" filter="url(#cardShadow)"/>
+<text x="357.5" y="821.0" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12" font-weight="700" fill="#0F172A">:export_web_data.py</text>
+<rect x="542.5" y="129.0" width="135" height="46" rx="8" fill="#F0FDFA" stroke="#0D9488" stroke-width="1.8" filter="url(#cardShadow)"/>
+<text x="610.0" y="149.0" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12" font-weight="700" fill="#0F172A">PostgreSQL</text>
+<text x="610.0" y="165.0" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12" font-weight="700" fill="#0F172A">(:db.py)</text>
+<rect x="542.5" y="798.0" width="135" height="46" rx="8" fill="#F0FDFA" stroke="#0D9488" stroke-width="1.8" filter="url(#cardShadow)"/>
+<text x="610.0" y="818.0" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12" font-weight="700" fill="#0F172A">PostgreSQL</text>
+<text x="610.0" y="834.0" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12" font-weight="700" fill="#0F172A">(:db.py)</text>
+<rect x="795.0" y="129.0" width="135" height="46" rx="8" fill="#F0FDFA" stroke="#0D9488" stroke-width="1.8" filter="url(#cardShadow)"/>
+<text x="862.5" y="149.0" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12" font-weight="700" fill="#0F172A">DuLieuDemo/</text>
+<text x="862.5" y="165.0" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12" font-weight="700" fill="#0F172A">(.js &amp; figures)</text>
+<rect x="795.0" y="798.0" width="135" height="46" rx="8" fill="#F0FDFA" stroke="#0D9488" stroke-width="1.8" filter="url(#cardShadow)"/>
+<text x="862.5" y="818.0" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12" font-weight="700" fill="#0F172A">DuLieuDemo/</text>
+<text x="862.5" y="834.0" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12" font-weight="700" fill="#0F172A">(.js &amp; figures)</text>
+<rect x="1047.5" y="129.0" width="135" height="46" rx="8" fill="#F8FAFC" stroke="#475569" stroke-width="1.8" filter="url(#cardShadow)"/>
+<text x="1115.0" y="149.0" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12" font-weight="700" fill="#0F172A">:Web UI</text>
+<text x="1115.0" y="165.0" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12" font-weight="700" fill="#0F172A">(truc_quan.js)</text>
+<rect x="1047.5" y="798.0" width="135" height="46" rx="8" fill="#F8FAFC" stroke="#475569" stroke-width="1.8" filter="url(#cardShadow)"/>
+<text x="1115.0" y="818.0" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12" font-weight="700" fill="#0F172A">:Web UI</text>
+<text x="1115.0" y="834.0" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12" font-weight="700" fill="#0F172A">(truc_quan.js)</text>
+
+  <!-- Legend footer -->
+  <rect x="0" y="872" width="1220" height="54" fill="#F8FAFC"/>
+  <line x1="0" y1="872" x2="1220" y2="872" stroke="#E2E8F0" stroke-width="1.5"/>
+  <line x1="32" y1="900" x2="66" y2="900" stroke="#334155" stroke-width="1.8" marker-end="url(#arrow-solid)"/><text x="74" y="904" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12" font-weight="600" fill="#334155">Lời gọi đồng bộ (Synchronous)</text><line x1="304" y1="900" x2="338" y2="900" stroke="#64748B" stroke-width="1.6" stroke-dasharray="5,4" marker-end="url(#arrow-open)"/><text x="346" y="904" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12" font-weight="600" fill="#334155">Giá trị trả về (Return)</text>
+</svg>

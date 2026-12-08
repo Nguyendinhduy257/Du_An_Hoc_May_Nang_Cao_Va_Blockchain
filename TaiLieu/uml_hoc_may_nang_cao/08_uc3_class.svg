@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="694" viewBox="0 0 1200 694">
+  
+    <defs>
+      <filter id="cardShadow" x="-4%" y="-4%" width="108%" height="112%">
+        <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#0F172A" flood-opacity="0.07"/>
+      </filter>
+      <marker id="arrow-solid" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+        <path d="M 1 1 L 11 6 L 1 11 z" fill="#334155"/>
+      </marker>
+      <marker id="arrow-open" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+        <path d="M 1 1 L 11 6 L 1 11" fill="none" stroke="#334155" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </marker>
+      <marker id="arrow-include" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+        <path d="M 1 1 L 11 6 L 1 11" fill="none" stroke="#4338CA" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </marker>
+      <marker id="arrow-extend" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="9" markerHeight="9" orient="auto-start-reverse">
+        <path d="M 1 1 L 11 6 L 1 11" fill="none" stroke="#0F766E" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </marker>
+      <marker id="arrow-gen" viewBox="0 0 14 14" refX="13" refY="7" markerWidth="11" markerHeight="11" orient="auto-start-reverse">
+        <path d="M 1 1 L 13 7 L 1 13 z" fill="#FFFFFF" stroke="#475569" stroke-width="1.6"/>
+      </marker>
+      <marker id="diamond-comp" viewBox="0 0 16 12" refX="1" refY="6" markerWidth="13" markerHeight="10" orient="auto-start-reverse">
+        <path d="M 1 6 L 8 1 L 15 6 L 8 11 z" fill="#334155" stroke="#334155" stroke-width="1.2"/>
+      </marker>
+      <marker id="diamond-agg" viewBox="0 0 16 12" refX="1" refY="6" markerWidth="13" markerHeight="10" orient="auto-start-reverse">
+        <path d="M 1 6 L 8 1 L 15 6 L 8 11 z" fill="#FFFFFF" stroke="#334155" stroke-width="1.5"/>
+      </marker>
+    </defs>
+    
+  <rect x="0" y="0" width="1200" height="694" fill="#FFFFFF"/>
+  <!-- Header bar -->
+  <rect x="0" y="0" width="1200" height="82" fill="#F8FAFC"/>
+  <line x1="0" y1="82" x2="1200" y2="82" stroke="#E2E8F0" stroke-width="1.5"/>
+  <rect x="28" y="16" width="205" height="22" rx="11" fill="#EEF2FF" stroke="#C7D2FE"/>
+  <text x="40" y="31" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11" font-weight="700" fill="#4338CA" letter-spacing="0.4">UML 2.5 • CLASS DIAGRAM (UC3)</text>
+  <text x="245" y="32" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="18" font-weight="700" fill="#0F172A">Sơ đồ Lớp (Class Diagram) — UC3: Phân loại Hàng loạt từ CSV</text>
+  <text x="28" y="64" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="13" fill="#475569">Ánh xạ từ api_server.py (handle_analyze_file, analyze_csv_text, save_analysis_to_database) và db.py</text>
+
+  <path d="M 348.0 174.0 L 475.0 171.0" fill="none" stroke="#334155" stroke-width="1.7" stroke-dasharray="6,4" marker-end="url(#arrow-open)"/>
+<rect x="342.0" y="162.5" width="139" height="20" rx="5" fill="#FFFFFF" stroke="#E2E8F0"/>
+<text x="411.5" y="176.5" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11" font-weight="600" fill="#475569">«uses (&lt;= deadline)»</text>
+<path d="M 348.0 259.0 L 475.0 385.0" fill="none" stroke="#334155" stroke-width="1.7" stroke-dasharray="6,4" marker-end="url(#arrow-open)"/>
+<rect x="386.0" y="312.0" width="51" height="20" rx="5" fill="#FFFFFF" stroke="#E2E8F0"/>
+<text x="411.5" y="326.0" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11" font-weight="600" fill="#475569">«uses»</text>
+<path d="M 193.0 125.0 L 193.0 95.0 L 1035.0 95.0 L 1035.0 115.0" fill="none" stroke="#334155" stroke-width="1.7" marker-end="url(#arrow-open)"/>
+<rect x="586.5" y="85.0" width="57" height="20" rx="5" fill="#FFFFFF" stroke="#E2E8F0"/>
+<text x="615.0" y="99.0" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11" font-weight="600" fill="#475569">lưu trữ</text>
+<rect x="195.0" y="104.0" width="24" height="16" rx="4" fill="#FFFFFF"/>
+<text x="207.0" y="116.0" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11" font-weight="700" fill="#0F172A">1</text>
+<rect x="1007.0" y="94.0" width="24" height="16" rx="4" fill="#FFFFFF"/>
+<text x="1019.0" y="106.0" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11" font-weight="700" fill="#0F172A">1</text>
+<path d="M 1035.0 284.0 L 979.0 385.0" fill="none" stroke="#334155" stroke-width="1.7" marker-start="url(#diamond-comp)" marker-end="url(#arrow-open)"/>
+<rect x="978.5" y="324.5" width="57" height="20" rx="5" fill="#FFFFFF" stroke="#E2E8F0"/>
+<text x="1007.0" y="338.5" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11" font-weight="600" fill="#475569">quản lý</text>
+<rect x="1023.0" y="316.0" width="24" height="16" rx="4" fill="#FFFFFF"/>
+<text x="1035.0" y="328.0" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11" font-weight="700" fill="#0F172A">1</text>
+<rect x="1023.0" y="361.0" width="24" height="16" rx="4" fill="#FFFFFF"/>
+<text x="1035.0" y="373.0" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11" font-weight="700" fill="#0F172A">1..*</text>
+<rect x="38" y="125" width="310" height="188" rx="8" fill="#FFFFFF" stroke="#4F46E5" stroke-width="1.9" filter="url(#cardShadow)"/>
+<path d="M 46 125 H 340 Q 348 125 348 133 V 171 H 38 V 133 Q 38 125 46 125 Z" fill="#EEF2FF"/>
+<line x1="38" y1="171" x2="348" y2="171" stroke="#4F46E5" stroke-width="1.4"/>
+<text x="193.0" y="141" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="10.5" font-weight="700" fill="#4F46E5">«controller: api_server.py»</text>
+<text x="193.0" y="161" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="14" font-weight="800" fill="#312E81">BatchAnalyzeController</text>
+<text x="50" y="189" font-family="'Cascadia Code', 'Consolas', monospace" font-size="11.5" fill="#334155">- maxUploadRows: int</text>
+<text x="50" y="208" font-family="'Cascadia Code', 'Consolas', monospace" font-size="11.5" fill="#334155">- translateSecondsLimit: int</text>
+<text x="50" y="227" font-family="'Cascadia Code', 'Consolas', monospace" font-size="11.5" fill="#334155">- seenTexts: set[str]</text>
+<line x1="38" y1="242" x2="348" y2="242" stroke="#CBD5E1" stroke-width="1.2"/>
+<text x="50" y="260" font-family="'Cascadia Code', 'Consolas', monospace" font-size="11.5" font-weight="500" fill="#0F172A">+ handleAnalyzeFile(): ResponseJSON</text>
+<text x="50" y="279" font-family="'Cascadia Code', 'Consolas', monospace" font-size="11.5" font-weight="500" fill="#0F172A">+ analyzeCsvText(csvText, trans): dict</text>
+<text x="50" y="298" font-family="'Cascadia Code', 'Consolas', monospace" font-size="11.5" font-weight="500" fill="#0F172A">+ saveAnalysisToDatabase(name, data)</text>
+<rect x="475" y="115" width="266" height="112" rx="8" fill="#FFFFFF" stroke="#0891B2" stroke-width="1.9" filter="url(#cardShadow)"/>
+<path d="M 483 115 H 733 Q 741 115 741 123 V 161 H 475 V 123 Q 475 115 483 115 Z" fill="#ECFEFF"/>
+<line x1="475" y1="161" x2="741" y2="161" stroke="#0891B2" stroke-width="1.4"/>
+<text x="608.0" y="131" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="10.5" font-weight="700" fill="#0891B2">«gateway: translate.py»</text>
+<text x="608.0" y="151" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="14" font-weight="800" fill="#164E63">TranslationGateway</text>
+<text x="487" y="179" font-family="'Cascadia Code', 'Consolas', monospace" font-size="11.5" fill="#334155">- deadline: float</text>
+<line x1="475" y1="194" x2="741" y2="194" stroke="#CBD5E1" stroke-width="1.2"/>
+<text x="487" y="212" font-family="'Cascadia Code', 'Consolas', monospace" font-size="11.5" font-weight="500" fill="#0F172A">+ translateToEnglish(text): dict</text>
+<rect x="475" y="310" width="288" height="150" rx="8" fill="#FFFFFF" stroke="#0891B2" stroke-width="1.9" filter="url(#cardShadow)"/>
+<path d="M 483 310 H 755 Q 763 310 763 318 V 356 H 475 V 318 Q 475 310 483 310 Z" fill="#ECFEFF"/>
+<line x1="475" y1="356" x2="763" y2="356" stroke="#0891B2" stroke-width="1.4"/>
+<text x="619.0" y="326" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="10.5" font-weight="700" fill="#0891B2">«service: classify.py»</text>
+<text x="619.0" y="346" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="14" font-weight="800" fill="#164E63">BatchRuleClassifier</text>
+<text x="487" y="374" font-family="'Cascadia Code', 'Consolas', monospace" font-size="11.5" fill="#334155">- modelBundle: ModelBundle</text>
+<line x1="475" y1="389" x2="763" y2="389" stroke="#CBD5E1" stroke-width="1.2"/>
+<text x="487" y="407" font-family="'Cascadia Code', 'Consolas', monospace" font-size="11.5" font-weight="500" fill="#0F172A">+ predictReview(bundle, text): dict</text>
+<text x="487" y="426" font-family="'Cascadia Code', 'Consolas', monospace" font-size="11.5" font-weight="500" fill="#0F172A">+ classifyReview(...): dict</text>
+<text x="487" y="445" font-family="'Cascadia Code', 'Consolas', monospace" font-size="11.5" font-weight="500" fill="#0F172A">+ buildSummary(rows): dict</text>
+<rect x="865" y="115" width="340" height="169" rx="8" fill="#FFFFFF" stroke="#EA580C" stroke-width="1.9" filter="url(#cardShadow)"/>
+<path d="M 873 115 H 1197 Q 1205 115 1205 123 V 161 H 865 V 123 Q 865 115 873 115 Z" fill="#FFF7ED"/>
+<line x1="865" y1="161" x2="1205" y2="161" stroke="#EA580C" stroke-width="1.4"/>
+<text x="1035.0" y="131" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="10.5" font-weight="700" fill="#EA580C">«repository: db.py»</text>
+<text x="1035.0" y="151" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="14" font-weight="800" fill="#7C2D12">PostgresReviewRepository</text>
+<text x="877" y="179" font-family="'Cascadia Code', 'Consolas', monospace" font-size="11.5" fill="#334155">- connPool: pg8000</text>
+<text x="877" y="198" font-family="'Cascadia Code', 'Consolas', monospace" font-size="11.5" fill="#334155">- retentionDays: int</text>
+<line x1="865" y1="213" x2="1205" y2="213" stroke="#CBD5E1" stroke-width="1.2"/>
+<text x="877" y="231" font-family="'Cascadia Code', 'Consolas', monospace" font-size="11.5" font-weight="500" fill="#0F172A">+ insertUploadBatch(conn, name, meta): int</text>
+<text x="877" y="250" font-family="'Cascadia Code', 'Consolas', monospace" font-size="11.5" font-weight="500" fill="#0F172A">+ insertUploadReviews(conn, batchId, rows)</text>
+<text x="877" y="269" font-family="'Cascadia Code', 'Consolas', monospace" font-size="11.5" font-weight="500" fill="#0F172A">+ deleteOldUploads(conn, days): dict</text>
+<rect x="865" y="385" width="228" height="169" rx="8" fill="#FFFFFF" stroke="#16A34A" stroke-width="1.9" filter="url(#cardShadow)"/>
+<path d="M 873 385 H 1085 Q 1093 385 1093 393 V 431 H 865 V 393 Q 865 385 873 385 Z" fill="#F0FDF4"/>
+<line x1="865" y1="431" x2="1093" y2="431" stroke="#16A34A" stroke-width="1.4"/>
+<text x="979.0" y="401" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="10.5" font-weight="700" fill="#16A34A">«entity: DB table»</text>
+<text x="979.0" y="421" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="14" font-weight="800" fill="#14532D">UploadBatch &amp; Rows</text>
+<text x="877" y="449" font-family="'Cascadia Code', 'Consolas', monospace" font-size="11.5" fill="#334155">+ batch_id: int</text>
+<text x="877" y="468" font-family="'Cascadia Code', 'Consolas', monospace" font-size="11.5" fill="#334155">+ file_name / summary: json</text>
+<text x="877" y="487" font-family="'Cascadia Code', 'Consolas', monospace" font-size="11.5" fill="#334155">+ rows: list[ReviewResult]</text>
+<text x="877" y="506" font-family="'Cascadia Code', 'Consolas', monospace" font-size="11.5" fill="#334155">+ warnings: list[str]</text>
+<line x1="865" y1="521" x2="1093" y2="521" stroke="#CBD5E1" stroke-width="1.2"/>
+<text x="877" y="539" font-family="'Cascadia Code', 'Consolas', monospace" font-size="11.5" font-weight="500" fill="#0F172A">+ getMetaSummary(): dict</text>
+
+  <!-- Legend footer -->
+  <rect x="0" y="640" width="1200" height="54" fill="#F8FAFC"/>
+  <line x1="0" y1="640" x2="1200" y2="640" stroke="#E2E8F0" stroke-width="1.5"/>
+  <line x1="32" y1="668" x2="66" y2="668" stroke="#334155" stroke-width="1.8" marker-start="url(#diamond-comp)"/><text x="74" y="672" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12" font-weight="600" fill="#334155">Composition (Sở hữu vòng đời)</text><line x1="304" y1="668" x2="338" y2="668" stroke="#334155" stroke-width="1.8" marker-start="url(#diamond-agg)"/><text x="346" y="672" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12" font-weight="600" fill="#334155">Aggregation (Tập hợp)</text><line x1="521" y1="668" x2="555" y2="668" stroke="#334155" stroke-width="1.8"/><text x="563" y="672" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12" font-weight="600" fill="#334155">Association (Liên kết)</text><line x1="745" y1="668" x2="779" y2="668" stroke="#334155" stroke-width="1.8" stroke-dasharray="5,4" marker-end="url(#arrow-open)"/><text x="787" y="672" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12" font-weight="600" fill="#334155">Dependency (Phụ thuộc)</text>
+</svg>
