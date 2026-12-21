@@ -1,0 +1,132 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="680" viewBox="0 0 1240 680">
+
+  <defs>
+    <filter id="cardShadow" x="-4%" y="-5%" width="108%" height="114%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+    <filter id="softShadow" x="-4%" y="-6%" width="108%" height="118%">
+      <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#0F172A" flood-opacity="0.05"/>
+    </filter>
+    <marker id="arr-slate" viewBox="0 0 12 12" refX="10.5" refY="6" markerWidth="8.5" markerHeight="8.5" orient="auto">
+      <path d="M 1 1.2 L 10.8 6 L 1 10.8 z" fill="#475569"/>
+    </marker>
+    <marker id="arr-indigo" viewBox="0 0 12 12" refX="10.5" refY="6" markerWidth="8.5" markerHeight="8.5" orient="auto">
+      <path d="M 1 1.2 L 10.8 6 L 1 10.8 z" fill="#4338CA"/>
+    </marker>
+    <marker id="arr-teal" viewBox="0 0 12 12" refX="10.5" refY="6" markerWidth="8.5" markerHeight="8.5" orient="auto">
+      <path d="M 1 1.2 L 10.8 6 L 1 10.8 z" fill="#0F766E"/>
+    </marker>
+    <marker id="arr-amber" viewBox="0 0 12 12" refX="10.5" refY="6" markerWidth="8.5" markerHeight="8.5" orient="auto">
+      <path d="M 1 1.2 L 10.8 6 L 1 10.8 z" fill="#B45309"/>
+    </marker>
+    <marker id="arr-rose" viewBox="0 0 12 12" refX="10.5" refY="6" markerWidth="8.5" markerHeight="8.5" orient="auto">
+      <path d="M 1 1.2 L 10.8 6 L 1 10.8 z" fill="#BE123C"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1240" height="680" fill="#FFFFFF"/>
+  <!-- Header -->
+  <rect x="0" y="0" width="1240" height="82" fill="#F8FAFC"/>
+  <line x1="0" y1="82" x2="1240" y2="82" stroke="#E2E8F0" stroke-width="1.5"/>
+  <rect x="28" y="16" width="215" height="24" rx="12" fill="#EEF2FF" stroke="#C7D2FE" stroke-width="1.2"/>
+  <text x="135.5" y="32" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11" font-weight="700" fill="#4338CA" letter-spacing="0.4">MỤC 1 • BẢN CHẤT &amp; SHA-256</text>
+  <text x="257" y="34" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="19" font-weight="700" fill="#0F172A">Bản chất Blockchain trong Dự án — Không Coin, Khóa Bằng SHA-256</text>
+  <text x="28" y="64" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="13" fill="#334155">Ngăn sửa lén nội dung review, đổi lén nhãn/xác suất AI và sửa file CSV gốc bằng PostgreSQL + SHA-256 + Hash-chain + Merkle v2</text>
+
+  <!-- Body -->
+  
+  <!-- Top Left: KHONG DUNG -->
+  <rect x="28" y="106" width="578" height="274" rx="14" fill="#FFF1F2" stroke="#FECDD3" stroke-width="1.6" filter="url(#cardShadow)"/>
+  <rect x="52" y="122" width="234" height="30" rx="8" fill="#BE123C"/>
+  <text x="169" y="142" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#FFFFFF">✕ KHÔNG PHẢI COIN / PUBLIC CHAIN</text>
+  <text x="300" y="142" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12" fill="#9F1239">Kiểm tra toàn repo không thấy</text>
+  
+  <rect x="52" y="172" width="530" height="38" rx="9" fill="#FFFFFF" stroke="#FECDD3" stroke-width="1"/>
+  <circle cx="72" cy="191" r="9" fill="#FFF1F2" stroke="#BE123C" stroke-width="1.4"/>
+  <text x="72" y="195" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11" font-weight="700" fill="#BE123C">✕</text>
+  <text x="92" y="196" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="13" font-weight="600" fill="#0F172A">Tiền ảo / Đào coin (PoW)</text>
+  <rect x="448" y="180" width="122" height="22" rx="11.0" fill="#FFF1F2" stroke="#FECDD3" stroke-width="1.1"/><text x="509.0" y="194.7" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="10.5" font-weight="700" fill="#9F1239">Không dùng</text>
+  <rect x="52" y="220" width="530" height="38" rx="9" fill="#FFFFFF" stroke="#FECDD3" stroke-width="1"/>
+  <circle cx="72" cy="239" r="9" fill="#FFF1F2" stroke="#BE123C" stroke-width="1.4"/>
+  <text x="72" y="243" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11" font-weight="700" fill="#BE123C">✕</text>
+  <text x="92" y="244" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="13" font-weight="600" fill="#0F172A">Ethereum / Solidity (.sol)</text>
+  <rect x="448" y="228" width="122" height="22" rx="11.0" fill="#FFF1F2" stroke="#FECDD3" stroke-width="1.1"/><text x="509.0" y="242.7" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="10.5" font-weight="700" fill="#9F1239">Không có file</text>
+  <rect x="52" y="268" width="530" height="38" rx="9" fill="#FFFFFF" stroke="#FECDD3" stroke-width="1"/>
+  <circle cx="72" cy="287" r="9" fill="#FFF1F2" stroke="#BE123C" stroke-width="1.4"/>
+  <text x="72" y="291" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11" font-weight="700" fill="#BE123C">✕</text>
+  <text x="92" y="292" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="13" font-weight="600" fill="#0F172A">Hardhat / Foundry / Truffle / Ganache</text>
+  <rect x="448" y="276" width="122" height="22" rx="11.0" fill="#FFF1F2" stroke="#FECDD3" stroke-width="1.1"/><text x="509.0" y="290.7" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="10.5" font-weight="700" fill="#9F1239">Quét repo = 0</text>
+  <rect x="52" y="316" width="530" height="38" rx="9" fill="#FFFFFF" stroke="#FECDD3" stroke-width="1"/>
+  <circle cx="72" cy="335" r="9" fill="#FFF1F2" stroke="#BE123C" stroke-width="1.4"/>
+  <text x="72" y="339" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11" font-weight="700" fill="#BE123C">✕</text>
+  <text x="92" y="340" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="13" font-weight="600" fill="#0F172A">Ghi toàn bộ chữ lên public chain</text>
+  <rect x="448" y="324" width="122" height="22" rx="11.0" fill="#FFF1F2" stroke="#FECDD3" stroke-width="1.1"/><text x="509.0" y="338.7" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="10.5" font-weight="700" fill="#9F1239">on_chain = False</text>
+
+  <!-- Top Right: DANG DUNG -->
+  <rect x="634" y="106" width="578" height="274" rx="14" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1.6" filter="url(#cardShadow)"/>
+  <rect x="658" y="122" width="248" height="30" rx="8" fill="#0F766E"/>
+  <text x="782" y="142" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#FFFFFF">✓ THỰC TẾ ĐANG DÙNG TRONG DỰ ÁN</text>
+  <text x="920" y="142" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12" fill="#115E59">Bảo vệ dữ liệu sàn giả lập</text>
+  
+  <rect x="658" y="172" width="530" height="38" rx="9" fill="#FFFFFF" stroke="#99F6E4" stroke-width="1"/>
+  <circle cx="678" cy="191" r="9" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.4"/>
+  <text x="678" y="195" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11" font-weight="700" fill="#0F766E">✓</text>
+  <text x="698" y="196" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="13" font-weight="600" fill="#0F172A">PostgreSQL (fakereview_db)</text>
+  <rect x="1046" y="180" width="130" height="22" rx="11.0" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1.1"/><text x="1111.0" y="194.7" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="10.5" font-weight="700" fill="#115E59">Tìm/lọc tức thì</text>
+  <rect x="658" y="220" width="530" height="38" rx="9" fill="#FFFFFF" stroke="#99F6E4" stroke-width="1"/>
+  <circle cx="678" cy="239" r="9" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.4"/>
+  <text x="678" y="243" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11" font-weight="700" fill="#0F766E">✓</text>
+  <text x="698" y="244" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="13" font-weight="600" fill="#0F172A">SHA-256 (dấu vân tay 64 hex)</text>
+  <rect x="1046" y="228" width="130" height="22" rx="11.0" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1.1"/><text x="1111.0" y="242.7" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="10.5" font-weight="700" fill="#115E59">Không dịch ngược</text>
+  <rect x="658" y="268" width="530" height="38" rx="9" fill="#FFFFFF" stroke="#99F6E4" stroke-width="1"/>
+  <circle cx="678" cy="287" r="9" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.4"/>
+  <text x="678" y="291" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11" font-weight="700" fill="#0F766E">✓</text>
+  <text x="698" y="292" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="13" font-weight="600" fill="#0F172A">Hash-chain (marketplace_provenance)</text>
+  <rect x="1046" y="276" width="130" height="22" rx="11.0" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1.1"/><text x="1111.0" y="290.7" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="10.5" font-weight="700" fill="#115E59">Khóa lịch sử</text>
+  <rect x="658" y="316" width="530" height="38" rx="9" fill="#FFFFFF" stroke="#99F6E4" stroke-width="1"/>
+  <circle cx="678" cy="335" r="9" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.4"/>
+  <text x="678" y="339" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11" font-weight="700" fill="#0F766E">✓</text>
+  <text x="698" y="340" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="13" font-weight="600" fill="#0F172A">Cây Merkle v2 + Khóa CSV</text>
+  <rect x="1046" y="324" width="130" height="22" rx="11.0" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1.1"/><text x="1111.0" y="338.7" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="10.5" font-weight="700" fill="#115E59">Chống sửa lén</text>
+
+  <!-- Bottom: Hieu ung domino SHA-256 -->
+  <rect x="28" y="404" width="1184" height="218" rx="14" fill="#F8FAFC" stroke="#C7D2FE" stroke-width="1.6" filter="url(#cardShadow)"/>
+  <rect x="52" y="420" width="240" height="28" rx="8" fill="#4338CA"/>
+  <text x="172" y="439" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF">VÂN TAY SỐ SHA-256 (64 KÝ TỰ)</text>
+  <text x="308" y="439" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12.5" font-weight="600" fill="#0F172A">Sửa đúng 1 ký tự (<tspan fill="#BE123C">.</tspan> → <tspan fill="#BE123C">!</tspan>) → 63/64 ký tự hex đổi khác hoàn toàn (SHA-256 thật)</text>
+
+  <!-- Input A -->
+  <rect x="52" y="466" width="376" height="54" rx="10" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.3"/>
+  <text x="68" y="485" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11" font-weight="700" fill="#0F766E">BẢN GỐC</text>
+  <text x="68" y="506" font-family="'Consolas', 'Courier New', monospace" font-size="13.2" fill="#0F172A">"San pham dung rat tot, dang tien<tspan fill="#0F766E" font-weight="700">.</tspan>"</text>
+
+  <!-- Arrow A -->
+  <line x1="428" y1="493" x2="546" y2="493" stroke="#0F766E" stroke-width="2.4" marker-end="url(#arr-teal)"/>
+  <rect x="446" y="479" width="84" height="28" rx="14.0" fill="#EEF2FF" stroke="#C7D2FE" stroke-width="1.1"/><text x="488.0" y="496.9" text-anchor="middle" font-family="'Consolas', 'Courier New', monospace" font-size="11" font-weight="700" fill="#4338CA">SHA-256</text>
+
+  <!-- Hash A -->
+  <rect x="554" y="466" width="634" height="54" rx="10" fill="#FFFFFF" stroke="#99F6E4" stroke-width="1.5"/>
+  <text x="572" y="485" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11" font-weight="700" fill="#0F766E">HASH A (64 HEX)</text>
+  <text x="572" y="506" font-family="'Consolas', 'Courier New', monospace" font-size="13.2" letter-spacing="0.4" fill="#115E59">5eadc89bbfabf2134d8f739ecccfa432485c0643e2f36d36e0e95ec253fa2475</text>
+
+  <!-- Input B -->
+  <rect x="52" y="534" width="376" height="54" rx="10" fill="#FFF1F2" stroke="#FECDD3" stroke-width="1.4"/>
+  <text x="68" y="553" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11" font-weight="700" fill="#BE123C">ĐỔI 1 DẤU CÂU</text>
+  <text x="68" y="574" font-family="'Consolas', 'Courier New', monospace" font-size="13.2" fill="#0F172A">"San pham dung rat tot, dang tien<tspan fill="#BE123C" font-weight="700">!</tspan>"</text>
+
+  <!-- Arrow B -->
+  <line x1="428" y1="561" x2="546" y2="561" stroke="#BE123C" stroke-width="2.4" marker-end="url(#arr-rose)"/>
+  <rect x="446" y="547" width="84" height="28" rx="14.0" fill="#FFF1F2" stroke="#FECDD3" stroke-width="1.1"/><text x="488.0" y="564.9" text-anchor="middle" font-family="'Consolas', 'Courier New', monospace" font-size="11" font-weight="700" fill="#BE123C">SHA-256</text>
+
+  <!-- Hash B -->
+  <rect x="554" y="534" width="634" height="54" rx="10" fill="#FFF1F2" stroke="#FECDD3" stroke-width="1.5"/>
+  <text x="572" y="553" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11" font-weight="700" fill="#BE123C">HASH B (64 HEX — MÀU ĐỎ = KÝ TỰ ĐỔI)</text>
+  <text x="572" y="574" font-family="'Consolas', 'Courier New', monospace" font-size="13.2" letter-spacing="0.4"><tspan fill="#BE123C" font-weight="700">0</tspan><tspan fill="#BE123C" font-weight="700">d</tspan><tspan fill="#BE123C" font-weight="700">e</tspan><tspan fill="#BE123C" font-weight="700">4</tspan><tspan fill="#BE123C" font-weight="700">e</tspan><tspan fill="#BE123C" font-weight="700">c</tspan><tspan fill="#BE123C" font-weight="700">a</tspan><tspan fill="#BE123C" font-weight="700">5</tspan><tspan fill="#BE123C" font-weight="700">5</tspan><tspan fill="#BE123C" font-weight="700">b</tspan><tspan fill="#BE123C" font-weight="700">c</tspan><tspan fill="#BE123C" font-weight="700">e</tspan><tspan fill="#BE123C" font-weight="700">e</tspan><tspan fill="#BE123C" font-weight="700">8</tspan><tspan fill="#BE123C" font-weight="700">8</tspan><tspan fill="#BE123C" font-weight="700">e</tspan><tspan fill="#BE123C" font-weight="700">1</tspan><tspan fill="#BE123C" font-weight="700">1</tspan><tspan fill="#BE123C" font-weight="700">e</tspan><tspan fill="#BE123C" font-weight="700">6</tspan><tspan fill="#BE123C" font-weight="700">b</tspan><tspan fill="#BE123C" font-weight="700">b</tspan><tspan fill="#BE123C" font-weight="700">f</tspan><tspan fill="#BE123C" font-weight="700">1</tspan><tspan fill="#BE123C" font-weight="700">a</tspan><tspan fill="#BE123C" font-weight="700">e</tspan><tspan fill="#BE123C" font-weight="700">3</tspan><tspan fill="#BE123C" font-weight="700">4</tspan><tspan fill="#BE123C" font-weight="700">d</tspan><tspan fill="#BE123C" font-weight="700">0</tspan><tspan fill="#BE123C" font-weight="700">6</tspan><tspan fill="#BE123C" font-weight="700">1</tspan><tspan fill="#BE123C" font-weight="700">3</tspan><tspan fill="#BE123C" font-weight="700">6</tspan><tspan fill="#BE123C" font-weight="700">8</tspan><tspan fill="#64748B">c</tspan><tspan fill="#BE123C" font-weight="700">d</tspan><tspan fill="#BE123C" font-weight="700">3</tspan><tspan fill="#BE123C" font-weight="700">3</tspan><tspan fill="#BE123C" font-weight="700">7</tspan><tspan fill="#BE123C" font-weight="700">c</tspan><tspan fill="#BE123C" font-weight="700">1</tspan><tspan fill="#BE123C" font-weight="700">6</tspan><tspan fill="#BE123C" font-weight="700">a</tspan><tspan fill="#BE123C" font-weight="700">b</tspan><tspan fill="#BE123C" font-weight="700">7</tspan><tspan fill="#BE123C" font-weight="700">9</tspan><tspan fill="#BE123C" font-weight="700">3</tspan><tspan fill="#BE123C" font-weight="700">3</tspan><tspan fill="#BE123C" font-weight="700">b</tspan><tspan fill="#BE123C" font-weight="700">3</tspan><tspan fill="#BE123C" font-weight="700">c</tspan><tspan fill="#BE123C" font-weight="700">7</tspan><tspan fill="#BE123C" font-weight="700">4</tspan><tspan fill="#BE123C" font-weight="700">a</tspan><tspan fill="#BE123C" font-weight="700">8</tspan><tspan fill="#BE123C" font-weight="700">0</tspan><tspan fill="#BE123C" font-weight="700">5</tspan><tspan fill="#BE123C" font-weight="700">b</tspan><tspan fill="#BE123C" font-weight="700">2</tspan><tspan fill="#BE123C" font-weight="700">a</tspan><tspan fill="#BE123C" font-weight="700">9</tspan><tspan fill="#BE123C" font-weight="700">2</tspan><tspan fill="#BE123C" font-weight="700">a</tspan></text>
+
+  <text x="52" y="608" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12" fill="#334155">• <tspan font-weight="700" fill="#0F172A">Hàm một chiều:</tspan> Không dịch ngược được từ mã 64 ký tự về review gốc.  • <tspan font-weight="700" fill="#0F172A">Chống gian lận:</tspan> Đổi nhãn AI, sửa chữ review hoặc sửa CSV đều để lộ dấu vết.</text>
+
+
+  <!-- Footer -->
+  <line x1="28" y1="642" x2="1212" y2="642" stroke="#E2E8F0" stroke-width="1.2"/>
+  <text x="28" y="664" font-family="'Consolas', 'Courier New', monospace" font-size="10.8" fill="#64748B">Kiểm chứng: không có .sol / hardhat / foundry / truffle / ganache • Hash minh họa tính trực tiếp bằng hashlib.sha256</text>
+  <text x="1212" y="664" text-anchor="end" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="10.8" font-weight="600" fill="#64748B">Cẩm nang A5 • Blockchain</text>
+</svg>

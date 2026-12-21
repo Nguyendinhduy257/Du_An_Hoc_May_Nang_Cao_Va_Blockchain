@@ -198,6 +198,12 @@ def _sha256_file(path):
 
 
 def _register_dataset_csv(cursor, data):
+    """Đăng ký phiên bản dataset CSV mới và khóa mã SHA-256 làm mốc toàn vẹn.
+
+    - Băm nội dung file tải lên, chặn trùng `version` trong `blockchain_datasets`.
+    - Lưu đồng thời bản gốc (`originals/{id}.csv`) và bản làm việc (`copies/{id}.csv`).
+    - Ghi trạng thái `intact` kèm `expected_sha256`; lỗi giữa chừng thì dọn cả hai file.
+    """
     _ensure_dataset_integrity(cursor)
     file_bytes = data["file_bytes"]
     digest = hashlib.sha256(file_bytes).hexdigest()
@@ -246,6 +252,11 @@ def _register_dataset_csv(cursor, data):
 
 
 def _replace_dataset_copy(cursor, dataset_id, data):
+    """Thay file bản copy để đối chiếu hoặc mô phỏng thay đổi, không chạm bản gốc.
+
+    - Ghi đè `copies/{id}.csv` của dataset đã đăng ký.
+    - Đếm thêm chuỗi `???` so với bản gốc để cảnh báo nếu Excel làm hỏng mã UTF-8.
+    """
     _ensure_dataset_integrity(cursor)
     cursor.execute(
         """SELECT copy_relpath, original_relpath FROM blockchain_dataset_integrity
@@ -322,6 +333,12 @@ def _serve_dataset_download(handler, cursor, path):
 
 
 def _scan_dataset_integrity(cursor, dataset_id=None):
+    """Đối chiếu SHA-256 của file CSV gốc và bản copy với mã đã đăng ký trong DB.
+
+    - Kiểm tồn tại và băm lại từng cặp file (`originals` / `copies`).
+    - Phân loại 7 trạng thái: `intact`, thiếu file (`missing_*`) hoặc bị sửa (`*_modified`).
+    - Đẩy thông báo khẩn khi trạng thái đổi sang bất thường rồi cập nhật mốc quét.
+    """
     _ensure_dataset_integrity(cursor)
     where = "WHERE i.dataset_id=%s" if dataset_id is not None else ""
     params = (dataset_id,) if dataset_id is not None else ()
@@ -475,6 +492,11 @@ def _resolve_dataset_notifications(cursor, dataset_id, notification_id, action, 
 
 
 def _restore_dataset_copy(cursor, dataset_id, data):
+    """Khôi phục bản copy bị sửa về đúng nguyên trạng bản gốc đã đăng ký.
+
+    - Xác thực file gốc còn tồn tại và vẫn khớp `expected_sha256` trước khi chép đè.
+    - Ghi lại bản copy, đặt trạng thái `intact` và tự đóng thông báo cảnh báo liên quan.
+    """
     _ensure_dataset_integrity(cursor)
     cursor.execute(
         """SELECT d.version,i.original_relpath,i.copy_relpath,i.expected_sha256
@@ -522,6 +544,13 @@ def _restore_dataset_copy(cursor, dataset_id, data):
 
 
 def _promote_dataset_version(cursor, dataset_id, data):
+    """Tạo phiên bản gốc CSV mới từ các thay đổi đã chọn mà vẫn giữ bản gốc cũ.
+
+    - Ghép từng dòng giữa bản gốc và bản copy theo chế độ `all` hoặc `selected`.
+    - Băm nội dung mới và chặn tạo nếu giống hệt bản gốc cũ hoặc trùng tên phiên bản.
+    - Lưu bản ghi mới nối `parent_dataset_id` + `parent_root` cùng cặp file riêng.
+    - Trả bản copy của phiên bản cũ về nguyên trạng gốc để ngưng lặp cảnh báo nền.
+    """
     _ensure_dataset_integrity(cursor)
     cursor.execute(
         """SELECT d.version,d.note,i.original_filename,i.original_relpath,i.copy_relpath,i.expected_sha256
@@ -703,6 +732,12 @@ def _promote_dataset_version(cursor, dataset_id, data):
 
 
 def _dataset_diff(cursor, dataset_id, query):
+    """So sánh chi tiết từng dòng, từng ô giữa bản gốc và bản copy của dataset CSV.
+
+    - Băm lại hai file để xác định trạng thái lệch; thiếu file thì trả sớm thông tin nền.
+    - So sánh tiêu đề cột và duyệt từng cặp dòng bằng `zip_longest` theo phân trang.
+    - Tách riêng khác biệt định dạng số (`1` và `1.0`) khỏi thay đổi nội dung thực.
+    """
     _ensure_dataset_integrity(cursor)
     cursor.execute(
         """SELECT d.version,i.original_filename,i.original_relpath,i.copy_relpath,
@@ -901,6 +936,7 @@ def _dataset_diff(cursor, dataset_id, query):
 
 
 def scan_dataset_integrity():
+    """Điểm vào tự quản lý kết nối DB để luồng quét nền hoặc API gọi kiểm toàn vẹn CSV."""
     connection = db.connect()
     try:
         result = _scan_dataset_integrity(connection.cursor())
@@ -914,6 +950,11 @@ def scan_dataset_integrity():
 
 
 def seed_source_dataset_copy(connection):
+    """Tạo cặp file gốc/copy cho CSV nguồn lúc khởi động nếu DB đã đăng ký mà chưa có file.
+
+    - Tìm phiên bản `source-csv-{hash[:12]}` trong `blockchain_datasets`.
+    - Bỏ qua nếu đã tồn tại trong `blockchain_dataset_integrity`; lỗi thì xóa file tạm.
+    """
     if not RAW_CSV_PATH.is_file():
         return False
     content = RAW_CSV_PATH.read_bytes()
@@ -958,6 +999,7 @@ def seed_source_dataset_copy(connection):
 
 
 def _merkle_root(leaves):
+    """Tính Merkle root kiểu Bitcoin từ danh sách mã lá hex (nhân đôi nút lẻ)."""
     hashes = [bytes.fromhex(value) for value in leaves if value]
     if not hashes:
         return None
@@ -970,7 +1012,12 @@ def _merkle_root(leaves):
 
 
 def _merkle_proof(leaves, index):
-    """Tính Merkle proof mô phỏng cho lá tại index. Trả (root, proof, leaf_hash)."""
+    """Sinh bằng chứng Merkle để xác minh 1 lá thuộc đúng lô mà không cần tải cả lô.
+
+    - Đi từ tầng lá tại `index` lên gốc, gom nút anh/em kề cạnh (`left`/`right`) mỗi tầng.
+    - Lưu cả cặp trái/phải và `parent_hash` để giao diện trình bày rõ từng bước ghép băm.
+    - Trả bộ `(root, proof, leaf_hash)`.
+    """
     hashes = [bytes.fromhex(value) for value in leaves if value]
     if not hashes or index < 0 or index >= len(hashes):
         return None, [], None
@@ -1003,6 +1050,11 @@ def _merkle_proof(leaves, index):
 
 
 def _events(cursor, review_id=None, limit=500):
+    """Lấy lịch sử Provenance mới nhất, kèm tên người thực hiện và mã lô dự đoán.
+
+    - Lọc theo `review_id` nếu cần, nối thêm `marketplace_review_events` và `marketplace_users`.
+    - Cờ `on_chain` luôn là `False` vì sổ lưu cục bộ trên PostgreSQL, chưa neo chuỗi ngoài.
+    """
     params = []
     where = ""
     if review_id is not None:
@@ -1041,7 +1093,14 @@ def invalidate_registry_cache():
 
 
 def _inspect_registry_break(cursor, force=False):
-    """Kiểm tra toàn vẹn hash-chain marketplace_provenance và trả về thông tin vị trí đứt gãy nếu có."""
+    """Kiểm tra chuỗi Provenance có bị sửa trộm hoặc đứt liên kết hay không.
+
+    - Dùng chữ ký cuối bảng + cờ tamper; còn cache 20s thì trả ngay, tránh quét thừa.
+    - Duyệt từng mắt xích: kiểm hash payload, gốc `csv_import` và mã nối trước đó.
+    - Gặp lỗi đầu tiên thì tra mã lô, cắt đoạn nghi vấn quanh `[TAMPERED_DEMO]` rồi dừng.
+    - Trả vị trí gãy đầu tiên (`break_info`) hoặc `valid=True` nếu toàn chuỗi khớp.
+    """
+    # Tạo chữ ký trạng thái nhanh và tái sử dụng cache TTL 20s khi dữ liệu không đổi.
     cursor.execute(
         """SELECT count(*),
                   coalesce(max(id), 0),
@@ -1069,6 +1128,7 @@ def _inspect_registry_break(cursor, force=False):
     previous = None
     prev_id = None
     checked = 0
+    # Duyệt tuần tự theo id; kiểm 3 điều kiện toàn vẹn và dừng ở mắt xích lỗi đầu tiên.
     for idx, (rec_id, rev_id, digest, stored_previous, record_hash, event_type, payload) in enumerate(rows):
         digest = (digest or "").strip()
         record_hash = (record_hash or "").strip()
@@ -1142,12 +1202,13 @@ def _inspect_registry_break(cursor, force=False):
 
 
 def _verify_registry(cursor):
+    """Trả gọn `(hợp_lệ, số_mắt_xích_đã_kiểm)` bằng cách gọi `_inspect_registry_break`."""
     result = _inspect_registry_break(cursor)
     return result["valid"], result["checked"]
 
 
 def _marketplace_batch_leaves(cursor, batch_id, leaf_version):
-    """Leaf của batch: v1 = hash nội dung, v2 = cam kết cả kết quả ML/tag."""
+    """Lấy danh sách lá của một lô: v1 chỉ băm nội dung, v2 khóa cả kết quả ML/nhóm."""
     if int(leaf_version) < 2:
         cursor.execute(
             """SELECT r.normalized_hash
@@ -1170,6 +1231,12 @@ def _marketplace_batch_leaves(cursor, batch_id, leaf_version):
 
 
 def _results(cursor, batch_key=None, limit=None):
+    """Tổng hợp các lô dự đoán ML kèm Merkle root và mẫu review để hiển thị trên UI.
+
+    - Gom các lô từ `marketplace_prediction_batches`, lấy tối đa 25 review/lô (1000 khi lọc).
+    - Lô v2 ưu tiên `merkle_root` đã niêm phong; lô v1 tính lại và lưu cache trong RAM.
+    - Trả `on_chain=False` phản ánh đúng dữ liệu lưu cục bộ trên PostgreSQL.
+    """
     where = "WHERE b.batch_key=%s" if batch_key is not None else ""
     params = [batch_key] if batch_key is not None else []
     limit_sql = ""
@@ -1246,7 +1313,7 @@ def _results(cursor, batch_key=None, limit=None):
 
 
 def seed_source_dataset(connection):
-    """Register the imported source CSV by its actual file hash, once."""
+    """Đăng ký file CSV nguồn gốc vào `blockchain_datasets` đúng một lần theo SHA-256."""
     if not RAW_CSV_PATH.is_file():
         return
     digest = hashlib.sha256(RAW_CSV_PATH.read_bytes()).hexdigest()
@@ -1739,6 +1806,7 @@ def _dispatch(cursor, method, path, query, data):
     if method == "GET" and len(parts) == 2 and parts[0] == "provenance":
         return _events(cursor, review_id=int(parts[1]), limit=500)
 
+    # Tra cứu chéo một mã SHA-256 qua 5 nguồn: bộ sưu tập, dataset, review, Merkle root và provenance.
     if method == "GET" and path == "/verify/hash":
         raw = str(query.get("value", [""])[0] or query.get("hash", [""])[0] or "").strip().lower()
         if not raw:
@@ -1803,6 +1871,7 @@ def _dispatch(cursor, method, path, query, data):
 
         return dict(hash=raw, count=len(matches), matches=matches)
 
+    # Xác minh trọn vẹn 1 review trong 1 lô: tồn tại + thuộc lô + Merkle proof khớp + chuỗi Provenance khớp.
     if method == "GET" and len(parts) == 3 and parts[0] == "verify":
         batch_id = parts[1].strip()
         raw_review_id = str(parts[2] or "").strip()
@@ -1947,6 +2016,7 @@ def _dispatch(cursor, method, path, query, data):
             "message": msg,
         }
 
+    # Giả lập sửa trộm: cất bản gốc vào RAM (TAMPER_BACKUP) rồi chèn dấu `[TAMPERED_DEMO]` vào DB.
     if method == "POST" and path == "/demo/tamper":
         if TAMPER_BACKUP.get("active"):
             active = TAMPER_BACKUP["active"]
@@ -2039,6 +2109,14 @@ def _resolve_provenance_notifications(cursor, action, note):
 
 
 def _repair_provenance_break(cursor, mode):
+    """Xử lý đứt gãy chuỗi Provenance theo 2 chế độ: khôi phục hoặc niêm phong lại.
+
+    - `restore`: trả `payload_text` gốc từ `TAMPER_BACKUP` trong RAM hoặc gỡ `[TAMPERED_DEMO]`.
+      Không có bản gốc trong phiên (lỗi ngoài demo) thì trả lỗi 409, tránh xóa nhầm dữ liệu.
+    - `reseal_chain`: tính lại `record_hash` và `previous_record_hash` từ điểm gãy tới cuối
+      (chỉ dùng khi Admin chấp nhận nội dung mới; không tự khôi phục nội dung cũ đã mất).
+    - Kiểm tra lại chuỗi sau xử lý, đóng cảnh báo cũ nếu sạch và ghi thông báo kết quả mới.
+    """
     active = TAMPER_BACKUP.get("active")
     registry_before = _inspect_registry_break(cursor, force=True)
     break_before = registry_before.get("break_info")

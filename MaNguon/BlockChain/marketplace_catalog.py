@@ -112,7 +112,12 @@ CATALOG = [
 
 
 def get_shop_for_category(category: str) -> dict:
-    """Trả về thông tin Shop kèm địa chỉ ví & mã băm định danh Blockchain tất định."""
+    """Ánh xạ danh mục sản phẩm sang gian hàng kèm ví và mã định danh Blockchain mô phỏng.
+
+    - Tra `SHOPS_BY_CATEGORY`, không khớp thì dùng `DEFAULT_SHOP`.
+    - Băm SHA-256 chuỗi gốc `shop:v1:{code}:{name}` ra `shop_hash` và ví `0x...` 40 hex.
+    - Kết quả tất định nên chạy lại nhiều lần vẫn giữ nguyên định danh gian hàng.
+    """
     base = SHOPS_BY_CATEGORY.get(str(category or "").strip(), DEFAULT_SHOP)
     seed = f"shop:v1:{base['code']}:{base['name']}".encode("utf-8")
     shop_hash = hashlib.sha256(seed).hexdigest()
@@ -126,7 +131,11 @@ def get_shop_for_category(category: str) -> dict:
 
 
 def deterministic_price(slug: str, lo: int, hi: int) -> float:
-    """Chọn giá tất định theo slug (làm tròn đến nghìn) để không nhảy ngẫu nhiên."""
+    """Sinh giá bán cố định theo mã sản phẩm để dữ liệu không nhảy ngẫu nhiên khi dựng lại.
+
+    - Băm SHA-256 chuỗi `price:v1:{slug}` lấy 8 ký tự đầu làm số nguyên ổn định.
+    - Quy đổi số đó vào khoảng `[lo, hi]` và làm tròn bội số 1.000đ.
+    """
     if hi <= lo:
         return float(round(lo / 1000) * 1000)
     digest = int(hashlib.sha256(f"price:v1:{slug}".encode("utf-8")).hexdigest()[:8], 16)

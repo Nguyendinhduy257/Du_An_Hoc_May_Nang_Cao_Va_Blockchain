@@ -142,7 +142,12 @@ def _verify_password(password, stored):
 
 
 def _user_blockchain_identity(email, role="customer", account_kind="human"):
-    """Sinh địa chỉ ví 0x... và mã định danh SHA-256 tất định cho tài khoản người dùng."""
+    """Tạo địa chỉ ví `0x...` và mã định danh SHA-256 mô phỏng cố định cho tài khoản.
+
+    - Chuẩn hóa email về chữ thường rồi ghép vai trò và loại tài khoản làm chuỗi gốc.
+    - Băm chuỗi gốc ra `identity_hash` (64 hex) và băm thêm tiền tố `wallet:` lấy 40 hex.
+    - Giữ định danh ổn định qua các lần khởi động, không dùng khóa riêng/ví mạng công khai.
+    """
     normalized_email = str(email or "").strip().lower()
     seed = f"trustreview-user:v1:{normalized_email}:{role}:{account_kind}".encode("utf-8")
     identity_hash = hashlib.sha256(seed).hexdigest()
@@ -336,6 +341,13 @@ def _notification_query_link(event_type, entity_type, entity_id):
 
 
 def _event_and_provenance(cursor, review_id, product_id, actor_id, event_type, content_hash, old_status=None, new_status=None, details=None):
+    """Ghi sự kiện nghiệp vụ và nối thêm một mắt xích mới vào chuỗi băm Provenance.
+
+    - Lưu sự kiện gốc vào `marketplace_review_events` để lấy `event_id` và `occurred_at`.
+    - Dùng `PROVENANCE_LOCK` đọc `record_hash` cuối cùng tránh 2 luồng đứt mắt xích.
+    - Đóng JSON 6 trường (`sort_keys=True`), băm SHA-256 ra `record_hash` rồi chèn sổ.
+    - Trả `record_hash` vừa niêm phong để hàm gọi đối chiếu hoặc hiển thị.
+    """
     payload_dict = details or {}
     cursor.execute(
         """INSERT INTO marketplace_review_events(review_id, product_id, actor_id, event_type, old_status, new_status, details)
@@ -343,6 +355,7 @@ def _event_and_provenance(cursor, review_id, product_id, actor_id, event_type, c
         (review_id, product_id, actor_id, event_type, old_status, new_status, json.dumps(payload_dict, ensure_ascii=False)),
     )
     event_id, occurred_at = cursor.fetchone()
+    # Khóa tuần tự hóa khi đọc đuôi chuỗi và ghi mắt xích mới để giữ liên kết liền mạch.
     with PROVENANCE_LOCK:
         cursor.execute("SELECT record_hash FROM marketplace_provenance ORDER BY id DESC LIMIT 1")
         prev = cursor.fetchone()
@@ -368,6 +381,11 @@ def _event_and_provenance(cursor, review_id, product_id, actor_id, event_type, c
 
 
 def _create_prediction_batch(cursor, source_file, source, review_count=0, file_sha256=None, batch_key=None):
+    """Mở một lô dự đoán ML mới (`leaf_version=2`) để gom lá trước khi tính Merkle root.
+
+    - Tự sinh `batch_key` theo thời gian UTC + hậu tố ngẫu nhiên nếu không truyền sẵn.
+    - Chèn dòng vào `marketplace_prediction_batches` và trả `(batch_id, batch_key)`.
+    """
     key = batch_key or f"{source}-{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}-{secrets.token_hex(3)}"
     cursor.execute(
         """INSERT INTO marketplace_prediction_batches(batch_key, source_file, file_sha256, model_version, source, review_count, leaf_version)
@@ -379,6 +397,11 @@ def _create_prediction_batch(cursor, source_file, source, review_count=0, file_s
 
 
 def _batch_leaves(cursor, batch_id):
+    """Dựng danh sách lá Merkle v2 cho toàn bộ review còn hiệu lực trong một lô.
+
+    - Đọc các dòng chưa bị gỡ (`removed_at IS NULL`) theo đúng thứ tự `p.id`.
+    - Băm từng dòng qua `ml_leaf_hash` (nội dung + nhóm + nhãn + xác suất + model).
+    """
     cursor.execute(
         """SELECT r.normalized_hash, r.ml_category, p.predicted_label, p.fake_probability, p.model_version
            FROM marketplace_predictions p
@@ -394,6 +417,11 @@ def _batch_leaves(cursor, batch_id):
 
 
 def _refresh_batch_merkle_root(cursor, batch_id):
+    """Tính lại và lưu `merkle_root` v2 mỗi khi dữ liệu hoặc nhãn của lô thay đổi.
+
+    - Gom lá qua `_batch_leaves`, gọi `ml_merkle_root` để tính đỉnh cây mới.
+    - Cập nhật `review_count`, `leaf_version=2`, `merkle_root` rồi trả mã root.
+    """
     if not batch_id:
         return None
     leaves = _batch_leaves(cursor, int(batch_id))
@@ -426,6 +454,11 @@ def _ensure_performance_indexes(cursor):
 
 
 def _refresh_review_batch_merkle_roots(cursor, review_ids, direct_batch_ids=None):
+    """Tìm tất cả lô bị ảnh hưởng bởi tập review vừa sửa để niêm phong lại Merkle root.
+
+    - Khởi tạo từ `direct_batch_ids`, sau đó tra thêm lô theo `review_ids` (chia cụm).
+    - Gọi `_refresh_batch_merkle_root` cho từng `batch_id` không trùng lặp.
+    """
     batch_ids = {int(bid) for bid in (direct_batch_ids or []) if bid is not None}
     ids = sorted({int(rid) for rid in (review_ids or []) if rid is not None})
     for start in range(0, len(ids), SQL_ID_CHUNK_SIZE):
@@ -899,7 +932,13 @@ def _predict_batch_items(items, seen_hashes):
 
 
 def _background_scan_worker(actor_id=None, reset_all=False):
-    """Chạy ngầm dự đoán ML theo lô để không khóa giao diện khi dữ liệu lớn."""
+    """Quét dự đoán ML theo lô trong luồng nền để không làm đứng giao diện web.
+
+    - Nếu `reset_all=True`: xóa sạch review cũ và nạp lại CSV gốc trước khi quét.
+    - Đọc review chưa quét theo từng cụm `SCAN_CHUNK_SIZE`, chia vào lô `BATCH_MAX_REVIEWS`.
+    - Chạy mô hình qua `_predict_batch_items`, ghi kết quả vào DB ở trạng thái chờ duyệt.
+    - Tính `merkle_root` khi đầy lô hoặc hết dữ liệu, rồi cập nhật tiến độ `SCAN_STATE`.
+    """
     if MODEL_BUNDLE is None and PREDICTOR is None:
         with SCAN_LOCK:
             SCAN_STATE.update({
@@ -990,6 +1029,7 @@ def _background_scan_worker(actor_id=None, reset_all=False):
                     break
 
                 last_id = int(rows[-1][0])
+                # Đầy ngưỡng lô hoặc hết dữ liệu thì đóng lô và niêm phong Merkle root v2.
                 if current_batch_id is None or current_batch_count >= BATCH_MAX_REVIEWS:
                     if current_batch_id is not None:
                         _refresh_batch_merkle_root(cursor, current_batch_id)
@@ -1946,11 +1986,12 @@ def _admin_pending_ml_reviews(cursor, query):
 
 
 def _admin_approve_ml_decisions(cursor, admin_user, body):
-    """
-    Phê duyệt danh sách dự đoán của ML:
-      - Các mục vẫn được check -> moderation_status = 'approved', gắn chính thức ml_category = ml_proposed_category.
-      - Các mục bị Admin bỏ check -> moderation_status = 'rejected' ('Từ chối quyết định ML'), ml_category = NULL.
-      - Vì ml_status <> 'not_processed', cả hai nhóm đều không bị quét lại ở các lần quét sau.
+    """Chốt quyết định duyệt/từ chối tag ML của Admin và đồng bộ lại sổ toàn vẹn.
+
+    - Lọc danh sách review hợp lệ theo trang hiện tại hoặc toàn bộ bộ lọc (`all_filtered`).
+    - Nhóm giữ chọn được gắn `approved` + `ml_category`; nhóm bỏ chọn thành `rejected`.
+    - Niêm phong lại Merkle root v2 cho các lô bị ảnh hưởng để xác minh không lệch.
+    - Ghi Provenance riêng nếu `<= 25` bài, ngược lại ghi 1 bản ghi đại diện lô duyệt.
     """
     _ensure_performance_indexes(cursor)
     scope = str(body.get("scope") or "page").strip().lower()
@@ -2103,7 +2144,12 @@ def _admin_approve_ml_decisions(cursor, admin_user, body):
 
 
 def _admin_provenance_query(cursor, query):
-    """Truy vấn nguồn gốc toàn diện cho Admin: Review -> Shop+Sản phẩm -> Tài khoản KH (Blockchain ID + lịch sử)."""
+    """Truy vết nguồn gốc đa chiều cho Admin qua review, sản phẩm, tài khoản hoặc từ khóa.
+
+    - Chế độ `review_id`: ghép review, shop, ví/hash người mua, lô Merkle và chuỗi Provenance.
+    - Tự suy `user_id` khi người dùng tra theo `order_id` của đơn hàng.
+    - Hỗ trợ thêm chế độ `product`, `user` và tìm kiếm tự do (`search`) có phân trang.
+    """
     review_id_raw = (query.get("review_id") or [""])[0].strip()
     product_id_raw = (query.get("product_id") or [""])[0].strip()
     user_id_raw = (query.get("user_id") or [""])[0].strip()

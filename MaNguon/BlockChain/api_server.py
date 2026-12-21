@@ -797,6 +797,12 @@ def cleanup_loop():
 
 
 def dataset_integrity_loop():
+    """Vòng lặp nền định kỳ quét toàn vẹn các file dataset CSV đã đăng ký.
+
+    - Gọi `blockchain_api.scan_dataset_integrity()` để so SHA-256 file gốc/copy với DB.
+    - In cảnh báo khi phát hiện lệch và nghỉ theo `DATASET_INTEGRITY_SCAN_INTERVAL_SECONDS`.
+    - Bắt ngoại lệ để lỗi tạm thời không làm chết luồng; dừng gọn khi server nhận tín hiệu tắt.
+    """
     while not DATASET_SCAN_STOP_EVENT.is_set():
         try:
             result = blockchain_api.scan_dataset_integrity()
@@ -842,10 +848,18 @@ def prepare_database():
 
 
 def main():
+    """Khởi động trọn bộ server web + API cho ML, Sàn giả lập và Blockchain.
+
+    - Nạp model ML và chuẩn bị PostgreSQL (`model_run_id`).
+    - Nếu DB sẵn sàng: nạp cấu hình model cho sàn, khởi tạo dữ liệu và gieo bản sao CSV gốc.
+    - Bật luồng dọn upload cũ (nếu cấu hình) cùng luồng quét toàn vẹn dataset CSV nền.
+    - Mở `ThreadingHTTPServer` và dọn sạch luồng nền khi người dùng bấm Ctrl+C.
+    """
     global MODEL_BUNDLE, MODEL_RUN_ID, CLEANUP_THREAD, DATASET_SCAN_THREAD
     MODEL_BUNDLE = load_model()
     MODEL_RUN_ID = prepare_database()
 
+    # Chuẩn bị sàn giả lập và đăng ký CSV nguồn trước khi nhận HTTP request.
     if MODEL_RUN_ID is not None:
         marketplace.configure_model(MODEL_BUNDLE, predict_review)
         connection = db.connect()
@@ -869,6 +883,7 @@ def main():
         )
         CLEANUP_THREAD.start()
 
+    # Khởi chạy luồng nền quét SHA-256 dataset CSV độc lập với HTTP request.
     DATASET_SCAN_STOP_EVENT.clear()
     DATASET_SCAN_THREAD = threading.Thread(
         target=dataset_integrity_loop, name="dataset-integrity-scan", daemon=True

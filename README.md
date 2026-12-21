@@ -44,7 +44,8 @@ Nếu không dùng dump, sau bước 3 chạy `python MaNguon\load_db.py` rồi 
 **5. Chạy web + API.**
 
 ```powershell
-python MaNguon\BlockChain\api_server.py
+
+
 ```
 
 Mở `http://127.0.0.1:8000/`. Bảng có sẵn xem được bằng double-click `Web\index.html`, nhưng ô nhập tay và tải CSV chỉ hoạt động qua địa chỉ API này. API tự xóa review upload cũ hơn 21 ngày lúc khởi động và sau đó mỗi 24 giờ.

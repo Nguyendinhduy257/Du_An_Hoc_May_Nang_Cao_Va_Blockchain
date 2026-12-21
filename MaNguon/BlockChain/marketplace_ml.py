@@ -15,7 +15,11 @@ LEAF_VERSION = 2
 
 def leaf_payload(normalized_hash, ml_category, predicted_label,
                  fake_probability, model_version):
-    """Chuỗi canonical cho một leaf; thứ tự trường cố định theo phiên bản."""
+    """Ghép chuỗi dữ liệu chuẩn hóa làm đầu vào băm cho một lá Merkle v2.
+
+    - Ép xác suất về 6 số lẻ và khóa cứng thứ tự 6 trường nối bằng ký tự `|`.
+    - Chuẩn hóa đầu vào để sàn và bộ xác minh luôn băm ra cùng một chuỗi duy nhất.
+    """
     probability = f"{float(fake_probability or 0):.6f}"
     return "|".join(
         [
@@ -31,14 +35,23 @@ def leaf_payload(normalized_hash, ml_category, predicted_label,
 
 def leaf_hash(normalized_hash, ml_category, predicted_label,
               fake_probability, model_version):
-    """SHA-256 hex của payload; đúng định dạng 64 ký tự hex mà Merkle dùng."""
+    """Tạo mã vân tay SHA-256 đại diện đồng thời cho nội dung review và kết quả AI.
+
+    - Gọi `leaf_payload` để khóa thứ tự trường rồi băm UTF-8 bằng SHA-256 (64 ký tự hex).
+    - Nếu ai sửa nội dung, nhãn AI, xác suất hoặc phiên bản model thì mã lá đổi ngay.
+    """
     payload = leaf_payload(normalized_hash, ml_category, predicted_label,
                            fake_probability, model_version)
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
 def merkle_root(leaves):
-    """Merkle root kiểu Bitcoin (nhân đôi lá lẻ); cùng thuật toán với verifier."""
+    """Gộp danh sách lá SHA-256 thành một mã Merkle root duy nhất cho cả lô dự đoán.
+
+    - Đổi từng mã hex sang bytes; danh sách rỗng thì trả `None`.
+    - Ghép từng cặp kề nhau rồi băm lên tầng trên; tầng lẻ thì nhân đôi phần tử cuối.
+    - Lặp đến khi còn 1 nút đỉnh duy nhất (hex 64 ký tự) dùng để niêm phong cả lô.
+    """
     hashes = [bytes.fromhex(value) for value in leaves if value]
     if not hashes:
         return None
