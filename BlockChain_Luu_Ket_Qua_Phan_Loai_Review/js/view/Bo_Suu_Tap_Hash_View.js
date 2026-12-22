@@ -10,7 +10,7 @@ import { moDialog, dongDialog, moLop, dongLop } from '../common/Hop_Thoai.js';
 const LOAI_MUC_LUC = ['batch', 'dataset', 'review', 'proof', 'other'];
 
 export class BoSuuTapHashView {
-  render({ duLieu, loi, trang = 1, kichThuoc = 6, huong = 'next', animatePage = false }) {
+  render({ duLieu, loi, trang = 1, kichThuoc = 6, huong = 'next', animatePage = false, daChon = new Set() }) {
     const app = document.getElementById('app');
     if (!app) return;
 
@@ -24,6 +24,7 @@ export class BoSuuTapHashView {
     }
     app.innerHTML = this.khungDanhSach(duLieu, trang, kichThuoc);
     ganVienThuoc(app);
+    this.dongBoChonCollection(daChon);
     if (animatePage) {
       kichHoatChuyenTrang(app.querySelector('[data-collection-grid]'), huong, true);
     }
@@ -90,7 +91,15 @@ export class BoSuuTapHashView {
     return `
       <div class="toolbar hien-dan">
         <p class="toolbar-meta">${tomTat}</p>
-        <button class="btn btn-primary" data-hanh-dong="mo-tao">${bieuTuong('them', 15)} Tạo collection</button>
+        <div class="bulk-bar">
+          ${danhSach.length > 0 ? `
+            <button type="button" class="btn btn-sm" data-hanh-dong="chon-tat-ca-collection">Chọn tất cả</button>
+            <button type="button" class="btn btn-sm" data-hanh-dong="bo-chon-collection">Bỏ chọn</button>
+            <button type="button" class="btn btn-sm btn-danger-outline" data-hanh-dong="xoa-nhieu-collection" data-nut-xoa-nhieu-collection disabled>
+              ${bieuTuong('xoa', 14)} Xóa đã chọn (0)
+            </button>` : ''}
+          <button class="btn btn-primary" data-hanh-dong="mo-tao">${bieuTuong('them', 15)} Tạo collection</button>
+        </div>
       </div>
 
       ${noiDung}
@@ -140,7 +149,12 @@ export class BoSuuTapHashView {
       <article class="collection-card hien-dan" role="button" tabindex="0" style="--tre:${60 + chiSo * 60}ms"
                data-hanh-dong="mo-chi-tiet" data-id="${thoat(muc.id)}" data-ten="${thoat(muc.name)}">
         <div class="collection-head">
-          <h3 class="collection-name">${thoat(muc.name)}</h3>
+          <div class="collection-title-wrap">
+            <label class="bulk-check" title="Chọn collection để xóa hàng loạt">
+              <input type="checkbox" data-chon-collection value="${thoat(muc.id)}" aria-label="Chọn ${thoat(muc.name)}" />
+            </label>
+            <h3 class="collection-name">${thoat(muc.name)}</h3>
+          </div>
           <div style="display:flex;gap:6px;align-items:center">
             <button class="icon-btn" data-hanh-dong="mo-sua-bo-suu-tap"
                     data-id="${thoat(muc.id)}" title="Sửa collection">
@@ -224,7 +238,7 @@ export class BoSuuTapHashView {
     }, 320);
   }
 
-  veMucLucTrongDrawer(danhSach, trang = 1, kichThuoc = 8, huong = 'next', animate = false) {
+  veMucLucTrongDrawer(danhSach, trang = 1, kichThuoc = 8, huong = 'next', animate = false, daChon = new Set()) {
     const slot = document.querySelector('[data-collection-entries-slot]');
     if (!slot) return;
     if (danhSach.length === 0) {
@@ -240,6 +254,13 @@ export class BoSuuTapHashView {
     const batDau = (safePage - 1) * size;
     const slice = danhSach.slice(batDau, batDau + size);
     slot.innerHTML = `
+      <div class="bulk-bar bulk-bar--drawer">
+        <button type="button" class="btn btn-sm" data-hanh-dong="chon-tat-ca-muc-luc">Chọn tất cả</button>
+        <button type="button" class="btn btn-sm" data-hanh-dong="bo-chon-muc-luc">Bỏ chọn</button>
+        <button type="button" class="btn btn-sm btn-danger-outline" data-hanh-dong="xoa-nhieu-muc-luc" data-nut-xoa-nhieu-muc-luc disabled>
+          ${bieuTuong('xoa', 13)} Xóa đã chọn (0)
+        </button>
+      </div>
       <div class="entry-list" data-collection-entry-list>${slice.map((muc) => this.theMucLuc(muc)).join('')}</div>
       <div style="margin-top:10px">
         ${taoThanhPhanTrang({
@@ -254,12 +275,13 @@ export class BoSuuTapHashView {
         })}
       </div>`;
     ganVienThuoc(slot);
+    this.dongBoChonMucLuc(daChon);
     if (animate) {
       kichHoatChuyenTrang(slot.querySelector('[data-collection-entry-list]'), huong, false);
     }
   }
 
-  renderChiTiet({ collection, mucLuc, loi, dangTai, trangDrawer = 1, kichThuocDrawer = 8 }) {
+  renderChiTiet({ collection, mucLuc, loi, dangTai, trangDrawer = 1, kichThuocDrawer = 8, daChon = new Set() }) {
     const drawer = document.getElementById('drawerChiTiet');
     if (!drawer) return;
     const alreadyOpen = drawer.classList.contains('is-open');
@@ -333,8 +355,8 @@ export class BoSuuTapHashView {
               <div class="field-grid">
                 <div class="field field-span-2">
                   <label class="label">Dữ liệu có sẵn</label>
-                  <div class="nguon-box" style="border:1px solid var(--line,#e5e7eb);border-radius:10px;padding:10px;background:var(--bg,#fff)">
-                    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+                  <div class="nguon-box">
+                    <div class="nguon-toolbar">
                       <select class="select" id="locKindNguon" data-chon-loai style="max-width:220px">
                         ${LOAI_MUC_LUC.map((loai) => `<option value="${loai}">${loai}</option>`).join('')}
                       </select>
@@ -343,10 +365,10 @@ export class BoSuuTapHashView {
                       <button class="btn btn-sm btn-primary" type="button" data-hanh-dong="them-nguon-da-chon">Thêm đã chọn</button>
                       <button class="btn btn-sm" type="button" data-hanh-dong="them-tat-ca-nguon">Thêm tất cả</button>
                     </div>
-                    <div id="nguonMucLucList" data-nguon-muc-luc-list style="max-height:220px;overflow:auto;display:grid;gap:6px;padding-right:2px">
-                      <div class="field-hint" style="font-size:12px;color:var(--muted,#6b7280)">Chọn loại để tải dữ liệu.</div>
+                    <div id="nguonMucLucList" data-nguon-muc-luc-list class="nguon-list">
+                      <div class="field-hint nguon-hint">Chọn loại để tải dữ liệu.</div>
                     </div>
-                    <p id="nguonMucLucMeta" class="field-hint" style="margin:8px 0 0;font-size:12px;color:var(--muted,#6b7280)">Hash được tạo tự động. Batch sẽ gồm thẻ batch + review của lô.</p>
+                    <p id="nguonMucLucMeta" class="field-hint nguon-meta">Hash được tạo tự động. Batch sẽ gồm thẻ batch + review của lô.</p>
                   </div>
                 </div>
                 <div class="field field-span-2" data-khi-sua hidden>
@@ -369,7 +391,7 @@ export class BoSuuTapHashView {
       </div>`;
 
     if (!dangTai) {
-      this.veMucLucTrongDrawer(danhSach, trangDrawer, kichThuocDrawer, 'next', false);
+      this.veMucLucTrongDrawer(danhSach, trangDrawer, kichThuocDrawer, 'next', false, daChon);
     }
     if (!alreadyOpen) this.moDrawer();
   }
@@ -386,6 +408,9 @@ export class BoSuuTapHashView {
     return `
       <article class="entry" data-hanh-dong="xem-muc-luc" data-muc="${duLieu}" style="cursor:pointer">
         <div class="entry-top">
+          <label class="bulk-check" title="Chọn thẻ hash để xóa hàng loạt">
+            <input type="checkbox" data-chon-muc-luc value="${thoat(muc.id)}" aria-label="Chọn thẻ ${thoat(muc.ref_id)}" />
+          </label>
           <span class="chip chip-sm">${thoat(muc.kind || 'khác')}</span>
           <span class="entry-title">${thoat(muc.title || muc.ref_id)}</span>
           <div style="display:flex;gap:4px;align-items:center">
@@ -471,17 +496,17 @@ export class BoSuuTapHashView {
     const meta = document.getElementById('nguonMucLucMeta');
     if (!list) return;
     if (dangTai) {
-      list.innerHTML = '<div class="field-hint" style="font-size:12px;color:var(--muted,#6b7280)">Đang tải dữ liệu...</div>';
+      list.innerHTML = '<div class="field-hint nguon-hint">Đang tải dữ liệu...</div>';
       if (meta) meta.textContent = 'Đang tải dữ liệu có sẵn...';
       return;
     }
     if (loi) {
-      list.innerHTML = `<div class="field-hint" style="font-size:12px;color:#b91c1c">${thoat(loi)}</div>`;
+      list.innerHTML = `<div class="field-hint nguon-hint is-error">${thoat(loi)}</div>`;
       if (meta) meta.textContent = 'Không tải được dữ liệu.';
       return;
     }
     if (!this._nguonMucLuc.length) {
-      list.innerHTML = '<div class="field-hint" style="font-size:12px;color:var(--muted,#6b7280)">Không còn mục mới (đã thêm hết hoặc không có dữ liệu).</div>';
+      list.innerHTML = '<div class="field-hint nguon-hint">Không còn mục mới (đã thêm hết hoặc không có dữ liệu).</div>';
       if (meta) meta.textContent = 'Không có mục mới để thêm.';
       return;
     }
@@ -491,11 +516,11 @@ export class BoSuuTapHashView {
       const kind = thoat(item.kind || '');
       const extra = item.kind === 'batch' && Array.isArray(item.reviews) ? ` • ${item.reviews.length} review` : '';
       return `
-        <label style="display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border:1px solid var(--line,#e5e7eb);border-radius:8px;background:#fff;cursor:pointer">
-          <input type="checkbox" data-nguon-check value="${idx}" style="margin-top:3px">
-          <span style="min-width:0;display:grid;gap:2px">
-            <span style="font-size:13px;line-height:1.35">${label}</span>
-            <span style="font-size:11px;color:var(--muted,#6b7280);word-break:break-word">${kind} • ${sub}${extra}</span>
+        <label class="nguon-item">
+          <input type="checkbox" data-nguon-check value="${idx}" class="nguon-item__check">
+          <span class="nguon-item__body">
+            <span class="nguon-item__label">${label}</span>
+            <span class="nguon-item__sub">${kind} • ${sub}${extra}</span>
           </span>
         </label>`;
     }).join('');
@@ -518,6 +543,34 @@ export class BoSuuTapHashView {
     document.querySelectorAll('[data-nguon-check]').forEach((el) => { el.checked = Boolean(chon); });
   }
 
+  dongBoChonCollection(daChon = new Set()) {
+    document.querySelectorAll('[data-chon-collection]').forEach((el) => {
+      const checked = daChon.has(Number(el.value));
+      el.checked = checked;
+      el.closest('.collection-card')?.classList.toggle('is-selected', checked);
+    });
+    const count = daChon.size;
+    const nut = document.querySelector('[data-nut-xoa-nhieu-collection]');
+    if (nut) {
+      nut.disabled = count === 0;
+      nut.innerHTML = `${bieuTuong('xoa', 14)} Xóa đã chọn (${count})`;
+    }
+  }
+
+  dongBoChonMucLuc(daChon = new Set()) {
+    document.querySelectorAll('[data-chon-muc-luc]').forEach((el) => {
+      const checked = daChon.has(Number(el.value));
+      el.checked = checked;
+      el.closest('.entry')?.classList.toggle('is-selected', checked);
+    });
+    const count = daChon.size;
+    const nut = document.querySelector('[data-nut-xoa-nhieu-muc-luc]');
+    if (nut) {
+      nut.disabled = count === 0;
+      nut.innerHTML = `${bieuTuong('xoa', 13)} Xóa đã chọn (${count})`;
+    }
+  }
+
   datTrangThaiNutNguon(dang, nhanThemDaChon, nhanThemTatCa) {
     const nutChon = document.querySelector('[data-hanh-dong="them-nguon-da-chon"]');
     const nutTatCa = document.querySelector('[data-hanh-dong="them-tat-ca-nguon"]');
@@ -537,33 +590,32 @@ export class BoSuuTapHashView {
     const hopLe = /^[a-f0-9]{64}$/i.test(hash);
     const modal = document.createElement('div');
     modal.id = 'modal-chi-tiet-hash';
-    modal.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.35);display:flex;align-items:center;justify-content:center;z-index:1200;padding:16px';
+    modal.className = 'hash-detail-backdrop';
     modal.innerHTML = `
-      <div style="background:#fff;max-width:720px;width:100%;border-radius:14px;border:1px solid #e5e7eb;box-shadow:0 20px 60px rgba(0,0,0,.15);overflow:hidden">
-        <div style="display:flex;justify-content:space-between;gap:12px;padding:16px 18px;border-bottom:1px solid #e5e7eb">
+      <div class="hash-detail-modal">
+        <div class="hash-detail-head">
           <div>
-            <div style="font-weight:700;font-size:18px">Chi tiết thẻ hash</div>
-            <div style="font-size:12px;color:#6b7280">Xác minh nguồn gốc và tính toàn vẹn dữ liệu</div>
+            <div class="hash-detail-title">Chi tiết thẻ hash</div>
+            <div class="hash-detail-sub">Xác minh nguồn gốc và tính toàn vẹn dữ liệu</div>
           </div>
           <button class="btn btn-sm" data-dong-modal-hash>Đóng</button>
         </div>
-        <div style="padding:18px;display:grid;gap:10px;font-size:14px">
+        <div class="hash-detail-body">
           <div><b>Loại (kind):</b> ${thoat(muc.kind || '—')}</div>
           <div><b>Mã tham chiếu:</b> ${thoat(muc.ref_id || '—')}</div>
           <div><b>Tiêu đề:</b> ${thoat(muc.title || '—')}</div>
           <div><b>Ghi chú:</b> ${thoat(muc.note || '—')}</div>
           <div><b>Tạo lúc:</b> ${thoat(ngay(muc.created_at))}</div>
-          <div><b>Trạng thái toàn vẹn:</b> <span style="font-weight:600;color:${hopLe ? '#047857' : '#b91c1c'}">${hopLe ? 'Hash hợp lệ (SHA-256)' : 'Cảnh báo: hash thiếu hoặc không đúng định dạng SHA-256'}</span></div>
+          <div><b>Trạng thái toàn vẹn:</b> <span class="hash-detail-status ${hopLe ? 'is-ok' : 'is-err'}">${hopLe ? 'Hash hợp lệ (SHA-256)' : 'Cảnh báo: hash thiếu hoặc không đúng định dạng SHA-256'}</span></div>
           <div>
-          <div>
-            <div style="display:flex;gap:8px;align-items:center;justify-content:space-between;margin-bottom:4px">
-              <div style="font-weight:600">Hash value</div>
-              <div style="display:flex;gap:6px">
+            <div class="hash-detail-val-head">
+              <div class="hash-detail-val-label">Hash value</div>
+              <div class="hash-detail-val-actions">
                 ${hash ? `<button class="btn btn-sm" data-copy-hash="${thoat(hash)}">Sao chép</button>
                 <a class="btn btn-sm" href="Xac_Minh.html?hash=${encodeURIComponent(hash)}" style="text-decoration:none">Xác minh hash</a>` : ''}
               </div>
             </div>
-            <code class="hash" style="display:block;white-space:break-spaces;word-break:break-all;padding:10px;background:#f8fafc;border:1px solid #e5e7eb;border-radius:8px">${thoat(hash || '-')}</code>
+            <code class="hash hash-detail-code">${thoat(hash || '-')}</code>
           </div>
         </div>
       </div>`;

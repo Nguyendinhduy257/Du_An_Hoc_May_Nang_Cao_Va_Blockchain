@@ -147,12 +147,17 @@ export const api = {
   taoBoSuuTap: (body) => gui('/collections', { method: 'POST', body }),
   suaBoSuuTap: (id, body) => gui(`/collections/${id}`, { method: 'PATCH', body }),
   xoaBoSuuTap: (id) => gui(`/collections/${id}`, { method: 'DELETE' }),
+  xoaNhieuBoSuuTap: (ids) => gui('/collections/bulk-delete', { method: 'POST', body: { ids } }),
   mucLuc: (id) => gui(`/collections/${id}/entries`),
   themMucLuc: (id, body) => gui(`/collections/${id}/entries`, { method: 'POST', body }),
   themMucLucAuto: (body) => gui('/collections/auto/entries', { method: 'POST', body }),
-  themMucLucBulk: (body) => gui('/collections/auto/entries/bulk', { method: 'POST', body }),
+  themMucLucBulk: (collectionId, body) => {
+    const target = collectionId ? encodeURIComponent(collectionId) : 'auto';
+    return gui(`/collections/${target}/entries/bulk`, { method: 'POST', body });
+  },
   suaMucLuc: (id, body) => gui(`/collections/entries/${id}`, { method: 'PATCH', body }),
   xoaMucLuc: (id) => gui(`/collections/entries/${id}`, { method: 'DELETE' }),
+  xoaNhieuMucLuc: (ids) => gui('/collections/entries/bulk-delete', { method: 'POST', body: { ids } }),
 
   tapDuLieu: () => gui('/dataset/list'),
   dangKyTapDuLieu: (formData) => guiFormData('/dataset/register', formData),
@@ -177,6 +182,13 @@ export const api = {
   taoTamper: () => gui('/demo/tamper', { method: 'POST', body: {} }),
   khoiPhucTamper: () => gui('/demo/restore', { method: 'POST', body: {} }),
   suaDutGayProvenance: (mode) => gui('/provenance/repair', { method: 'POST', body: { mode } }),
+  suaDutGayMerkle: (batchId, mode = 'restore') =>
+    gui('/merkle/repair', { method: 'POST', body: { batch_id: batchId, mode } }),
+  boPhieuDangMo: () => gui('/governance/active'),
+  taoBoPhieu: (body) => gui('/governance/proposals', { method: 'POST', body }),
+  boPhieu: (id, body) => gui(`/governance/proposals/${encodeURIComponent(id)}/vote`, { method: 'POST', body }),
+  moLaiBoPhieu: (id) => gui(`/governance/proposals/${encodeURIComponent(id)}/reopen`, { method: 'POST', body: {} }),
+  dongBoPhieu: (id) => gui(`/governance/proposals/${encodeURIComponent(id)}/close`, { method: 'POST', body: {} }),
   thongBao: () => gui('/notifications'),
   docThongBao: (id) => gui('/notifications/read', { method: 'POST', body: id ? { id } : {} }),
 };

@@ -2,12 +2,13 @@
 
 import csv
 import hashlib
+import hmac
 import io
 import json
 import re
 import time
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from email.parser import BytesParser
 from email.policy import default
@@ -20,6 +21,9 @@ from config import DATASET_INTEGRITY_DIR, MAX_DATASET_UPLOAD_BYTES, RAW_CSV_PATH
 from marketplace_ml import leaf_hash as ml_leaf_hash
 
 TAMPER_BACKUP = {}
+GOVERNANCE_ROLES = ("admin", "owner", "auditor", "verifier")
+GOVERNANCE_DEMO_DURATION_SECONDS = 120
+GOVERNANCE_POLICY_NOTE = "Thời hạn quy chuẩn: 30 phút (chế độ demo đẩy nhanh: 120 giây)"
 DATASET_DIFF_PAGE_SIZE = 25
 DATASET_DIFF_MAX_PAGE_SIZE = 50
 DATASET_DIFF_VALUE_LIMIT = 400
@@ -1617,6 +1621,20 @@ def _dispatch(cursor, method, path, query, data):
         if not cursor.fetchone():
             return dict(error="Không tìm thấy collection"),404
         return dict(deleted=True)
+    if len(parts) == 2 and parts == ["collections", "bulk-delete"] and method == "POST":
+        raw_ids = data.get("ids")
+        if not isinstance(raw_ids, list) or not raw_ids:
+            raise ValueError("Danh sách ids cần xóa là bắt buộc")
+        ids = sorted({int(x) for x in raw_ids[:500] if str(x).strip().isdigit() and int(x) > 0})
+        if not ids:
+            raise ValueError("Không có mã collection hợp lệ để xóa")
+        placeholders = ",".join(["%s"] * len(ids))
+        cursor.execute(
+            f"DELETE FROM blockchain_collections WHERE id IN ({placeholders}) RETURNING id",
+            tuple(ids),
+        )
+        deleted_ids = [int(r[0]) for r in cursor.fetchall()]
+        return dict(deleted=len(deleted_ids), ids=deleted_ids)
     if len(parts) == 3 and parts[0] == "collections" and parts[2] == "entries" and method == "GET":
         cursor.execute("""SELECT id,kind,ref_id,title,hash_value,note,created_at FROM blockchain_collection_entries
                           WHERE collection_id=%s ORDER BY created_at DESC""",(int(parts[1]),))
@@ -1647,14 +1665,32 @@ def _dispatch(cursor, method, path, query, data):
             collection_id, kind = _resolve_collection_by_kind(cursor, kind)
         else:
             collection_id = int(parts[1])
-        cursor.execute("""INSERT INTO blockchain_collection_entries(collection_id,kind,ref_id,title,hash_value,note)
-                          SELECT id,%s,%s,%s,%s,%s FROM blockchain_collections WHERE id=%s RETURNING id""",
-                       (kind, ref_id, title, digest, note, collection_id))
-        row=cursor.fetchone()
+        cursor.execute(
+            """INSERT INTO blockchain_collection_entries(collection_id,kind,ref_id,title,hash_value,note)
+               SELECT id,%s,%s,%s,%s,%s FROM blockchain_collections WHERE id=%s
+               ON CONFLICT (collection_id, kind, ref_id) DO NOTHING
+               RETURNING id""",
+            (kind, ref_id, title, digest, note, collection_id),
+        )
+        row = cursor.fetchone()
         if not row:
-            return dict(error="Không tìm thấy collection"),404
+            cursor.execute("SELECT 1 FROM blockchain_collections WHERE id=%s", (collection_id,))
+            if not cursor.fetchone():
+                return dict(error="Không tìm thấy collection"), 404
+            return dict(error="Thẻ hash này đã tồn tại trong collection."), 409
         return dict(id=int(row[0]),created=True,hash_value=digest,collection_id=collection_id,kind=kind),201
-    if len(parts) == 4 and parts[0] == "collections" and parts[1] in ("auto", "by-kind") and parts[2] == "entries" and parts[3] == "bulk" and method == "POST":
+    if len(parts) == 4 and parts[0] == "collections" and parts[2] == "entries" and parts[3] == "bulk" and method == "POST":
+        target_part = str(parts[1]).strip().lower()
+        use_auto_routing = target_part in ("auto", "by-kind")
+        fixed_collection_id = None
+        if not use_auto_routing:
+            if not target_part.isdigit():
+                return dict(error="Mã collection không hợp lệ"), 400
+            fixed_collection_id = int(target_part)
+            cursor.execute("SELECT 1 FROM blockchain_collections WHERE id=%s", (fixed_collection_id,))
+            if not cursor.fetchone():
+                return dict(error="Không tìm thấy collection"), 404
+
         items = data.get("items")
         if not isinstance(items, list) or not items:
             raise ValueError("Danh sách items là bắt buộc")
@@ -1684,7 +1720,10 @@ def _dispatch(cursor, method, path, query, data):
                     sort_keys=True,
                 )
                 digest = hashlib.sha256(seed.encode("utf-8")).hexdigest()
-            collection_id, kind = _resolve_collection_by_kind(cursor, kind)
+            if use_auto_routing:
+                collection_id, kind = _resolve_collection_by_kind(cursor, kind)
+            else:
+                collection_id = fixed_collection_id
             try:
                 cursor.execute(
                     """INSERT INTO blockchain_collection_entries(collection_id,kind,ref_id,title,hash_value,note)
@@ -1746,6 +1785,20 @@ def _dispatch(cursor, method, path, query, data):
         if not cursor.fetchone():
             return dict(error="Không tìm thấy hash entry"),404
         return dict(deleted=True)
+    if len(parts) == 3 and parts == ["collections", "entries", "bulk-delete"] and method == "POST":
+        raw_ids = data.get("ids")
+        if not isinstance(raw_ids, list) or not raw_ids:
+            raise ValueError("Danh sách ids thẻ hash cần xóa là bắt buộc")
+        ids = sorted({int(x) for x in raw_ids[:500] if str(x).strip().isdigit() and int(x) > 0})
+        if not ids:
+            raise ValueError("Không có mã thẻ hash hợp lệ để xóa")
+        placeholders = ",".join(["%s"] * len(ids))
+        cursor.execute(
+            f"DELETE FROM blockchain_collection_entries WHERE id IN ({placeholders}) RETURNING id",
+            tuple(ids),
+        )
+        deleted_ids = [int(r[0]) for r in cursor.fetchall()]
+        return dict(deleted=len(deleted_ids), ids=deleted_ids)
 
     if method == "GET" and path == "/dataset/list":
         _ensure_dataset_integrity(cursor)
@@ -1940,6 +1993,18 @@ def _dispatch(cursor, method, path, query, data):
             )
             actual_batches = [dict(batch_id=r[0], model_version=r[1]) for r in cursor.fetchall()]
 
+        if in_batch and leaf_version >= 2 and stored_root and computed_root == stored_root:
+            _ensure_batch_sealed_snapshot(cursor, batch_id)
+
+        can_restore_merkle = False
+        if batch_exists and leaf_version >= 2 and stored_root:
+            cursor.execute(
+                "SELECT sealed_snapshot IS NOT NULL FROM marketplace_prediction_batches WHERE batch_key=%s",
+                (batch_id,),
+            )
+            srow = cursor.fetchone()
+            can_restore_merkle = bool(srow and srow[0])
+
         merkle_valid = bool(in_batch and stored_root and computed_root == stored_root)
         verified = bool(exists and batch_exists and in_batch and merkle_valid and hash_chain_valid)
         if not batch_exists and not exists:
@@ -1978,6 +2043,7 @@ def _dispatch(cursor, method, path, query, data):
             hash_chain_valid=hash_chain_valid,
             chain_break=chain_break,
             merkle_valid=merkle_valid,
+            can_restore_merkle=can_restore_merkle,
             on_chain=False,
             merkle_root=stored_root,
             computed_root=computed_root,
@@ -2095,6 +2161,36 @@ def _dispatch(cursor, method, path, query, data):
         if mode not in ("restore", "reseal_chain"):
             return {"error": "Chế độ xử lý không hợp lệ (chỉ hỗ trợ restore hoặc reseal_chain)."}, 400
         return _repair_provenance_break(cursor, mode)
+
+    if method == "POST" and path == "/merkle/repair":
+        batch_key = str(data.get("batch_id") or data.get("batch_key") or "").strip()
+        mode = str(data.get("mode", "restore")).strip().lower()
+        if not batch_key:
+            return {"error": "Thiếu mã lô (batch_id)."}, 400
+        if mode not in ("restore", "reseal"):
+            return {"error": "Chế độ xử lý Merkle không hợp lệ (chỉ hỗ trợ restore hoặc reseal)."}, 400
+        return _repair_merkle_break(cursor, batch_key, mode)
+
+    if method == "GET" and path == "/governance/active":
+        return _get_active_governance_proposal(cursor)
+
+    if method == "POST" and path == "/governance/proposals":
+        return _create_governance_proposal(cursor, data)
+
+    if method == "POST" and len(parts) == 4 and parts[0] == "governance" and parts[1] == "proposals" and parts[3] == "vote":
+        if not parts[2].isdigit():
+            return {"error": "Mã cuộc bỏ phiếu không hợp lệ."}, 400
+        return _cast_governance_vote(cursor, int(parts[2]), data)
+
+    if method == "POST" and len(parts) == 4 and parts[0] == "governance" and parts[1] == "proposals" and parts[3] == "reopen":
+        if not parts[2].isdigit():
+            return {"error": "Mã cuộc bỏ phiếu không hợp lệ."}, 400
+        return _reopen_governance_proposal(cursor, int(parts[2]))
+
+    if method == "POST" and len(parts) == 4 and parts[0] == "governance" and parts[1] == "proposals" and parts[3] == "close":
+        if not parts[2].isdigit():
+            return {"error": "Mã cuộc bỏ phiếu không hợp lệ."}, 400
+        return _close_governance_proposal(cursor, int(parts[2]))
     return None
 
 
@@ -2131,8 +2227,9 @@ def _repair_provenance_break(cursor, mode):
             )
             TAMPER_BACKUP.pop("active", None)
         elif break_before:
+            _ensure_governance_and_seal_columns(cursor)
             cursor.execute(
-                "SELECT payload_text FROM marketplace_provenance WHERE id=%s",
+                "SELECT payload_text, sealed_payload_text, record_hash FROM marketplace_provenance WHERE id=%s",
                 (break_before["record_id"],),
             )
             prow = cursor.fetchone()
@@ -2143,11 +2240,17 @@ def _repair_provenance_break(cursor, mode):
                     "UPDATE marketplace_provenance SET payload_text=%s WHERE id=%s",
                     (cleaned, restored_id),
                 )
+            elif prow and prow[1] and hashlib.sha256(str(prow[1]).encode("utf-8")).hexdigest() == str(prow[2] or "").strip():
+                restored_id = int(break_before["record_id"])
+                cursor.execute(
+                    "UPDATE marketplace_provenance SET payload_text=%s WHERE id=%s",
+                    (str(prow[1]), restored_id),
+                )
             else:
                 return {
                     "error": (
-                        f"Không có bản sao lưu gốc trong phiên cho Provenance #{break_before['record_id']} "
-                        "và không phải sai lệch demo tự động. Hãy chọn 'Niêm phong lại chuỗi' nếu đây là chỉnh sửa chủ ý."
+                        f"Không có bản sao lưu gốc cho Provenance #{break_before['record_id']} "
+                        "để tự khôi phục. Hãy mở cuộc bỏ phiếu nội bộ để niêm phong lại chuỗi nếu đây là chỉnh sửa chủ ý."
                     )
                 }, 409
         else:
@@ -2226,9 +2329,9 @@ def _repair_provenance_break(cursor, mode):
         linked_prev = None if event_type == "csv_import" else prev_hash
         cursor.execute(
             """UPDATE marketplace_provenance
-               SET previous_record_hash=%s, record_hash=%s
+               SET previous_record_hash=%s, record_hash=%s, sealed_payload_text=%s
                WHERE id=%s""",
-            (linked_prev, new_hash, int(rec_id)),
+            (linked_prev, new_hash, str(payload_text), int(rec_id)),
         )
         prev_hash = new_hash
         resealed_count += 1
@@ -2260,6 +2363,520 @@ def _repair_provenance_break(cursor, mode):
         "break_info": registry_after.get("break_info"),
         "notification_created": True,
         "message": note,
+    }
+
+
+def _ensure_governance_and_seal_columns(cursor):
+    """Đảm bảo cột lưu mốc gốc và 2 bảng bỏ phiếu nội bộ tồn tại trên cả DB cũ."""
+    cursor.execute("ALTER TABLE marketplace_prediction_batches ADD COLUMN IF NOT EXISTS sealed_snapshot JSONB")
+    cursor.execute("ALTER TABLE marketplace_provenance ADD COLUMN IF NOT EXISTS sealed_payload_text TEXT")
+    cursor.execute(
+        """CREATE TABLE IF NOT EXISTS blockchain_governance_proposals (
+            id BIGSERIAL PRIMARY KEY,
+            action_type TEXT NOT NULL CHECK (action_type IN ('merkle_reseal', 'provenance_reseal', 'dataset_promote')),
+            target_ref TEXT NOT NULL,
+            title TEXT NOT NULL,
+            summary TEXT NOT NULL DEFAULT '',
+            payload_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+            status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'approved_executed', 'rejected', 'expired', 'closed')),
+            created_by_role TEXT NOT NULL DEFAULT 'admin',
+            created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+            expires_at TIMESTAMPTZ NOT NULL,
+            resolved_at TIMESTAMPTZ,
+            result_summary TEXT
+        )"""
+    )
+    cursor.execute(
+        """ALTER TABLE blockchain_governance_proposals
+           DROP CONSTRAINT IF EXISTS blockchain_governance_proposals_status_check"""
+    )
+    cursor.execute(
+        """ALTER TABLE blockchain_governance_proposals
+           ADD CONSTRAINT blockchain_governance_proposals_status_check
+           CHECK (status IN ('open', 'approved_executed', 'rejected', 'expired', 'closed'))"""
+    )
+    cursor.execute(
+        """CREATE TABLE IF NOT EXISTS blockchain_governance_votes (
+            id BIGSERIAL PRIMARY KEY,
+            proposal_id BIGINT NOT NULL REFERENCES blockchain_governance_proposals(id) ON DELETE CASCADE,
+            voter_user_id BIGINT REFERENCES marketplace_users(id) ON DELETE SET NULL,
+            voter_role TEXT NOT NULL CHECK (voter_role IN ('admin', 'owner', 'auditor', 'verifier')),
+            vote TEXT NOT NULL CHECK (vote IN ('approve', 'reject')),
+            note TEXT,
+            voted_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+            UNIQUE(proposal_id, voter_role)
+        )"""
+    )
+
+
+def _read_batch_snapshot_rows(cursor, batch_id):
+    cursor.execute(
+        """SELECT p.id, r.id, r.normalized_hash, r.ml_category,
+                  p.predicted_label, p.fake_probability, p.model_version
+           FROM marketplace_predictions p
+           JOIN marketplace_reviews r ON r.id = p.review_id
+           WHERE p.batch_id = %s AND r.removed_at IS NULL
+           ORDER BY p.id""",
+        (int(batch_id),),
+    )
+    rows = []
+    for pred_id, rev_id, norm_hash, ml_cat, pred_lbl, fake_prob, model_ver in cursor.fetchall():
+        rows.append(
+            {
+                "pred_id": int(pred_id),
+                "review_id": int(rev_id),
+                "normalized_hash": str(norm_hash or "").strip(),
+                "ml_category": ml_cat,
+                "predicted_label": int(pred_lbl) if pred_lbl is not None else 0,
+                "fake_probability": float(fake_prob) if fake_prob is not None else 0.0,
+                "model_version": str(model_ver or ""),
+            }
+        )
+    return rows
+
+
+def _ensure_batch_sealed_snapshot(cursor, batch_key):
+    """Tự động bổ sung `sealed_snapshot` cho lô v2 cũ nếu lô đó hiện đang toàn vẹn."""
+    _ensure_governance_and_seal_columns(cursor)
+    cursor.execute(
+        """SELECT id, leaf_version, merkle_root, sealed_snapshot
+           FROM marketplace_prediction_batches WHERE batch_key=%s""",
+        (batch_key,),
+    )
+    row = cursor.fetchone()
+    if not row or int(row[1]) < 2 or not row[2] or row[3] is not None:
+        return
+    batch_id = int(row[0])
+    stored_root = str(row[2]).strip()
+    snapshot = _read_batch_snapshot_rows(cursor, batch_id)
+    leaves = [
+        ml_leaf_hash(
+            item["normalized_hash"], item["ml_category"], item["predicted_label"],
+            item["fake_probability"], item["model_version"],
+        )
+        for item in snapshot
+    ]
+    if _merkle_root(leaves) == stored_root:
+        cursor.execute(
+            "UPDATE marketplace_prediction_batches SET sealed_snapshot=%s::jsonb WHERE id=%s",
+            (json.dumps(snapshot, ensure_ascii=False), batch_id),
+        )
+
+
+def _repair_merkle_break(cursor, batch_key, mode):
+    """Khôi phục lô Merkle về bản gốc (`restore`) hoặc niêm phong lại dữ liệu mới (`reseal`)."""
+    _ensure_governance_and_seal_columns(cursor)
+    cursor.execute(
+        """SELECT id, leaf_version, merkle_root, sealed_snapshot
+           FROM marketplace_prediction_batches WHERE batch_key=%s FOR UPDATE""",
+        (batch_key,),
+    )
+    row = cursor.fetchone()
+    if not row:
+        return {"error": f"Không tìm thấy lô “{batch_key}”."}, 404
+    batch_id, leaf_version, stored_root, sealed_snapshot = int(row[0]), int(row[1]), (row[2] or "").strip(), row[3]
+    if leaf_version < 2:
+        return {"error": "Lô v1 cũ không hỗ trợ khôi phục/niêm phong Merkle v2."}, 400
+
+    if mode == "restore":
+        if isinstance(sealed_snapshot, str):
+            sealed_snapshot = json.loads(sealed_snapshot)
+        if not isinstance(sealed_snapshot, list) or not sealed_snapshot:
+            return {
+                "error": (
+                    f"Lô “{batch_key}” chưa có bản chụp mốc gốc (sealed_snapshot) để khôi phục. "
+                    "Hãy mở cuộc bỏ phiếu nội bộ nếu muốn chấp nhận dữ liệu hiện tại."
+                )
+            }, 409
+        snap_leaves = [
+            ml_leaf_hash(
+                item["normalized_hash"], item["ml_category"], item["predicted_label"],
+                item["fake_probability"], item["model_version"],
+            )
+            for item in sealed_snapshot
+        ]
+        if _merkle_root(snap_leaves) != stored_root:
+            return {"error": "Bản chụp mốc gốc không khớp merkle_root đã lưu, từ chối khôi phục."}, 409
+
+        restored_count = 0
+        for item in sealed_snapshot:
+            cursor.execute(
+                """UPDATE marketplace_predictions
+                   SET predicted_label=%s, fake_probability=%s, model_version=%s
+                   WHERE id=%s""",
+                (item["predicted_label"], item["fake_probability"], item["model_version"], int(item["pred_id"])),
+            )
+            cursor.execute(
+                """UPDATE marketplace_reviews
+                   SET normalized_hash=%s, ml_category=%s
+                   WHERE id=%s""",
+                (item["normalized_hash"], item["ml_category"], int(item["review_id"])),
+            )
+            restored_count += 1
+
+        check_leaves = _marketplace_batch_leaves(cursor, batch_id, 2)
+        computed = _merkle_root(check_leaves)
+        ok = bool(computed and computed == stored_root)
+        msg = (
+            f"Đã khôi phục lô “{batch_key}” ({restored_count} bản ghi) về đúng bản gốc đã niêm phong."
+            if ok
+            else f"Đã chạy khôi phục lô “{batch_key}” nhưng Merkle root vẫn còn lệch (có thể bị thêm/xóa dòng)."
+        )
+        _add_notification(
+            cursor, "info" if ok else "warning",
+            f"Khôi phục Merkle lô {batch_key}", msg,
+            source="merkle-repair", ref_kind="batch", ref_id=batch_key,
+        )
+        return {
+            "ok": ok,
+            "mode": "restore",
+            "batch_id": batch_key,
+            "restored_count": restored_count,
+            "merkle_valid": ok,
+            "merkle_root": stored_root,
+            "computed_root": computed,
+            "message": msg,
+        }
+
+    # mode == "reseal"
+    snapshot = _read_batch_snapshot_rows(cursor, batch_id)
+    leaves = [
+        ml_leaf_hash(
+            item["normalized_hash"], item["ml_category"], item["predicted_label"],
+            item["fake_probability"], item["model_version"],
+        )
+        for item in snapshot
+    ]
+    new_root = _merkle_root(leaves)
+    cursor.execute(
+        """UPDATE marketplace_prediction_batches
+           SET review_count=%s, leaf_version=2, merkle_root=%s, sealed_snapshot=%s::jsonb
+           WHERE id=%s""",
+        (len(leaves), new_root, json.dumps(snapshot, ensure_ascii=False), batch_id),
+    )
+    msg = f"Đã niêm phong lại Merkle root mới cho lô “{batch_key}” ({len(leaves)} review)."
+    _add_notification(
+        cursor, "info", f"Niêm phong lại Merkle lô {batch_key}", msg,
+        source="merkle-repair", ref_kind="batch", ref_id=batch_key,
+    )
+    return {
+        "ok": True,
+        "mode": "reseal",
+        "batch_id": batch_key,
+        "review_count": len(leaves),
+        "merkle_valid": True,
+        "merkle_root": new_root,
+        "message": msg,
+    }
+
+
+def _verify_internal_voter_password(password, stored_hash):
+    if "$" not in str(stored_hash or ""):
+        return False
+    salt, expected = str(stored_hash).split("$", 1)
+    digest = hashlib.pbkdf2_hmac("sha256", str(password).encode("utf-8"), salt.encode("utf-8"), 120_000).hex()
+    return hmac.compare_digest(f"{salt}${digest}", f"{salt}${expected}")
+
+
+def _expire_stale_proposals(cursor):
+    _ensure_governance_and_seal_columns(cursor)
+    cursor.execute(
+        """UPDATE blockchain_governance_proposals
+           SET status='expired',
+               resolved_at=now(),
+               result_summary='Hết 120 giây (demo) mà chưa đủ 4/4 thành viên bỏ phiếu. Cần mở lại cuộc bỏ phiếu.'
+           WHERE status='open' AND now() >= expires_at"""
+    )
+
+
+def _serialize_proposal(cursor, row):
+    pid, action_type, target_ref, title, summary, payload_json, status, created_by_role, created_at, expires_at, resolved_at, result_summary = row
+    cursor.execute(
+        """SELECT v.voter_role, v.vote, v.note, v.voted_at, COALESCE(u.display_name, v.voter_role)
+           FROM blockchain_governance_votes v
+           LEFT JOIN marketplace_users u ON u.id = v.voter_user_id
+           WHERE v.proposal_id=%s ORDER BY v.voted_at ASC""",
+        (int(pid),),
+    )
+    votes_by_role = {}
+    approve_count = 0
+    reject_count = 0
+    for vrole, vote, note, voted_at, display_name in cursor.fetchall():
+        votes_by_role[vrole] = {
+            "role": vrole,
+            "vote": vote,
+            "note": note,
+            "voted_at": voted_at,
+            "display_name": display_name,
+        }
+        if vote == "approve":
+            approve_count += 1
+        elif vote == "reject":
+            reject_count += 1
+
+    now_utc = datetime.now(timezone.utc)
+    exp_utc = expires_at.astimezone(timezone.utc) if expires_at.tzinfo else expires_at.replace(tzinfo=timezone.utc)
+    remaining_seconds = max(0, int((exp_utc - now_utc).total_seconds())) if status == "open" else 0
+    roles_status = [
+        {
+            "role": role,
+            "voted": role in votes_by_role,
+            "vote": votes_by_role[role]["vote"] if role in votes_by_role else None,
+            "display_name": votes_by_role[role]["display_name"] if role in votes_by_role else role.upper(),
+        }
+        for role in GOVERNANCE_ROLES
+    ]
+    return {
+        "id": int(pid),
+        "action_type": action_type,
+        "target_ref": target_ref,
+        "title": title,
+        "summary": summary,
+        "payload": payload_json if isinstance(payload_json, dict) else {},
+        "status": status,
+        "created_by_role": created_by_role,
+        "created_at": created_at,
+        "expires_at": expires_at,
+        "resolved_at": resolved_at,
+        "result_summary": result_summary,
+        "remaining_seconds": remaining_seconds,
+        "policy_note": GOVERNANCE_POLICY_NOTE,
+        "total_voters": len(GOVERNANCE_ROLES),
+        "voted_count": len(votes_by_role),
+        "approve_count": approve_count,
+        "reject_count": reject_count,
+        "roles": roles_status,
+    }
+
+
+def _get_active_governance_proposal(cursor):
+    _expire_stale_proposals(cursor)
+    cursor.execute(
+        """SELECT id, action_type, target_ref, title, summary, payload_json, status,
+                  created_by_role, created_at, expires_at, resolved_at, result_summary
+           FROM blockchain_governance_proposals
+           WHERE status IN ('open', 'expired')
+           ORDER BY CASE WHEN status='open' THEN 0 ELSE 1 END, id DESC
+           LIMIT 1"""
+    )
+    row = cursor.fetchone()
+    if not row:
+        return {"active": None}
+    return {"active": _serialize_proposal(cursor, row)}
+
+
+def _create_governance_proposal(cursor, data):
+    _expire_stale_proposals(cursor)
+    action_type = str(data.get("action_type") or "").strip().lower()
+    if action_type not in ("merkle_reseal", "provenance_reseal", "dataset_promote"):
+        return {"error": "Loại đề xuất bỏ phiếu không hợp lệ."}, 400
+    target_ref = str(data.get("target_ref") or "").strip()[:160]
+    if not target_ref:
+        return {"error": "Thiếu đối tượng áp dụng (target_ref)."}, 400
+
+    cursor.execute(
+        "SELECT id FROM blockchain_governance_proposals WHERE status='open' ORDER BY id DESC LIMIT 1"
+    )
+    existing = cursor.fetchone()
+    if existing:
+        return {"error": f"Đang có cuộc bỏ phiếu #{existing[0]} chưa hoàn tất. Hãy hoàn thành trước khi mở mới."}, 409
+
+    # Tự đóng các đề xuất hết hạn cũ của cùng đối tượng để tránh trùng lặp.
+    cursor.execute(
+        """UPDATE blockchain_governance_proposals
+           SET status='closed', resolved_at=COALESCE(resolved_at, now())
+           WHERE status='expired' AND action_type=%s AND target_ref=%s""",
+        (action_type, target_ref),
+    )
+
+    default_titles = {
+        "merkle_reseal": f"Biểu quyết niêm phong lại Cây Merkle lô {target_ref}",
+        "provenance_reseal": f"Biểu quyết niêm phong lại chuỗi Provenance ({target_ref})",
+        "dataset_promote": f"Biểu quyết chốt phiên bản mới Dataset #{target_ref}",
+    }
+    title = str(data.get("title") or default_titles[action_type]).strip()[:240]
+    summary = str(data.get("summary") or "").strip()[:1000]
+    payload = data.get("payload") if isinstance(data.get("payload"), dict) else {}
+    created_by = str(data.get("created_by_role") or "admin").strip().lower()
+    if created_by not in GOVERNANCE_ROLES:
+        created_by = "admin"
+    expires_at = datetime.now(timezone.utc) + timedelta(seconds=GOVERNANCE_DEMO_DURATION_SECONDS)
+
+    cursor.execute(
+        """INSERT INTO blockchain_governance_proposals
+           (action_type, target_ref, title, summary, payload_json, status, created_by_role, expires_at)
+           VALUES (%s, %s, %s, %s, %s::jsonb, 'open', %s, %s)
+           RETURNING id, action_type, target_ref, title, summary, payload_json, status,
+                     created_by_role, created_at, expires_at, resolved_at, result_summary""",
+        (action_type, target_ref, title, summary, json.dumps(payload, ensure_ascii=False), created_by, expires_at),
+    )
+    row = cursor.fetchone()
+    proposal = _serialize_proposal(cursor, row)
+    _add_notification(
+        cursor, "urgent", f"Mở biểu quyết nội bộ #{proposal['id']}",
+        f"{title}. Cần đủ 4/4 thành viên (Admin, Owner, Auditor, Verifier) bỏ phiếu.",
+        source="governance", ref_kind="proposal", ref_id=str(proposal["id"]),
+    )
+    return {"created": True, "proposal": proposal}, 201
+
+
+def _reopen_governance_proposal(cursor, proposal_id):
+    _expire_stale_proposals(cursor)
+    cursor.execute(
+        """SELECT action_type, target_ref, title, summary, payload_json, created_by_role
+           FROM blockchain_governance_proposals WHERE id=%s""",
+        (int(proposal_id),),
+    )
+    row = cursor.fetchone()
+    if not row:
+        return {"error": "Không tìm thấy cuộc bỏ phiếu để mở lại."}, 404
+    return _create_governance_proposal(
+        cursor,
+        {
+            "action_type": row[0],
+            "target_ref": row[1],
+            "title": row[2],
+            "summary": row[3],
+            "payload": row[4] if isinstance(row[4], dict) else {},
+            "created_by_role": row[5],
+        },
+    )
+
+
+def _close_governance_proposal(cursor, proposal_id):
+    _expire_stale_proposals(cursor)
+    cursor.execute(
+        "SELECT status FROM blockchain_governance_proposals WHERE id=%s FOR UPDATE",
+        (int(proposal_id),),
+    )
+    row = cursor.fetchone()
+    if not row:
+        return {"error": "Không tìm thấy cuộc bỏ phiếu."}, 404
+    if row[0] != "expired":
+        return {"error": "Chỉ được đóng cuộc bỏ phiếu sau khi đã hết hạn."}, 409
+    cursor.execute(
+        """UPDATE blockchain_governance_proposals
+           SET status='closed',
+               resolved_at=COALESCE(resolved_at, now()),
+               result_summary='Cuộc bỏ phiếu đã hết hạn và được đóng.'
+           WHERE id=%s""",
+        (int(proposal_id),),
+    )
+    return {"closed": True, "id": int(proposal_id)}
+
+
+def _execute_approved_proposal(cursor, action_type, target_ref, payload):
+    if action_type == "merkle_reseal":
+        return _repair_merkle_break(cursor, target_ref, "reseal")
+    if action_type == "provenance_reseal":
+        return _repair_provenance_break(cursor, "reseal_chain")
+    if action_type == "dataset_promote":
+        return _promote_dataset_version(cursor, int(target_ref), payload or {})
+    raise ValueError(f"Không hỗ trợ hành động: {action_type}")
+
+
+def _cast_governance_vote(cursor, proposal_id, data):
+    _expire_stale_proposals(cursor)
+    cursor.execute(
+        """SELECT id, action_type, target_ref, title, summary, payload_json, status,
+                  created_by_role, created_at, expires_at, resolved_at, result_summary
+           FROM blockchain_governance_proposals WHERE id=%s FOR UPDATE""",
+        (int(proposal_id),),
+    )
+    row = cursor.fetchone()
+    if not row:
+        return {"error": "Không tìm thấy cuộc bỏ phiếu."}, 404
+    if row[6] != "open":
+        return {"error": f"Cuộc bỏ phiếu #{proposal_id} đã kết thúc (trạng thái: {row[6]})."}, 409
+
+    email = str(data.get("email") or "").strip().lower()
+    password = str(data.get("password") or "")
+    vote = str(data.get("vote") or "").strip().lower()
+    note = str(data.get("note") or "").strip()[:300] or None
+    if vote not in ("approve", "reject"):
+        return {"error": "Lựa chọn phiếu chỉ được là 'approve' (Đồng ý) hoặc 'reject' (Không đồng ý)."}, 400
+    if not email or not password:
+        return {"error": "Cần nhập email và mật khẩu tài khoản nội bộ để xác thực phiếu bầu."}, 400
+
+    cursor.execute(
+        """SELECT id, display_name, password_hash, role, is_active
+           FROM marketplace_users WHERE lower(email)=%s""",
+        (email,),
+    )
+    urow = cursor.fetchone()
+    if not urow or not urow[4] or not _verify_internal_voter_password(password, urow[2]):
+        return {"error": "Sai email hoặc mật khẩu tài khoản nội bộ."}, 401
+    voter_id, display_name, voter_role = int(urow[0]), str(urow[1]), str(urow[3]).strip().lower()
+    if voter_role not in GOVERNANCE_ROLES:
+        return {"error": f"Tài khoản vai trò '{voter_role}' không thuộc 4 thành viên nội bộ được bỏ phiếu."}, 403
+
+    cursor.execute(
+        """INSERT INTO blockchain_governance_votes(proposal_id, voter_user_id, voter_role, vote, note)
+           VALUES (%s, %s, %s, %s, %s)
+           ON CONFLICT (proposal_id, voter_role) DO NOTHING
+           RETURNING id""",
+        (int(proposal_id), voter_id, voter_role, vote, note),
+    )
+    if not cursor.fetchone():
+        return {"error": f"Vai trò {voter_role.upper()} đã bỏ phiếu trong phiên này rồi."}, 409
+
+    # Kiểm tra xem đã đủ 4/4 phiếu chưa; đủ là chốt sớm ngay lập tức, không cần đợi hết 120s.
+    cursor.execute(
+        """SELECT count(*),
+                  sum(CASE WHEN vote='approve' THEN 1 ELSE 0 END),
+                  sum(CASE WHEN vote='reject' THEN 1 ELSE 0 END)
+           FROM blockchain_governance_votes WHERE proposal_id=%s""",
+        (int(proposal_id),),
+    )
+    voted_total, approve_cnt, reject_cnt = cursor.fetchone()
+    voted_total = int(voted_total or 0)
+    approve_cnt = int(approve_cnt or 0)
+    reject_cnt = int(reject_cnt or 0)
+
+    execution_result = None
+    if voted_total >= len(GOVERNANCE_ROLES):
+        if approve_cnt > reject_cnt:
+            exec_out = _execute_approved_proposal(cursor, row[1], row[2], row[5])
+            if isinstance(exec_out, tuple):
+                execution_result = exec_out[0]
+            else:
+                execution_result = exec_out
+            summary_text = (
+                f"Đã chốt sớm với đủ 4/4 phiếu ({approve_cnt} Đồng ý / {reject_cnt} Không đồng ý) "
+                "và thực thi thành công."
+            )
+            cursor.execute(
+                """UPDATE blockchain_governance_proposals
+                   SET status='approved_executed', resolved_at=now(), result_summary=%s
+                   WHERE id=%s""",
+                (summary_text, int(proposal_id)),
+            )
+        else:
+            reason = "hòa 2–2 (ưu tiên an toàn)" if approve_cnt == reject_cnt else "phe Không đồng ý nhiều phiếu hơn"
+            summary_text = (
+                f"Đã chốt đủ 4/4 phiếu ({approve_cnt} Đồng ý / {reject_cnt} Không đồng ý — {reason}). "
+                "Từ chối niêm phong lại, giữ nguyên cảnh báo."
+            )
+            cursor.execute(
+                """UPDATE blockchain_governance_proposals
+                   SET status='rejected', resolved_at=now(), result_summary=%s
+                   WHERE id=%s""",
+                (summary_text, int(proposal_id)),
+            )
+
+    cursor.execute(
+        """SELECT id, action_type, target_ref, title, summary, payload_json, status,
+                  created_by_role, created_at, expires_at, resolved_at, result_summary
+           FROM blockchain_governance_proposals WHERE id=%s""",
+        (int(proposal_id),),
+    )
+    updated_proposal = _serialize_proposal(cursor, cursor.fetchone())
+    return {
+        "voted": True,
+        "voter_role": voter_role,
+        "voter_name": display_name,
+        "proposal": updated_proposal,
+        "execution": execution_result,
     }
 
 

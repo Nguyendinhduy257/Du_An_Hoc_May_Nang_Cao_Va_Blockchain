@@ -373,9 +373,9 @@ def _event_and_provenance(cursor, review_id, product_id, actor_id, event_type, c
         )
         record_hash = hashlib.sha256(payload.encode("utf-8")).hexdigest()
         cursor.execute(
-            """INSERT INTO marketplace_provenance(review_id, event_id, content_hash, previous_record_hash, record_hash, event_type, payload_text)
-               VALUES (%s, %s, %s, %s, %s, %s, %s)""",
-            (review_id, event_id, content_hash, previous_hash, record_hash, event_type, payload),
+            """INSERT INTO marketplace_provenance(review_id, event_id, content_hash, previous_record_hash, record_hash, event_type, payload_text, sealed_payload_text)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s)""",
+            (review_id, event_id, content_hash, previous_hash, record_hash, event_type, payload, payload),
         )
     return record_hash
 
@@ -396,41 +396,79 @@ def _create_prediction_batch(cursor, source_file, source, review_count=0, file_s
     return int(row[0]), row[1]
 
 
-def _batch_leaves(cursor, batch_id):
-    """Dựng danh sách lá Merkle v2 cho toàn bộ review còn hiệu lực trong một lô.
-
-    - Đọc các dòng chưa bị gỡ (`removed_at IS NULL`) theo đúng thứ tự `p.id`.
-    - Băm từng dòng qua `ml_leaf_hash` (nội dung + nhóm + nhãn + xác suất + model).
-    """
+def _batch_snapshot_rows(cursor, batch_id):
+    """Đọc toàn bộ bản ghi nguồn của một lô để dựng cả lá Merkle v2 lẫn bản chụp khôi phục."""
     cursor.execute(
-        """SELECT r.normalized_hash, r.ml_category, p.predicted_label, p.fake_probability, p.model_version
+        """SELECT p.id, r.id, r.normalized_hash, r.ml_category,
+                  p.predicted_label, p.fake_probability, p.model_version
            FROM marketplace_predictions p
            JOIN marketplace_reviews r ON r.id = p.review_id
            WHERE p.batch_id = %s AND r.removed_at IS NULL
            ORDER BY p.id""",
         (batch_id,),
     )
+    rows = []
+    for pred_id, rev_id, norm_hash, ml_cat, pred_lbl, fake_prob, model_ver in cursor.fetchall():
+        rows.append(
+            {
+                "pred_id": int(pred_id),
+                "review_id": int(rev_id),
+                "normalized_hash": str(norm_hash or "").strip(),
+                "ml_category": ml_cat,
+                "predicted_label": int(pred_lbl) if pred_lbl is not None else 0,
+                "fake_probability": float(fake_prob) if fake_prob is not None else 0.0,
+                "model_version": str(model_ver or ""),
+            }
+        )
+    return rows
+
+
+def _batch_leaves(cursor, batch_id):
+    """Dựng danh sách lá Merkle v2 cho toàn bộ review còn hiệu lực trong một lô.
+
+    - Đọc các dòng chưa bị gỡ (`removed_at IS NULL`) theo đúng thứ tự `p.id`.
+    - Băm từng dòng qua `ml_leaf_hash` (nội dung + nhóm + nhãn + xác suất + model).
+    """
     return [
-        ml_leaf_hash(row[0], row[1], row[2], row[3], row[4])
-        for row in cursor.fetchall()
+        ml_leaf_hash(
+            row["normalized_hash"],
+            row["ml_category"],
+            row["predicted_label"],
+            row["fake_probability"],
+            row["model_version"],
+        )
+        for row in _batch_snapshot_rows(cursor, batch_id)
     ]
 
 
 def _refresh_batch_merkle_root(cursor, batch_id):
-    """Tính lại và lưu `merkle_root` v2 mỗi khi dữ liệu hoặc nhãn của lô thay đổi.
+    """Tính lại và lưu `merkle_root` v2 cùng bản chụp gốc (`sealed_snapshot`) của lô.
 
-    - Gom lá qua `_batch_leaves`, gọi `ml_merkle_root` để tính đỉnh cây mới.
-    - Cập nhật `review_count`, `leaf_version=2`, `merkle_root` rồi trả mã root.
+    - Gom dữ liệu qua `_batch_snapshot_rows`, băm lá v2 rồi tính đỉnh `ml_merkle_root`.
+    - Cập nhật `review_count`, `leaf_version=2`, `merkle_root` và `sealed_snapshot`.
     """
     if not batch_id:
         return None
-    leaves = _batch_leaves(cursor, int(batch_id))
+    snapshot = _batch_snapshot_rows(cursor, int(batch_id))
+    leaves = [
+        ml_leaf_hash(
+            row["normalized_hash"],
+            row["ml_category"],
+            row["predicted_label"],
+            row["fake_probability"],
+            row["model_version"],
+        )
+        for row in snapshot
+    ]
     root = ml_merkle_root(leaves)
     cursor.execute(
         """UPDATE marketplace_prediction_batches
-           SET review_count = %s, leaf_version = 2, merkle_root = %s
+           SET review_count = %s,
+               leaf_version = 2,
+               merkle_root = %s,
+               sealed_snapshot = %s::jsonb
            WHERE id = %s""",
-        (len(leaves), root, int(batch_id)),
+        (len(leaves), root, json.dumps(snapshot, ensure_ascii=False), int(batch_id)),
     )
     return root
 
@@ -478,12 +516,18 @@ def _refresh_review_batch_merkle_roots(cursor, review_ids, direct_batch_ids=None
 
 
 def _ensure_users_and_identities(cursor):
-    """Đảm bảo tài khoản Admin, Khách mẫu và 60 tài khoản khách hàng định danh Blockchain tồn tại."""
+    """Đảm bảo 4 tài khoản nội bộ (Admin, Owner, Auditor, Verifier), Khách mẫu và 60 KH tồn tại."""
     admin_wallet, admin_hash = _user_blockchain_identity("admin@marketplace.local", "admin", "sample")
+    owner_wallet, owner_hash = _user_blockchain_identity("owner@marketplace.local", "owner", "sample")
+    auditor_wallet, auditor_hash = _user_blockchain_identity("auditor@marketplace.local", "auditor", "sample")
+    verifier_wallet, verifier_hash = _user_blockchain_identity("verifier@marketplace.local", "verifier", "sample")
     customer_wallet, customer_hash = _user_blockchain_identity("khachhang@marketplace.local", "customer", "sample")
 
     base_accounts = [
         ("Quản trị sàn", "admin@marketplace.local", "Admin@123", "admin", "sample", admin_wallet, admin_hash),
+        ("Chủ sở hữu hệ thống (Owner)", "owner@marketplace.local", "Owner@123", "owner", "sample", owner_wallet, owner_hash),
+        ("Kiểm toán viên (Auditor)", "auditor@marketplace.local", "Auditor@123", "auditor", "sample", auditor_wallet, auditor_hash),
+        ("Người xác thực (Verifier)", "verifier@marketplace.local", "Verifier@123", "verifier", "sample", verifier_wallet, verifier_hash),
         ("Nguyễn Minh Anh", "khachhang@marketplace.local", "KhachHang@123", "customer", "sample", customer_wallet, customer_hash),
     ]
     for name, email, password, role, kind, wallet, id_hash in base_accounts:

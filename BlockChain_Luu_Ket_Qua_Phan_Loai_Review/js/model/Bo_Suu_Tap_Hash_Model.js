@@ -23,6 +23,10 @@ export class BoSuuTapHashModel {
     return api.xoaBoSuuTap(id);
   }
 
+  async xoaNhieuCollection(ids) {
+    return api.xoaNhieuBoSuuTap(ids);
+  }
+
   async themMucLuc(id, body) {
     return api.themMucLuc(id, body);
   }
@@ -31,8 +35,8 @@ export class BoSuuTapHashModel {
     return api.themMucLucAuto(body);
   }
 
-  async themMucLucBulk(body) {
-    return api.themMucLucBulk(body);
+  async themMucLucBulk(collectionId, body) {
+    return api.themMucLucBulk(collectionId, body);
   }
 
   async suaMucLuc(id, body) {
@@ -41,6 +45,10 @@ export class BoSuuTapHashModel {
 
   async xoaMucLuc(id) {
     return api.xoaMucLuc(id);
+  }
+
+  async xoaNhieuMucLuc(ids) {
+    return api.xoaNhieuMucLuc(ids);
   }
 
   async taiNguonTheoLoai(kind) {

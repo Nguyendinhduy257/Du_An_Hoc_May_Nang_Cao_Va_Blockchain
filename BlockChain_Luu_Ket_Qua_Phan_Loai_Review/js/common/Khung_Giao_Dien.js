@@ -5,6 +5,7 @@ import { bieuTuong } from './Bieu_Tuong.js';
 import { API_BASE, api } from './Goi_API.js';
 import { toast } from './Hop_Thoai.js';
 import { taoNutQuayLaiSidebar, ganDieuHuongQuayLaiVaCanNutMoRong, khoiTaoCanhBaoTamper, taoKhungSkeleton } from './Hieu_Ung.js';
+import { khoiTaoBoPhieuNoiBo } from './Bo_Phieu_Noi_Bo.js';
 
 const DIEU_HUONG = [
   { khoa: 'trang-chinh', nhan: 'Tổng quan', href: 'Trang_Chinh.html', icon: 'tong_quan' },
@@ -258,6 +259,7 @@ export function dungKhung({ active, tieuDe, moTa }) {
   ganDieuHuongQuayLaiVaCanNutMoRong('.nav-link[href="Nguon_Goc.html"]', 'Trang_Chinh.html');
   khoiTaoBannerNgoaiTuyen();
   khoiTaoCanhBaoTamper('Xac_Minh.html');
+  khoiTaoBoPhieuNoiBo();
   khoiTaoTrangThaiKetNoi();
   khoiTaoThongBao();
 }

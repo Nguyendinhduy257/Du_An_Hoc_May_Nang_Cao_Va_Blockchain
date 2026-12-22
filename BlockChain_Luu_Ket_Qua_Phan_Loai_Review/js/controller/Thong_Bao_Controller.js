@@ -1,5 +1,6 @@
 // Controller Thông báo: tải danh sách, đánh dấu đã đọc, hiển thị trạng thái.
 import { ThongBaoModel } from '../model/Thong_Bao_Model.js';
+import { moDeXuatBoPhieu } from '../common/Bo_Phieu_Noi_Bo.js';
 import { ThongBaoView } from '../view/Thong_Bao_View.js';
 import { docCacheNhanh } from '../common/Goi_API.js';
 
@@ -303,16 +304,25 @@ export class ThongBaoController {
           notification_id: modal.notificationId,
         });
       } else {
-        res = await this.model.giuBanGocMoiDataset(modal.datasetId, {
-          notification_id: modal.notificationId,
-          mode: this.selectionState.selectAllMode ? 'all' : 'selected',
-          selected_rows: Array.from(this.selectionState.selectedRows),
-          exclude_rows: Array.from(this.selectionState.excludedRows),
-          include_header: this.selectionState.includeHeader,
-          include_format_only: this.includeFormatOnly,
-          version: modal.version || undefined,
-          note: modal.note || undefined,
+        await moDeXuatBoPhieu({
+          action_type: 'dataset_promote',
+          target_ref: String(modal.datasetId),
+          title: `Chốt phiên bản mới Dataset #${modal.datasetId}`,
+          summary: 'Chấp nhận các thay đổi đã chọn trên bản copy để tạo phiên bản gốc CSV mới (giữ nguyên bản gốc cũ).',
+          payload: {
+            notification_id: modal.notificationId,
+            mode: this.selectionState.selectAllMode ? 'all' : 'selected',
+            selected_rows: Array.from(this.selectionState.selectedRows),
+            exclude_rows: Array.from(this.selectionState.excludedRows),
+            include_header: this.selectionState.includeHeader,
+            include_format_only: this.includeFormatOnly,
+            version: modal.version || undefined,
+            note: modal.note || undefined,
+          },
         });
+        this.confirmModal = null;
+        this.view.renderConfirmModal(null);
+        return;
       }
 
       this.confirmModal = null;

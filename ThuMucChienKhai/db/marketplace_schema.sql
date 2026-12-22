@@ -4,7 +4,7 @@ CREATE TABLE IF NOT EXISTS marketplace_users (
     display_name TEXT NOT NULL,
     email TEXT NOT NULL UNIQUE,
     password_hash TEXT NOT NULL,
-    role TEXT NOT NULL DEFAULT 'customer' CHECK (role IN ('admin', 'customer')),
+    role TEXT NOT NULL DEFAULT 'customer' CHECK (role IN ('admin', 'customer', 'owner', 'auditor', 'verifier')),
     account_kind TEXT NOT NULL DEFAULT 'sample' CHECK (account_kind IN ('sample', 'human', 'simulated', 'dataset')),
     wallet_address TEXT,
     identity_hash CHAR(64),
@@ -13,6 +13,8 @@ CREATE TABLE IF NOT EXISTS marketplace_users (
 );
 ALTER TABLE marketplace_users ADD COLUMN IF NOT EXISTS wallet_address TEXT;
 ALTER TABLE marketplace_users ADD COLUMN IF NOT EXISTS identity_hash CHAR(64);
+ALTER TABLE marketplace_users DROP CONSTRAINT IF EXISTS marketplace_users_role_check;
+ALTER TABLE marketplace_users ADD CONSTRAINT marketplace_users_role_check CHECK (role IN ('admin', 'customer', 'owner', 'auditor', 'verifier'));
 
 CREATE TABLE IF NOT EXISTS marketplace_products (
     id BIGSERIAL PRIMARY KEY,
@@ -124,6 +126,8 @@ CREATE TABLE IF NOT EXISTS marketplace_provenance (
 );
 ALTER TABLE marketplace_provenance
     ADD COLUMN IF NOT EXISTS payload_text TEXT NOT NULL DEFAULT '';
+ALTER TABLE marketplace_provenance
+    ADD COLUMN IF NOT EXISTS sealed_payload_text TEXT;
 
 CREATE TABLE IF NOT EXISTS marketplace_prediction_batches (
     id BIGSERIAL PRIMARY KEY,
@@ -139,6 +143,7 @@ CREATE TABLE IF NOT EXISTS marketplace_prediction_batches (
 );
 ALTER TABLE marketplace_prediction_batches ADD COLUMN IF NOT EXISTS leaf_version SMALLINT NOT NULL DEFAULT 1;
 ALTER TABLE marketplace_prediction_batches ADD COLUMN IF NOT EXISTS merkle_root CHAR(64);
+ALTER TABLE marketplace_prediction_batches ADD COLUMN IF NOT EXISTS sealed_snapshot JSONB;
 
 CREATE TABLE IF NOT EXISTS marketplace_predictions (
     id BIGSERIAL PRIMARY KEY,
@@ -265,6 +270,32 @@ CREATE TABLE IF NOT EXISTS blockchain_dataset_integrity (
     integrity_status TEXT NOT NULL DEFAULT 'intact',
     last_scanned_at TIMESTAMPTZ,
     last_changed_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS blockchain_governance_proposals (
+    id BIGSERIAL PRIMARY KEY,
+    action_type TEXT NOT NULL CHECK (action_type IN ('merkle_reseal', 'provenance_reseal', 'dataset_promote')),
+    target_ref TEXT NOT NULL,
+    title TEXT NOT NULL,
+    summary TEXT NOT NULL DEFAULT '',
+    payload_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'approved_executed', 'rejected', 'expired', 'closed')),
+    created_by_role TEXT NOT NULL DEFAULT 'admin',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    expires_at TIMESTAMPTZ NOT NULL,
+    resolved_at TIMESTAMPTZ,
+    result_summary TEXT
+);
+
+CREATE TABLE IF NOT EXISTS blockchain_governance_votes (
+    id BIGSERIAL PRIMARY KEY,
+    proposal_id BIGINT NOT NULL REFERENCES blockchain_governance_proposals(id) ON DELETE CASCADE,
+    voter_user_id BIGINT REFERENCES marketplace_users(id) ON DELETE SET NULL,
+    voter_role TEXT NOT NULL CHECK (voter_role IN ('admin', 'owner', 'auditor', 'verifier')),
+    vote TEXT NOT NULL CHECK (vote IN ('approve', 'reject')),
+    note TEXT,
+    voted_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE(proposal_id, voter_role)
 );
 
 CREATE INDEX IF NOT EXISTS marketplace_products_active_idx ON marketplace_products(status, category);

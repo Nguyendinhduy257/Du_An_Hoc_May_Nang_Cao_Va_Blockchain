@@ -369,6 +369,12 @@ export class XacMinhView {
               </div>
               <div class="addr-row"><code class="hash">${gocOnChain ? thoat(gocOnChain) : '—'}</code></div>
             </div>
+            ${!kq.merkle_valid && kq.in_batch
+              ? `<div class="tamper-break-actions" style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+                   <button type="button" class="btn btn-sm btn-primary" data-hanh-dong="sua-merkle" data-mode="restore" data-batch="${thoat(loId)}" ${kq.can_restore_merkle ? '' : 'title="Cần có bản chụp mốc gốc (sealed_snapshot)"'}>Khôi phục lô về bản gốc</button>
+                   <button type="button" class="btn btn-sm" data-hanh-dong="sua-merkle" data-mode="reseal" data-batch="${thoat(loId)}">Mở biểu quyết niêm phong lại Merkle</button>
+                 </div>`
+              : ''}
           </div>
         </section>
 

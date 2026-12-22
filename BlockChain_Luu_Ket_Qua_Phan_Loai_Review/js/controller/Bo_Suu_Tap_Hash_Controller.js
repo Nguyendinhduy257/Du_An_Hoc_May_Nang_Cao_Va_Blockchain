@@ -15,6 +15,8 @@ export class BoSuuTapHashController {
     this.huong = 'next';
     this.dangChon = null;
     this.mucLucCache = [];
+    this.collectionDaChon = new Set();
+    this.mucLucDaChon = new Set();
     this.trangDrawer = 1;
     this.kichThuocDrawer = 8;
     this.daGanSuKien = false;
@@ -35,6 +37,8 @@ export class BoSuuTapHashController {
     try {
       const duLieu = await this.model.taiDanhSach();
       this.danhSach = Array.isArray(duLieu) ? duLieu : [];
+      const validIds = new Set(this.danhSach.map((c) => Number(c.id)));
+      this.collectionDaChon.forEach((id) => { if (!validIds.has(id)) this.collectionDaChon.delete(id); });
       this.veDanhSach(false);
     } catch (loi) {
       if (!this.danhSach.length) this.view.render({ loi: loi.message });
@@ -48,6 +52,7 @@ export class BoSuuTapHashController {
       kichThuoc: this.kichThuoc,
       huong: this.huong,
       animatePage,
+      daChon: this.collectionDaChon,
     });
   }
 
@@ -70,6 +75,8 @@ export class BoSuuTapHashController {
   }
 
   async xuLyClick(suKien) {
+    if (suKien.target.closest('.bulk-check')) return;
+
     const pgBtn = suKien.target.closest('[data-trang]');
     if (pgBtn && !pgBtn.disabled) {
       if (suKien.detail > 0) pgBtn.blur();
@@ -78,7 +85,7 @@ export class BoSuuTapHashController {
       if (owner === 'hash-drawer-entries') {
         const dir = next >= this.trangDrawer ? 'next' : 'prev';
         this.trangDrawer = next;
-        this.view.veMucLucTrongDrawer(this.mucLucCache, this.trangDrawer, this.kichThuocDrawer, dir, true);
+        this.view.veMucLucTrongDrawer(this.mucLucCache, this.trangDrawer, this.kichThuocDrawer, dir, true, this.mucLucDaChon);
       } else {
         this.huong = next >= this.trang ? 'next' : 'prev';
         this.trang = next;
@@ -111,6 +118,20 @@ export class BoSuuTapHashController {
       case 'xoa-bo-suu-tap':
         await this.xoaCollection(phanTu.dataset.id, phanTu.dataset.ten);
         break;
+      case 'chon-tat-ca-collection':
+        this.danhSach.forEach((c) => {
+          const n = Number(c.id);
+          if (Number.isInteger(n) && n > 0) this.collectionDaChon.add(n);
+        });
+        this.view.dongBoChonCollection(this.collectionDaChon);
+        break;
+      case 'bo-chon-collection':
+        this.collectionDaChon.clear();
+        this.view.dongBoChonCollection(this.collectionDaChon);
+        break;
+      case 'xoa-nhieu-collection':
+        await this.xoaNhieuCollection();
+        break;
       case 'sua-muc-luc':
         this.moSuaMucLuc(phanTu.dataset.muc);
         break;
@@ -123,6 +144,20 @@ export class BoSuuTapHashController {
         break;
       case 'xoa-muc-luc':
         await this.xoaMucLuc(phanTu.dataset.id);
+        break;
+      case 'chon-tat-ca-muc-luc':
+        this.mucLucCache.forEach((m) => {
+          const n = Number(m.id);
+          if (Number.isInteger(n) && n > 0) this.mucLucDaChon.add(n);
+        });
+        this.view.dongBoChonMucLuc(this.mucLucDaChon);
+        break;
+      case 'bo-chon-muc-luc':
+        this.mucLucDaChon.clear();
+        this.view.dongBoChonMucLuc(this.mucLucDaChon);
+        break;
+      case 'xoa-nhieu-muc-luc':
+        await this.xoaNhieuMucLuc();
         break;
       case 'sao-chep':
         await this.saoChep(phanTu);
@@ -164,7 +199,7 @@ export class BoSuuTapHashController {
       if (owner === 'hash-drawer-entries') {
         const dir = next >= this.trangDrawer ? 'next' : 'prev';
         this.trangDrawer = next;
-        this.view.veMucLucTrongDrawer(this.mucLucCache, this.trangDrawer, this.kichThuocDrawer, dir, true);
+        this.view.veMucLucTrongDrawer(this.mucLucCache, this.trangDrawer, this.kichThuocDrawer, dir, true, this.mucLucDaChon);
       } else {
         this.huong = next >= this.trang ? 'next' : 'prev';
         this.trang = next;
@@ -232,13 +267,14 @@ export class BoSuuTapHashController {
     if (!id) return;
     const collection = this.danhSach.find((muc) => String(muc.id) === String(id)) || { id };
     this.dangChon = collection;
+    this.mucLucDaChon.clear();
     this.view.renderChiTiet({ collection, mucLuc: [], dangTai: true });
 
     try {
       const mucLuc = await this.model.taiMucLuc(id);
       this.mucLucCache = Array.isArray(mucLuc) ? mucLuc : [];
       this.trangDrawer = 1;
-      this.view.renderChiTiet({ collection, mucLuc: this.mucLucCache, trangDrawer: this.trangDrawer, kichThuocDrawer: this.kichThuocDrawer });
+      this.view.renderChiTiet({ collection, mucLuc: this.mucLucCache, trangDrawer: this.trangDrawer, kichThuocDrawer: this.kichThuocDrawer, daChon: this.mucLucDaChon });
       this.taiNguonMucLuc(document.getElementById('loaiMucLuc')?.value || 'batch');
     } catch (loi) {
       this.view.renderChiTiet({ collection, loi: loi.message });
@@ -250,11 +286,14 @@ export class BoSuuTapHashController {
     try {
       const mucLuc = await this.model.taiMucLuc(this.dangChon.id);
       this.mucLucCache = Array.isArray(mucLuc) ? mucLuc : [];
+      const validIds = new Set(this.mucLucCache.map((m) => Number(m.id)));
+      this.mucLucDaChon.forEach((id) => { if (!validIds.has(id)) this.mucLucDaChon.delete(id); });
       this.view.renderChiTiet({
         collection: this.dangChon,
         mucLuc: this.mucLucCache,
         trangDrawer: this.trangDrawer,
         kichThuocDrawer: this.kichThuocDrawer,
+        daChon: this.mucLucDaChon,
       });
     } catch (loi) {
       this.view.renderChiTiet({ collection: this.dangChon, loi: loi.message });
@@ -264,6 +303,7 @@ export class BoSuuTapHashController {
   dongChiTiet() {
     this.view.dongDrawer();
     this.dangChon = null;
+    this.mucLucDaChon.clear();
     if (this.canTaiLaiDanhSach) {
       this.canTaiLaiDanhSach = false;
       this.taiDanhSach();
@@ -302,7 +342,7 @@ export class BoSuuTapHashController {
       if (owner === 'hash-drawer-entries') {
         this.kichThuocDrawer = newSize;
         this.trangDrawer = 1;
-        this.view.veMucLucTrongDrawer(this.mucLucCache, 1, this.kichThuocDrawer, 'next', true);
+        this.view.veMucLucTrongDrawer(this.mucLucCache, 1, this.kichThuocDrawer, 'next', true, this.mucLucDaChon);
       } else {
         this.kichThuoc = newSize;
         this.trang = 1;
@@ -311,21 +351,41 @@ export class BoSuuTapHashController {
       }
       return;
     }
+    if (suKien.target.matches('[data-chon-collection]')) {
+      const id = Number(suKien.target.value);
+      if (Number.isInteger(id) && id > 0) {
+        if (suKien.target.checked) this.collectionDaChon.add(id);
+        else this.collectionDaChon.delete(id);
+      }
+      this.view.dongBoChonCollection(this.collectionDaChon);
+      return;
+    }
+    if (suKien.target.matches('[data-chon-muc-luc]')) {
+      const id = Number(suKien.target.value);
+      if (Number.isInteger(id) && id > 0) {
+        if (suKien.target.checked) this.mucLucDaChon.add(id);
+        else this.mucLucDaChon.delete(id);
+      }
+      this.view.dongBoChonMucLuc(this.mucLucDaChon);
+      return;
+    }
     if (suKien.target.matches('[data-chon-loai]')) {
       this.taiNguonMucLuc(suKien.target.value || 'other');
     }
   }
 
   async taiRefDaCo() {
-    const collections = Array.isArray(this.danhSach) ? this.danhSach : [];
-    if (!collections.length) return new Set();
-    const entries = await Promise.all(collections.map((c) => this.model.taiMucLuc(c.id).catch(() => [])));
+    // Chỉ lọc trùng các thẻ đã tồn tại trong CHÍNH collection đang mở,
+    // để cùng một nguồn dữ liệu vẫn có thể thêm vào các collection khác nhau.
     const set = new Set();
-    entries.flat().forEach((e) => {
-      const k = String(e?.kind || '').trim();
-      const r = String(e?.ref_id || '').trim();
-      if (k && r) set.add(`${k}::${r}`);
-    });
+    const entries = Array.isArray(this.mucLucCache) ? this.mucLucCache : [];
+    for (const entry of entries) {
+      const kind = String(entry?.kind || '').trim();
+      const refId = String(entry?.ref_id || '').trim();
+      if (kind && refId) {
+        set.add(`${kind}::${refId}`);
+      }
+    }
     return set;
   }
 
@@ -399,28 +459,37 @@ export class BoSuuTapHashController {
   }
 
   async themNhieuNguon(itemsNguon, nhan) {
+    if (!this.dangChon?.id) {
+      this.view.hienLoiForm('muc-luc', 'Chưa xác định được collection đang mở.');
+      return;
+    }
     const items = this.taoItemsTuNguon(itemsNguon);
     if (!items.length) {
       this.view.hienLoiForm('muc-luc', 'Không có thẻ hash hợp lệ để thêm.');
       return;
     }
+    const selectedKind = document.getElementById('locKindNguon')?.value || 'batch';
     this.view.datTrangThaiNutNguon(true, 'Đang thêm...', 'Đang thêm...');
     try {
       let created = 0;
       let skipped = 0;
       for (let i = 0; i < items.length; i += 400) {
         const chunk = items.slice(i, i + 400);
-        const kq = await this.model.themMucLucBulk({ items: chunk });
+        const kq = await this.model.themMucLucBulk(this.dangChon.id, { items: chunk });
         created += Number(kq?.created || 0);
         skipped += Number(kq?.skipped || 0);
       }
       this.view.hienLoiForm('muc-luc', '');
-      this.view.datTrangThaiNutNguon(false, 'Thêm đã chọn', 'Thêm tất cả');
-      const meta = document.getElementById('nguonMucLucMeta');
-      if (meta) meta.textContent = `Đã thêm ${created} thẻ (${nhan}), bỏ qua ${skipped} thẻ trùng/không hợp lệ.`;
-      await this.taiDanhSach();
+      this.canTaiLaiDanhSach = true;
       await this.taiChiTiet();
-      this.taiNguonMucLuc(document.getElementById('loaiMucLuc')?.value || 'batch');
+      const kindSelect = document.getElementById('locKindNguon');
+      if (kindSelect) kindSelect.value = selectedKind;
+      await this.taiNguonMucLuc(selectedKind);
+      const meta = document.getElementById('nguonMucLucMeta');
+      if (meta) {
+        meta.textContent = `Đã thêm ${created} thẻ (${nhan}), bỏ qua ${skipped} thẻ trùng/không hợp lệ.`;
+      }
+      toast(`Đã thêm ${created} thẻ hash vào "${this.dangChon.name || 'collection'}".`, { variant: 'success' });
     } catch (loi) {
       this.view.hienLoiForm('muc-luc', loi.message);
       this.view.datTrangThaiNutNguon(false, 'Thêm đã chọn', 'Thêm tất cả');
@@ -456,11 +525,12 @@ export class BoSuuTapHashController {
         await this.model.suaMucLuc(id, body);
         window.dispatchEvent(new CustomEvent('thong-bao-cap-nhat'));
       } else {
-        await this.model.themMucLucAuto(body);
+        await this.model.themMucLuc(this.dangChon.id, body);
       }
+      this.canTaiLaiDanhSach = true;
       this.view.huySuaMucLuc();
-      await this.taiDanhSach();
       await this.taiChiTiet();
+      await this.taiNguonMucLuc(document.getElementById('locKindNguon')?.value || 'batch');
     } catch (loi) {
       this.view.hienLoiForm('muc-luc', loi.message);
     } finally {
@@ -486,6 +556,29 @@ export class BoSuuTapHashController {
     }
   }
 
+  async xoaNhieuCollection() {
+    const ids = Array.from(this.collectionDaChon);
+    if (!ids.length) return;
+    const dongY = await xacNhanNguyHiem({
+      title: `Xóa ${ids.length} collection đã chọn?`,
+      message: 'Toàn bộ thẻ hash bên trong các collection này cũng bị xóa khỏi giao diện và PostgreSQL. Bằng chứng gốc không bị ảnh hưởng.',
+      confirmText: `Xóa ${ids.length} collection`,
+    });
+    if (!dongY) return;
+
+    try {
+      const kq = await this.model.xoaNhieuCollection(ids);
+      ids.forEach((id) => this.collectionDaChon.delete(id));
+      if (this.dangChon && ids.includes(Number(this.dangChon.id))) {
+        this.dongChiTiet();
+      }
+      await this.taiDanhSach();
+      toast(`Đã xóa ${Number(kq?.deleted ?? ids.length)} collection.`, { variant: 'success' });
+    } catch (loi) {
+      baoLoi(loi, 'Không xóa được các collection đã chọn');
+    }
+  }
+
   async xoaMucLuc(id) {
     if (!id) return;
     const dongY = await xacNhanNguyHiem({
@@ -502,6 +595,27 @@ export class BoSuuTapHashController {
       toast('Đã gỡ thẻ hash khỏi collection.', { variant: 'success' });
     } catch (loi) {
       baoLoi(loi, 'Không xóa được thẻ hash');
+    }
+  }
+
+  async xoaNhieuMucLuc() {
+    const ids = Array.from(this.mucLucDaChon);
+    if (!ids.length) return;
+    const dongY = await xacNhanNguyHiem({
+      title: `Xóa ${ids.length} thẻ hash khỏi collection?`,
+      message: 'Các thẻ hash chỉ bị gỡ khỏi collection này; bản ghi gốc trên chain vẫn giữ nguyên.',
+      confirmText: `Xóa ${ids.length} thẻ hash`,
+    });
+    if (!dongY) return;
+
+    try {
+      const kq = await this.model.xoaNhieuMucLuc(ids);
+      ids.forEach((id) => this.mucLucDaChon.delete(id));
+      this.canTaiLaiDanhSach = true;
+      await this.taiChiTiet();
+      toast(`Đã gỡ ${Number(kq?.deleted ?? ids.length)} thẻ hash khỏi collection.`, { variant: 'success' });
+    } catch (loi) {
+      baoLoi(loi, 'Không xóa được các thẻ hash đã chọn');
     }
   }
 

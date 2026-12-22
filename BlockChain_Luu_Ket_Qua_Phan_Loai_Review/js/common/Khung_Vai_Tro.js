@@ -2,6 +2,7 @@
 // Hỗ trợ sidebar thu gọn giống Khung_Giao_Dien.
 
 import { bieuTuong } from './Bieu_Tuong.js';
+import { khoiTaoBoPhieuNoiBo } from './Bo_Phieu_Noi_Bo.js';
 import { taoNutQuayLaiSidebar, ganDieuHuongQuayLaiVaCanNutMoRong, khoiTaoCanhBaoTamper, taoKhungSkeleton } from './Hieu_Ung.js';
 
 export const VAI_TRO = {
@@ -149,4 +150,5 @@ export function dungKhungVaiTro({ vaiTro, active, tieuDe, moTa }) {
   ganSidebar();
   ganDieuHuongQuayLaiVaCanNutMoRong('.nav > .nav-link:last-of-type', '../../Trang_Chinh.html');
   khoiTaoCanhBaoTamper('../../Xac_Minh.html');
+  khoiTaoBoPhieuNoiBo();
 }

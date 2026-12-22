@@ -3,6 +3,8 @@
 import { XacMinhModel } from '../model/Xac_Minh_Model.js';
 import { XacMinhView } from '../view/Xac_Minh_View.js';
 import { xacNhan, baoLoi, toast } from '../common/Hop_Thoai.js';
+import { api } from '../common/Goi_API.js';
+import { moDeXuatBoPhieu } from '../common/Bo_Phieu_Noi_Bo.js';
 
 export class XacMinhController {
   constructor() {
@@ -136,6 +138,13 @@ export class XacMinhController {
       return;
     }
 
+    if (phanTu.dataset.hanhDong === 'sua-merkle') {
+      const mode = phanTu.dataset.mode === 'reseal' ? 'reseal' : 'restore';
+      const batchId = phanTu.dataset.batch || document.getElementById('maLo')?.value.trim() || '';
+      await this.xuLyDutGayMerkle(batchId, mode, phanTu);
+      return;
+    }
+
     if (phanTu.dataset.hanhDong === 'nhay-diem-gay') {
       const batch = phanTu.dataset.batch || '';
       const review = phanTu.dataset.review || '';
@@ -179,13 +188,28 @@ export class XacMinhController {
   async xuLyDutGay(mode, nut) {
     if (mode === 'reseal_chain') {
       const ok = await xacNhan({
-        title: 'Chấp nhận dữ liệu & Niêm phong lại chuỗi?',
-        message: 'Hệ thống sẽ tính lại SHA-256 tại điểm đứt gãy và nối lại previous_record_hash / record_hash cho toàn bộ các mắt xích phía sau, đồng thời ghi thông báo kiểm toán mới.',
-        confirmText: 'Niêm phong lại chuỗi',
+        title: 'Mở biểu quyết niêm phong lại chuỗi Provenance?',
+        message: 'Hành động chấp nhận dữ liệu mới cần đủ 4/4 thành viên nội bộ (Admin, Owner, Auditor, Verifier) bỏ phiếu trong 120 giây (quy chuẩn 30 phút).',
+        confirmText: 'Mở cuộc bỏ phiếu',
         cancelText: 'Hủy',
         variant: 'warning',
       });
       if (!ok) return;
+      this.view.datTrangThaiNut(nut, true);
+      try {
+        const recId = this.view.tamperInfo?.break_info?.record_id || 'chain';
+        await moDeXuatBoPhieu({
+          action_type: 'provenance_reseal',
+          target_ref: `provenance:${recId}`,
+          title: `Niêm phong lại chuỗi Provenance từ mắt xích #${recId}`,
+          summary: 'Chấp nhận dữ liệu hiện tại trong DB và tính lại SHA-256 từ điểm đứt gãy tới cuối chuỗi.',
+        });
+      } catch (loi) {
+        await baoLoi(loi, 'Không thể mở cuộc bỏ phiếu');
+      } finally {
+        this.view.datTrangThaiNut(nut, false);
+      }
+      return;
     }
 
     this.view.datTrangThaiNut(nut, true);
@@ -194,11 +218,54 @@ export class XacMinhController {
       await this._dongBoSauCapNhatChuoi(kq, false);
       toast(kq?.message || 'Đã cập nhật chuỗi Provenance.', {
         variant: kq?.tampered ? 'warning' : 'success',
-        title: mode === 'reseal_chain' ? 'Đã niêm phong lại chuỗi' : 'Đã khôi phục toàn vẹn',
+        title: 'Đã khôi phục toàn vẹn',
         duration: 5000,
       });
     } catch (loi) {
       await baoLoi(loi, 'Không thể xử lý điểm đứt gãy');
+    } finally {
+      this.view.datTrangThaiNut(nut, false);
+    }
+  }
+
+  async xuLyDutGayMerkle(batchId, mode, nut) {
+    if (!batchId) return;
+    if (mode === 'reseal') {
+      const ok = await xacNhan({
+        title: `Mở biểu quyết niêm phong lại Merkle lô ${batchId}?`,
+        message: 'Cần đủ 4/4 thành viên nội bộ (Admin, Owner, Auditor, Verifier) bỏ phiếu đồng thuận trước khi cập nhật Merkle root mới.',
+        confirmText: 'Mở cuộc bỏ phiếu',
+        cancelText: 'Hủy',
+        variant: 'warning',
+      });
+      if (!ok) return;
+      this.view.datTrangThaiNut(nut, true);
+      try {
+        await moDeXuatBoPhieu({
+          action_type: 'merkle_reseal',
+          target_ref: batchId,
+          title: `Niêm phong lại Cây Merkle lô ${batchId}`,
+          summary: 'Chấp nhận dữ liệu review/AI hiện tại trong lô và tính lại Merkle root v2 + bản chụp mới.',
+        });
+      } catch (loi) {
+        await baoLoi(loi, 'Không thể mở cuộc bỏ phiếu');
+      } finally {
+        this.view.datTrangThaiNut(nut, false);
+      }
+      return;
+    }
+
+    this.view.datTrangThaiNut(nut, true);
+    try {
+      const kq = await api.suaDutGayMerkle(batchId, 'restore');
+      toast(kq?.message || 'Đã khôi phục lô Merkle về bản gốc.', {
+        variant: kq?.merkle_valid ? 'success' : 'warning',
+        duration: 5000,
+      });
+      const reviewId = document.getElementById('maReview')?.value.trim();
+      if (reviewId) await this.xacMinh(batchId, reviewId);
+    } catch (loi) {
+      await baoLoi(loi, 'Không thể khôi phục lô Merkle');
     } finally {
       this.view.datTrangThaiNut(nut, false);
     }
