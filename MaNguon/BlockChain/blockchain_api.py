@@ -973,10 +973,23 @@ def seed_source_dataset_copy(connection):
             return False
         dataset_id = int(dataset[0])
         cursor.execute(
-            "SELECT 1 FROM blockchain_dataset_integrity WHERE dataset_id=%s",
+            "SELECT original_relpath, copy_relpath, expected_sha256 FROM blockchain_dataset_integrity WHERE dataset_id=%s",
             (dataset_id,),
         )
-        if cursor.fetchone():
+        existing_row = cursor.fetchone()
+        if existing_row:
+            orig_rel, copy_rel, exp_sha = existing_row
+            orig_p = _dataset_file_path(orig_rel)
+            copy_p = _dataset_file_path(copy_rel)
+            if str(exp_sha or "").strip() == digest and (not orig_p.is_file() or not copy_p.is_file()):
+                _write_dataset_file(orig_rel, content)
+                _write_dataset_file(copy_rel, content)
+                cursor.execute(
+                    "UPDATE blockchain_dataset_integrity SET integrity_status='intact', last_scanned_at=now() WHERE dataset_id=%s",
+                    (dataset_id,),
+                )
+                connection.commit()
+                return True
             return False
         original_relpath = f"originals/{dataset_id}.csv"
         copy_relpath = f"copies/{dataset_id}.csv"

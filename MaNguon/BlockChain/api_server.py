@@ -450,12 +450,19 @@ class RequestHandler(BaseHTTPRequestHandler):
 
     protocol_version = "HTTP/1.1"
 
-    def log_message(self, format_str, *args):
+    def log_message(self, format, *args):
         # Chỉ in log API hoặc mã lỗi >= 400 để tránh nghẽn I/O console Windows khi nạp hàng chục file tĩnh.
         path_only = (self.path or "").split("?", 1)[0]
         status_arg = str(args[1]) if len(args) > 1 else ""
         if path_only.startswith("/api/") or (status_arg.isdigit() and int(status_arg) >= 400):
-            super().log_message(format_str, *args)
+            super().log_message(format, *args)
+
+    def do_HEAD(self):
+        # Hỗ trợ health-check HEAD / từ Render hoặc UptimeRobot (tránh lỗi 501).
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
 
     def do_GET(self):
         if blockchain_api.handle_request(self, "GET"):
