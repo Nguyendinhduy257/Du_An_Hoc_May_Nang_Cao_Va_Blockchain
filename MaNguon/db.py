@@ -10,9 +10,12 @@ psycopg2 cần thư viện biên dịch nên dễ không có bản cài tương 
 """
 
 import json
+import os
 import queue
+import ssl
 import threading
 import time
+from urllib.parse import parse_qs, unquote, urlsplit
 
 import pg8000.dbapi
 
@@ -88,19 +91,35 @@ def read_env_file(path):
 
 def get_settings():
     """
-    Gộp giá trị mặc định trong config.py với giá trị ghi đè trong .env.
-
-    Ưu tiên .env để người dùng chỉ sửa một chỗ khi đổi cổng hoặc mật khẩu;
-    config.py vẫn có mặc định để chạy được khi thiếu .env.
+    Gộp cấu hình kết nối DB theo thứ tự ưu tiên:
+    1. Biến môi trường `DATABASE_URL` (dùng khi deploy cloud như Neon/Render/HF Spaces).
+    2. Biến môi trường `POSTGRES_*` hoặc file `.env` cục bộ.
+    3. Giá trị mặc định trong `config.py`.
     """
-    env_values = read_env_file(ENV_PATH)
+    database_url = str(os.environ.get("DATABASE_URL") or "").strip()
+    if database_url:
+        parsed = urlsplit(database_url)
+        query = parse_qs(parsed.query)
+        sslmode = str((query.get("sslmode") or [os.environ.get("PGSSLMODE", "")])[0]).strip().lower()
+        use_ssl = sslmode in ("require", "verify-ca", "verify-full", "prefer") or (parsed.hostname not in ("localhost", "127.0.0.1", None))
+        return {
+            "host": parsed.hostname or DB_HOST,
+            "port": int(parsed.port or 5432),
+            "database": unquote(parsed.path.lstrip("/")) or DB_NAME,
+            "user": unquote(parsed.username or DB_USER),
+            "password": unquote(parsed.password or ""),
+            "ssl": use_ssl,
+        }
 
+    env_values = read_env_file(ENV_PATH)
+    sslmode = str(os.environ.get("PGSSLMODE") or env_values.get("PGSSLMODE") or "").strip().lower()
     return {
-        "host": env_values.get("POSTGRES_HOST", DB_HOST),
-        "port": int(env_values.get("POSTGRES_PORT", DB_PORT)),
-        "database": env_values.get("POSTGRES_DB", DB_NAME),
-        "user": env_values.get("POSTGRES_USER", DB_USER),
-        "password": env_values.get("POSTGRES_PASSWORD", DB_PASSWORD),
+        "host": os.environ.get("POSTGRES_HOST") or env_values.get("POSTGRES_HOST", DB_HOST),
+        "port": int(os.environ.get("POSTGRES_PORT") or env_values.get("POSTGRES_PORT", DB_PORT)),
+        "database": os.environ.get("POSTGRES_DB") or env_values.get("POSTGRES_DB", DB_NAME),
+        "user": os.environ.get("POSTGRES_USER") or env_values.get("POSTGRES_USER", DB_USER),
+        "password": os.environ.get("POSTGRES_PASSWORD") or env_values.get("POSTGRES_PASSWORD", DB_PASSWORD),
+        "ssl": sslmode in ("require", "verify-ca", "verify-full"),
     }
 
 
@@ -110,6 +129,7 @@ def _pool_key(settings, socket_timeout):
         settings["port"],
         settings["database"],
         settings["user"],
+        bool(settings.get("ssl", False)),
         socket_timeout,
     )
 
@@ -214,14 +234,17 @@ def connect(timeout=None):
     last_error = None
     for attempt in range(1, DB_CONNECT_ATTEMPTS + 1):
         try:
-            raw_conn = pg8000.dbapi.connect(
-                user=settings["user"],
-                password=settings["password"],
-                host=settings["host"],
-                port=settings["port"],
-                database=settings["database"],
-                timeout=socket_timeout,
-            )
+            connect_kwargs = {
+                "user": settings["user"],
+                "password": settings["password"],
+                "host": settings["host"],
+                "port": settings["port"],
+                "database": settings["database"],
+                "timeout": socket_timeout,
+            }
+            if settings.get("ssl"):
+                connect_kwargs["ssl_context"] = ssl.create_default_context()
+            raw_conn = pg8000.dbapi.connect(**connect_kwargs)
             return _PooledConnection(raw_conn, pool)
         except Exception as error:  # pg8000 ném nhiều loại lỗi khác nhau
             last_error = error

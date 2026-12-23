@@ -8,6 +8,7 @@ nhờ vậy sửa một chỗ là cả pipeline đổi theo.
 File này không chạy trực tiếp.
 """
 
+import os
 from pathlib import Path
 
 # Gốc dự án, suy ra từ vị trí file này (MaNguon/config.py lên một cấp) để mở
@@ -117,8 +118,8 @@ MODEL_PATH = MODELS_DIR / "baseline_lr_tfidf.pkl"
 # --- API dự đoán -------------------------------------------------------------
 # Chỉ nghe trên 127.0.0.1 (localhost) nên máy khác trong mạng không vào được.
 # Đây là demo không có xác thực, mở 0.0.0.0 là rủi ro không cần thiết.
-API_HOST = "127.0.0.1"
-API_PORT = 8000
+API_HOST = os.environ.get("HOST") or os.environ.get("API_HOST") or "127.0.0.1"
+API_PORT = int(os.environ.get("PORT") or os.environ.get("API_PORT") or 8000)
 
 # Chặn câu nhập tay quá dài làm chậm server.
 MAX_INPUT_CHARS = 5000
