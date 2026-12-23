@@ -835,8 +835,37 @@ def prepare_database():
                 cleanup_old_uploads(connection)
             model_run = db.get_latest_model_run(connection)
             if model_run is None:
-                print("[DB] Bảng model_runs trống. Hãy chạy: python MaNguon\\load_db.py")
-                return None
+                # Tự động khởi tạo 1 dòng model_runs từ baseline_metrics.json cho DB cloud mới tinh (Neon/Render).
+                metrics_path = MODEL_PATH.parent.parent / "KetQuaChay" / "baseline_metrics.json"
+                metrics_data = {}
+                if metrics_path.is_file():
+                    try:
+                        metrics_data = json.loads(metrics_path.read_text(encoding="utf-8"))
+                    except Exception:
+                        metrics_data = {}
+                threshold = float(
+                    (metrics_data.get("validation") or {}).get("best_threshold")
+                    or (metrics_data.get("test") or {}).get("threshold")
+                    or 0.41
+                )
+                cur = connection.cursor()
+                try:
+                    cur.execute(
+                        """INSERT INTO model_runs(model_name, threshold, metrics, config)
+                           VALUES (%s, %s, %s::jsonb, %s::jsonb) RETURNING id""",
+                        (
+                            "baseline_lr_tfidf",
+                            threshold,
+                            json.dumps(metrics_data.get("test") or {}, ensure_ascii=False),
+                            json.dumps(metrics_data.get("config") or {}, ensure_ascii=False),
+                        ),
+                    )
+                    model_run_id = int(cur.fetchone()[0])
+                    connection.commit()
+                finally:
+                    cur.close()
+                print(f"[DB] Đã tự khởi tạo model_run id={model_run_id} cho DB mới.")
+                return model_run_id
             print(f"[DB] Dùng lần chạy model id={model_run['id']}")
             return model_run["id"]
         finally:
