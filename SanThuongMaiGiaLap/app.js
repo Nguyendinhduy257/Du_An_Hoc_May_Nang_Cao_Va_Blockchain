@@ -633,7 +633,7 @@
           <span class="review-shop-ref">tại <b>${esc(shopName)}</b> · ${esc(productName)}</span>
         </div>
 
-        <p class="review-card__content">${esc(r.content)}</p>
+        <p class="review-card__content${r.content && r.content.trim() ? '' : ' is-empty'}">${r.content && r.content.trim() ? esc(r.content) : 'Chỉ đánh giá số sao (không để lại nội dung).'}</p>
 
         ${(r.ml_reasons || []).length ? `
           <div class="review-ml-reasons">🤖 Phân tích ML: ${esc(r.ml_reasons.join(' · '))}</div>
@@ -987,7 +987,7 @@
                   : esc(rv.product_name)}
               </span>
             </div>
-            <p class="review-card__content">${esc(rv.content)}</p>
+            <p class="review-card__content${rv.content && rv.content.trim() ? '' : ' is-empty'}">${rv.content && rv.content.trim() ? esc(rv.content) : 'Chỉ đánh giá số sao (không để lại nội dung).'}</p>
             <div class="review-card__foot">
               <small class="review-card__meta-chain">
                 <span>Review #${rv.id} · ${esc(fmtDate(rv.registered_at))}</span>

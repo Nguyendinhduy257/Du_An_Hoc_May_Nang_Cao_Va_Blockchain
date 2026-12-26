@@ -94,7 +94,9 @@
 
 .review-card__rating-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;font-size:11.5px}
 .review-shop-ref{color:#6a7a70}
-.review-card__content{font-size:13px;line-height:1.6;color:#273830;margin:8px 0}
+.review-card__content{font-size:13px;line-height:1.6;color:#273830;margin:8px 0;text-align:center;align-content:center;min-height:2.2em}
+.review-card__content.is-empty{color:var(--muted);font-style:italic}
+#review-content{height:auto;min-height:124px;padding:14px 16px;text-align:center;align-content:center;resize:vertical}
 .review-ml-reasons{font-size:11px;color:#476354;background:#f3f8f5;border-left:3px solid var(--green);padding:6px 10px;border-radius:0 5px 5px 0;margin:6px 0}
 .review-card__foot{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:6px}
 .review-card__actions{display:flex;gap:8px;align-items:center}
@@ -228,7 +230,14 @@
 :root[data-theme="dark"] .topbar,:root[data-theme="dark"] .product-card,:root[data-theme="dark"] .account-menu,:root[data-theme="dark"] .pagination-unified,:root[data-theme="dark"] .pg-step,:root[data-theme="dark"] .pg-size-box,:root[data-theme="dark"] .pg-jump-form,:root[data-theme="dark"] .account-button{background:#16201b;border-color:var(--line);color:var(--ink)}
 :root[data-theme="dark"] .hero,:root[data-theme="dark"] .pg-cluster--nav{background:#121c17}
 :root[data-theme="dark"] .hero h1,:root[data-theme="dark"] .page-head h1,:root[data-theme="dark"] .admin-head h1,:root[data-theme="dark"] .review-card__content{color:var(--ink)}
+:root[data-theme="dark"] .review-card__content.is-empty{color:var(--muted)}
 :root[data-theme="dark"] .art-board,:root[data-theme="dark"] .review-ml-reasons,:root[data-theme="dark"] .wallet-chip{background:#1b2822;border-color:var(--line);color:var(--ink)}
+:root[data-theme="dark"] .art-top,:root[data-theme="dark"] .art-foot{border-color:var(--line);color:#9eb3a8}
+:root[data-theme="dark"] .art-foot code{color:#a7f3d0}
+:root[data-theme="dark"] .art-review p{color:#e6f2ec}
+:root[data-theme="dark"] .art-product{color:#9eb3a8}
+:root[data-theme="dark"] .art-product b{color:#86efac}
+:root[data-theme="dark"] .hero-intro{color:#a9bcb2}
 :root[data-theme="dark"] .bc-verify-badge{background:rgba(46,168,126,.15);border-color:rgba(46,168,126,.4);color:#86efac}
 :root[data-theme="dark"] .bc-verify-badge:hover{background:rgba(46,168,126,.28);border-color:#5eead4;color:#ecfdf5}
 :root[data-theme="dark"] .bc-tamper-banner{background:rgba(127,29,29,.32);border-color:rgba(248,113,113,.45);color:#fecaca}

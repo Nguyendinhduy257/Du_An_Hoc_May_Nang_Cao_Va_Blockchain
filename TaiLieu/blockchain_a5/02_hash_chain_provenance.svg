@@ -1,0 +1,140 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="700" viewBox="0 0 1240 700">
+
+  <defs>
+    <filter id="cardShadow" x="-4%" y="-5%" width="108%" height="114%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+    <filter id="softShadow" x="-4%" y="-6%" width="108%" height="118%">
+      <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#0F172A" flood-opacity="0.05"/>
+    </filter>
+    <marker id="arr-slate" viewBox="0 0 12 12" refX="10.5" refY="6" markerWidth="8.5" markerHeight="8.5" orient="auto">
+      <path d="M 1 1.2 L 10.8 6 L 1 10.8 z" fill="#475569"/>
+    </marker>
+    <marker id="arr-indigo" viewBox="0 0 12 12" refX="10.5" refY="6" markerWidth="8.5" markerHeight="8.5" orient="auto">
+      <path d="M 1 1.2 L 10.8 6 L 1 10.8 z" fill="#4338CA"/>
+    </marker>
+    <marker id="arr-teal" viewBox="0 0 12 12" refX="10.5" refY="6" markerWidth="8.5" markerHeight="8.5" orient="auto">
+      <path d="M 1 1.2 L 10.8 6 L 1 10.8 z" fill="#0F766E"/>
+    </marker>
+    <marker id="arr-amber" viewBox="0 0 12 12" refX="10.5" refY="6" markerWidth="8.5" markerHeight="8.5" orient="auto">
+      <path d="M 1 1.2 L 10.8 6 L 1 10.8 z" fill="#B45309"/>
+    </marker>
+    <marker id="arr-rose" viewBox="0 0 12 12" refX="10.5" refY="6" markerWidth="8.5" markerHeight="8.5" orient="auto">
+      <path d="M 1 1.2 L 10.8 6 L 1 10.8 z" fill="#BE123C"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1240" height="700" fill="#FFFFFF"/>
+  <!-- Header -->
+  <rect x="0" y="0" width="1240" height="82" fill="#F8FAFC"/>
+  <line x1="0" y1="82" x2="1240" y2="82" stroke="#E2E8F0" stroke-width="1.5"/>
+  <rect x="28" y="16" width="215" height="24" rx="12" fill="#EEF2FF" stroke="#C7D2FE" stroke-width="1.2"/>
+  <text x="135.5" y="32" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11" font-weight="700" fill="#4338CA" letter-spacing="0.4">MỤC 2 • LỚP 1 — HASH-CHAIN</text>
+  <text x="257" y="34" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="19" font-weight="700" fill="#0F172A">Chuỗi Mắt xích Sự kiện (marketplace_provenance)</text>
+  <text x="28" y="64" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="13" fill="#334155">Mọi thao tác trên review đều đóng JSON 6 trường rồi móc nối vào record_hash liền trước — sửa 1 mắt xích là đứt cả chuỗi</text>
+
+  <!-- Body -->
+  
+  
+  <rect x="28" y="146" width="352" height="224" rx="14" fill="#FFFFFF" stroke="#99F6E4" stroke-width="1.8" filter="url(#cardShadow)"/>
+  <rect x="28" y="146" width="352" height="38" rx="14" fill="#0F766E"/>
+  <rect x="28" y="170" width="352" height="14" fill="#0F766E"/>
+  <text x="46" y="171" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">#1 • GENESIS</text>
+  <text x="362" y="171" text-anchor="end" font-family="'Consolas', 'Courier New', monospace" font-size="11.5" font-weight="700" fill="#FFFFFF">csv_import</text>
+
+  <!-- JSON 6 fields box -->
+  <rect x="44" y="196" width="320" height="106" rx="9" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="56" y="216" font-family="'Consolas', 'Courier New', monospace" font-size="11.2" fill="#334155">review_id: 42  •  event_id: 101</text>
+  <text x="56" y="236" font-family="'Consolas', 'Courier New', monospace" font-size="11.2" fill="#334155">content_hash: 5eadc89b…2475</text>
+  <text x="56" y="256" font-family="'Consolas', 'Courier New', monospace" font-size="11.2" fill="#334155">occurred_at:  2026-12-21T08:…</text>
+  <text x="56" y="276" font-family="'Consolas', 'Courier New', monospace" font-size="11.2" fill="#0F766E" font-weight="700">prev_hash:    null (dòng gốc)</text>
+  <text x="56" y="294" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="10.2" fill="#64748B">JSON 6 trường • sort_keys=True</text>
+
+  <!-- Record hash bar -->
+  <rect x="44" y="314" width="320" height="42" rx="9" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1.3"/>
+  <text x="56" y="331" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="10.3" font-weight="700" fill="#0F766E">RECORD_HASH = SHA-256(payload_text)</text>
+  <text x="56" y="348" font-family="'Consolas', 'Courier New', monospace" font-size="12" font-weight="700" fill="#0F172A">4686b8c5e48a…bbc1e0b522</text>
+  <rect x="444" y="146" width="352" height="224" rx="14" fill="#FFFFFF" stroke="#C7D2FE" stroke-width="1.8" filter="url(#cardShadow)"/>
+  <rect x="444" y="146" width="352" height="38" rx="14" fill="#4338CA"/>
+  <rect x="444" y="170" width="352" height="14" fill="#4338CA"/>
+  <text x="462" y="171" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">#2 • AI CHẤM</text>
+  <text x="778" y="171" text-anchor="end" font-family="'Consolas', 'Courier New', monospace" font-size="11.5" font-weight="700" fill="#FFFFFF">ml_scored</text>
+
+  <!-- JSON 6 fields box -->
+  <rect x="460" y="196" width="320" height="106" rx="9" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="472" y="216" font-family="'Consolas', 'Courier New', monospace" font-size="11.2" fill="#334155">review_id: 42  •  event_id: 102</text>
+  <text x="472" y="236" font-family="'Consolas', 'Courier New', monospace" font-size="11.2" fill="#334155">content_hash: 5eadc89b…2475</text>
+  <text x="472" y="256" font-family="'Consolas', 'Courier New', monospace" font-size="11.2" fill="#334155">occurred_at:  2026-12-21T08:…</text>
+  <text x="472" y="276" font-family="'Consolas', 'Courier New', monospace" font-size="11.2" fill="#4338CA" font-weight="700">prev_hash:    4686b8c5…e0b522</text>
+  <text x="472" y="294" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="10.2" fill="#64748B">JSON 6 trường • sort_keys=True</text>
+
+  <!-- Record hash bar -->
+  <rect x="460" y="314" width="320" height="42" rx="9" fill="#EEF2FF" stroke="#C7D2FE" stroke-width="1.3"/>
+  <text x="472" y="331" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="10.3" font-weight="700" fill="#4338CA">RECORD_HASH = SHA-256(payload_text)</text>
+  <text x="472" y="348" font-family="'Consolas', 'Courier New', monospace" font-size="12" font-weight="700" fill="#0F172A">7b41e750e82f…b4ecac0690</text>
+  <rect x="860" y="146" width="352" height="224" rx="14" fill="#FFFFFF" stroke="#BAE6FD" stroke-width="1.8" filter="url(#cardShadow)"/>
+  <rect x="860" y="146" width="352" height="38" rx="14" fill="#0369A1"/>
+  <rect x="860" y="170" width="352" height="14" fill="#0369A1"/>
+  <text x="878" y="171" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="13" font-weight="700" fill="#FFFFFF">#3 • DUYỆT TAG</text>
+  <text x="1194" y="171" text-anchor="end" font-family="'Consolas', 'Courier New', monospace" font-size="11.5" font-weight="700" fill="#FFFFFF">admin_approve</text>
+
+  <!-- JSON 6 fields box -->
+  <rect x="876" y="196" width="320" height="106" rx="9" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="888" y="216" font-family="'Consolas', 'Courier New', monospace" font-size="11.2" fill="#334155">review_id: 42  •  event_id: 103</text>
+  <text x="888" y="236" font-family="'Consolas', 'Courier New', monospace" font-size="11.2" fill="#334155">content_hash: 5eadc89b…2475</text>
+  <text x="888" y="256" font-family="'Consolas', 'Courier New', monospace" font-size="11.2" fill="#334155">occurred_at:  2026-12-21T08:…</text>
+  <text x="888" y="276" font-family="'Consolas', 'Courier New', monospace" font-size="11.2" fill="#0369A1" font-weight="700">prev_hash:    7b41e750…ac0690</text>
+  <text x="888" y="294" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="10.2" fill="#64748B">JSON 6 trường • sort_keys=True</text>
+
+  <!-- Record hash bar -->
+  <rect x="876" y="314" width="320" height="42" rx="9" fill="#F0F9FF" stroke="#BAE6FD" stroke-width="1.3"/>
+  <text x="888" y="331" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="10.3" font-weight="700" fill="#0369A1">RECORD_HASH = SHA-256(payload_text)</text>
+  <text x="888" y="348" font-family="'Consolas', 'Courier New', monospace" font-size="12" font-weight="700" fill="#0F172A">3ae49d0b9871…5cc1c886a6</text>
+  
+  <path d="M 364 335 L 412 335 L 412 271 L 458 271" fill="none" stroke="#4338CA" stroke-width="2.4" marker-end="url(#arr-indigo)"/>
+  <rect x="381" y="290" width="62" height="24" rx="12.0" fill="#EEF2FF" stroke="#C7D2FE" stroke-width="1.1"/><text x="412.0" y="305.7" text-anchor="middle" font-family="'Consolas', 'Courier New', monospace" font-size="10.5" font-weight="700" fill="#4338CA">prev =</text>
+  <path d="M 780 335 L 828 335 L 828 271 L 874 271" fill="none" stroke="#0369A1" stroke-width="2.4" marker-end="url(#arr-slate)"/>
+  <rect x="797" y="290" width="62" height="24" rx="12.0" fill="#F0F9FF" stroke="#BAE6FD" stroke-width="1.1"/><text x="828.0" y="305.7" text-anchor="middle" font-family="'Consolas', 'Courier New', monospace" font-size="10.5" font-weight="700" fill="#0369A1">prev =</text>
+
+  <!-- Top lock badge -->
+  <rect x="28" y="104" width="344" height="28" rx="14.0" fill="#FFFBEB" stroke="#FDE68A" stroke-width="1.1"/><text x="200.0" y="121.9" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11.2" font-weight="700" fill="#92400E">Khóa PROVENANCE_LOCK chống 2 luồng đứt xích</text>
+  <rect x="388" y="104" width="326" height="28" rx="14.0" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.1"/><text x="551.0" y="121.9" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11.2" font-weight="600" fill="#334155">Bước 1: ghi marketplace_review_events</text>
+  <rect x="730" y="104" width="482" height="28" rx="14.0" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.1"/><text x="971.0" y="121.9" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11.2" font-weight="600" fill="#334155">Bước 2: đọc record_hash cuối → băm SHA-256 → ghi marketplace_provenance</text>
+
+  <!-- Bottom detection panel -->
+  <rect x="28" y="404" width="1184" height="240" rx="14" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" filter="url(#cardShadow)"/>
+  <rect x="52" y="420" width="322" height="28" rx="8" fill="#0F172A"/>
+  <text x="213" y="439" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF">3 LUẬT BẮT GÃY XÍCH (_inspect_registry_break)</text>
+  <rect x="390" y="420" width="178" height="28" rx="14.0" fill="#EEF2FF" stroke="#C7D2FE" stroke-width="1.1"/><text x="479.0" y="437.9" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11" font-weight="700" fill="#4338CA">Cache TTL = 20.0 giây</text>
+  <text x="584" y="439" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12.2" fill="#334155">Duyệt từng mắt xích theo thứ tự; vi phạm luật nào → báo ngay điểm gãy đầu tiên.</text>
+  
+  <rect x="52" y="462" width="356" height="160" rx="12" fill="#FFFFFF" stroke="#FECDD3" stroke-width="1.5"/>
+  <rect x="66" y="476" width="328" height="28" rx="7" fill="#FFF1F2" stroke="#FECDD3" stroke-width="1"/>
+  <text x="230" y="495" text-anchor="middle" font-family="'Consolas', 'Courier New', monospace" font-size="11.6" font-weight="700" fill="#9F1239">1. payload_hash_mismatch</text>
+  <text x="230" y="524" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#0F172A">Sửa chữ trong payload_text</text>
+  <rect x="66" y="536" width="328" height="34" rx="7" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="230" y="558" text-anchor="middle" font-family="'Consolas', 'Courier New', monospace" font-size="11.3" font-weight="700" fill="#BE123C">SHA-256(payload_text) ≠ record_hash</text>
+  <text x="230" y="592" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11.2" fill="#334155">Ví dụ: demo gắn [TAMPERED_DEMO]</text>
+  <text x="230" y="608" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11.2" fill="#334155">→ bắt ngay tại mắt xích đầu tiên bị lệch.</text>
+  <rect x="444" y="462" width="356" height="160" rx="12" fill="#FFFFFF" stroke="#FDE68A" stroke-width="1.5"/>
+  <rect x="458" y="476" width="328" height="28" rx="7" fill="#FFFBEB" stroke="#FDE68A" stroke-width="1"/>
+  <text x="622" y="495" text-anchor="middle" font-family="'Consolas', 'Courier New', monospace" font-size="11.6" font-weight="700" fill="#92400E">2. unexpected_genesis_previous</text>
+  <text x="622" y="524" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#0F172A">Dòng gốc bất thường</text>
+  <rect x="458" y="536" width="328" height="34" rx="7" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="622" y="558" text-anchor="middle" font-family="'Consolas', 'Courier New', monospace" font-size="11.3" font-weight="700" fill="#B45309">csv_import  nhưng  prev_hash ≠ null</text>
+  <text x="622" y="592" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11.2" fill="#334155">Dòng khởi tạo không được phép trỏ ngược</text>
+  <text x="622" y="608" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11.2" fill="#334155">về một mắt xích trước đó.</text>
+  <rect x="836" y="462" width="356" height="160" rx="12" fill="#FFFFFF" stroke="#FECDD3" stroke-width="1.5"/>
+  <rect x="850" y="476" width="328" height="28" rx="7" fill="#FFF1F2" stroke="#FECDD3" stroke-width="1"/>
+  <text x="1014" y="495" text-anchor="middle" font-family="'Consolas', 'Courier New', monospace" font-size="11.6" font-weight="700" fill="#9F1239">3. previous_hash_mismatch</text>
+  <text x="1014" y="524" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#0F172A">Đứt liên kết giữa 2 dòng</text>
+  <rect x="850" y="536" width="328" height="34" rx="7" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="1014" y="558" text-anchor="middle" font-family="'Consolas', 'Courier New', monospace" font-size="10.6" font-weight="700" fill="#BE123C">block[i].prev_hash ≠ block[i−1].record_hash</text>
+  <text x="1014" y="592" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11.2" fill="#334155">Xóa dòng giữa, đổi thứ tự hoặc sửa hash cũ</text>
+  <text x="1014" y="608" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11.2" fill="#334155">sẽ làm mắt xích kế sau bị gãy.</text>
+
+
+  <!-- Footer -->
+  <line x1="28" y1="662" x2="1212" y2="662" stroke="#E2E8F0" stroke-width="1.2"/>
+  <text x="28" y="684" font-family="'Consolas', 'Courier New', monospace" font-size="10.8" fill="#64748B">Ref: marketplace_schema.sql:102,114 • marketplace.py:46,343-380 • blockchain_api.py:1085,1095-1201 (hash minh họa tính thật)</text>
+  <text x="1212" y="684" text-anchor="end" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="10.8" font-weight="600" fill="#64748B">Cẩm nang A5 • Blockchain</text>
+</svg>

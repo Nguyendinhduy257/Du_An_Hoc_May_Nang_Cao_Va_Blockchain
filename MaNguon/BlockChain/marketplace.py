@@ -875,7 +875,7 @@ def _predict_batch_items(items, seen_hashes):
         english_text = content
         used_translation = False
         trans_similarity = None
-        if source == "user" and TRANSLATE_ENABLED:
+        if source == "user" and content and TRANSLATE_ENABLED:
             try:
                 tr = translate_to_english(content)
                 if tr.get("translated_text"):
@@ -2767,9 +2767,7 @@ def _route(connection, cursor, handler, method, path, query, body):
             return err
         order_item_id = int(body.get("order_item_id", 0))
         rating = max(1, min(5, int(body.get("rating", 5))))
-        content = " ".join(str(body.get("content", "")).split())
-        if len(content) < 4:
-            return 400, {"error": "Nội dung review cần ít nhất 4 ký tự."}
+        content = " ".join(str(body.get("content", "")).split())[:5000]
         cursor.execute(
             """SELECT oi.product_id, o.buyer_id, o.status, p.name, p.shop_name
                FROM marketplace_order_items oi

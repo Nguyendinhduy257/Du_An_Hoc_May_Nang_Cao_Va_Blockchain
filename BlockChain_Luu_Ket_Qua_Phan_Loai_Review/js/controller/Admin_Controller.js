@@ -1450,7 +1450,7 @@ export class AdminController {
               <div><span>Shop Identity Hash:</span><code>${esc(sp.shop_hash || '—')}</code></div>
             </div>
             ${sp.product_id ? `
-              <button class="btn" style="margin-top:10px" type="button" data-action="inspect-product" data-product-id="${sp.product_id}">
+              <button class="btn" type="button" data-action="inspect-product" data-product-id="${sp.product_id}">
                 Xem các bài review gắn cho sản phẩm này →
               </button>
             ` : ''}
@@ -1466,7 +1466,7 @@ export class AdminController {
                 <div><span>Identity SHA-256:</span><code>${esc(cust.user.identity_hash)}</code></div>
                 <div><span>Thống kê uy tín:</span><span><b>${cust.stats.approved_useful_count}</b> hữu ích · <b>${cust.stats.approved_flagged_count}</b> bị gắn cờ</span></div>
               </div>
-              <button class="btn" style="margin-top:10px" type="button" data-action="inspect-user" data-user-id="${cust.user.id}">
+              <button class="btn" type="button" data-action="inspect-user" data-user-id="${cust.user.id}">
                 Mở toàn bộ lịch sử tài khoản ${esc(cust.user.display_name)} →
               </button>
             ` : '<p class="admin-empty">Không có thông tin định danh người dùng.</p>'}

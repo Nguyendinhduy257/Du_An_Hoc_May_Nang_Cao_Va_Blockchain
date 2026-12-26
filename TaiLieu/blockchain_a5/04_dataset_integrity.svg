@@ -1,0 +1,148 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="700" viewBox="0 0 1240 700">
+
+  <defs>
+    <filter id="cardShadow" x="-4%" y="-5%" width="108%" height="114%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+    <filter id="softShadow" x="-4%" y="-6%" width="108%" height="118%">
+      <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#0F172A" flood-opacity="0.05"/>
+    </filter>
+    <marker id="arr-slate" viewBox="0 0 12 12" refX="10.5" refY="6" markerWidth="8.5" markerHeight="8.5" orient="auto">
+      <path d="M 1 1.2 L 10.8 6 L 1 10.8 z" fill="#475569"/>
+    </marker>
+    <marker id="arr-indigo" viewBox="0 0 12 12" refX="10.5" refY="6" markerWidth="8.5" markerHeight="8.5" orient="auto">
+      <path d="M 1 1.2 L 10.8 6 L 1 10.8 z" fill="#4338CA"/>
+    </marker>
+    <marker id="arr-teal" viewBox="0 0 12 12" refX="10.5" refY="6" markerWidth="8.5" markerHeight="8.5" orient="auto">
+      <path d="M 1 1.2 L 10.8 6 L 1 10.8 z" fill="#0F766E"/>
+    </marker>
+    <marker id="arr-amber" viewBox="0 0 12 12" refX="10.5" refY="6" markerWidth="8.5" markerHeight="8.5" orient="auto">
+      <path d="M 1 1.2 L 10.8 6 L 1 10.8 z" fill="#B45309"/>
+    </marker>
+    <marker id="arr-rose" viewBox="0 0 12 12" refX="10.5" refY="6" markerWidth="8.5" markerHeight="8.5" orient="auto">
+      <path d="M 1 1.2 L 10.8 6 L 1 10.8 z" fill="#BE123C"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1240" height="700" fill="#FFFFFF"/>
+  <!-- Header -->
+  <rect x="0" y="0" width="1240" height="82" fill="#F8FAFC"/>
+  <line x1="0" y1="82" x2="1240" y2="82" stroke="#E2E8F0" stroke-width="1.5"/>
+  <rect x="28" y="16" width="229" height="24" rx="12" fill="#EEF2FF" stroke="#C7D2FE" stroke-width="1.2"/>
+  <text x="142.5" y="32" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11" font-weight="700" fill="#4338CA" letter-spacing="0.4">MỤC 2 • LỚP 3 — TOÀN VẸN CSV</text>
+  <text x="271" y="34" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="19" font-weight="700" fill="#0F172A">Khóa Toàn vẹn File CSV &amp; 7 Trạng thái Đối chiếu</text>
+  <text x="28" y="64" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="13" fill="#334155">Lưu song song bản gốc/copy, tự quét nền mỗi 5 phút (300s), hỗ trợ so lệch từng ô, khôi phục copy và chốt version giữ lịch sử gốc</text>
+
+  <!-- Body -->
+  
+  
+  <rect x="28" y="114" width="240" height="212" rx="14" fill="#FFFFFF" stroke="#C7D2FE" stroke-width="1.6" filter="url(#cardShadow)"/>
+  <rect x="28" y="114" width="240" height="36" rx="14" fill="#4338CA"/>
+  <rect x="28" y="136" width="240" height="14" fill="#4338CA"/>
+  <text x="148" y="138" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#FFFFFF">1. ĐĂNG KÝ &amp; KHÓA</text>
+  <text x="148" y="176" text-anchor="middle" font-family="'Consolas', 'Courier New', monospace" font-size="11" font-weight="700" fill="#4338CA">POST /dataset/register</text>
+  <rect x="48" y="192" width="200" height="58" rx="9" fill="#EEF2FF" stroke="#C7D2FE" stroke-width="1"/>
+  <text x="148" y="216" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12" font-weight="700" fill="#0F172A">Lưu SHA-256 chuẩn</text>
+  <text x="148" y="236" text-anchor="middle" font-family="'Consolas', 'Courier New', monospace" font-size="11" fill="#312E81">expected_sha256</text>
+  <text x="148" y="278" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11.2" fill="#334155">Bảng blockchain_datasets</text>
+  <text x="148" y="296" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11.2" fill="#334155">&amp; blockchain_dataset_integrity</text>
+  <text x="148" y="314" text-anchor="middle" font-family="'Consolas', 'Courier New', monospace" font-size="10.2" fill="#64748B">:247, :259</text>
+  
+  <rect x="308" y="114" width="286" height="212" rx="14" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.6" filter="url(#cardShadow)"/>
+  <rect x="308" y="114" width="286" height="36" rx="14" fill="#0F172A"/>
+  <rect x="308" y="136" width="286" height="14" fill="#0F172A"/>
+  <text x="451" y="138" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#FFFFFF">2. KHO LƯU SONG SONG</text>
+  <text x="451" y="171" text-anchor="middle" font-family="'Consolas', 'Courier New', monospace" font-size="10.4" fill="#64748B">~/.trustreview/dataset_integrity</text>
+
+  <rect x="328" y="186" width="246" height="54" rx="10" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1.4"/>
+  <text x="344" y="210" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#115E59">FILE GỐC (originals/)</text>
+  <text x="344" y="229" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11" fill="#334155">Nguồn chuẩn để đối chiếu &amp; khôi phục</text>
+
+  <rect x="328" y="254" width="246" height="54" rx="10" fill="#FFFBEB" stroke="#FDE68A" stroke-width="1.4"/>
+  <text x="344" y="278" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#92400E">BẢN COPY (copies/)</text>
+  <text x="344" y="297" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11" fill="#334155">Có thể thay để mô phỏng lệch / ??? Excel</text>
+  
+  <rect x="634" y="114" width="248" height="212" rx="14" fill="#FFFFFF" stroke="#BAE6FD" stroke-width="1.6" filter="url(#cardShadow)"/>
+  <rect x="634" y="114" width="248" height="36" rx="14" fill="#0369A1"/>
+  <rect x="634" y="136" width="248" height="14" fill="#0369A1"/>
+  <text x="758" y="138" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#FFFFFF">3. QUÉT ĐỐI CHIẾU</text>
+  <rect x="664" y="166" width="188" height="28" rx="14.0" fill="#F0F9FF" stroke="#BAE6FD" stroke-width="1.1"/><text x="758.0" y="183.9" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11.2" font-weight="700" fill="#0369A1">Chu kỳ nền: 300 giây</text>
+  <text x="758" y="218" text-anchor="middle" font-family="'Consolas', 'Courier New', monospace" font-size="10.8" fill="#0F172A">dataset_integrity_loop</text>
+  <text x="758" y="236" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11" fill="#64748B">hoặc gọi tay POST /dataset/scan</text>
+  <rect x="652" y="252" width="212" height="54" rx="9" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="758" y="274" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">Băm lại cả 2 file &amp; so khớp</text>
+  <text x="758" y="294" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11" fill="#9F1239">Đổi trạng thái → báo urgent!</text>
+  
+  <rect x="922" y="114" width="290" height="212" rx="14" fill="#FFFFFF" stroke="#99F6E4" stroke-width="1.6" filter="url(#cardShadow)"/>
+  <rect x="922" y="114" width="290" height="36" rx="14" fill="#0F766E"/>
+  <rect x="922" y="136" width="290" height="14" fill="#0F766E"/>
+  <text x="1067" y="138" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#FFFFFF">4. XỬ LÝ KHI LỆCH</text>
+
+  <rect x="940" y="166" width="254" height="44" rx="9" fill="#F0F9FF" stroke="#BAE6FD" stroke-width="1.1"/>
+  <text x="954" y="185" font-family="'Consolas', 'Courier New', monospace" font-size="11.4" font-weight="700" fill="#0369A1">_dataset_diff</text>
+  <text x="954" y="202" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="10.8" fill="#334155">So từng ô • bỏ qua lệch số (1 vs 1.0)</text>
+
+  <rect x="940" y="218" width="254" height="44" rx="9" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1.1"/>
+  <text x="954" y="237" font-family="'Consolas', 'Courier New', monospace" font-size="11.4" font-weight="700" fill="#0F766E">_restore_dataset_copy</text>
+  <text x="954" y="254" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="10.8" fill="#334155">Chép lại bản copy từ gốc khớp hash</text>
+
+  <rect x="940" y="270" width="254" height="44" rx="9" fill="#EEF2FF" stroke="#C7D2FE" stroke-width="1.1"/>
+  <text x="954" y="289" font-family="'Consolas', 'Courier New', monospace" font-size="11.4" font-weight="700" fill="#4338CA">_promote_dataset_version</text>
+  <text x="954" y="306" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="10.8" fill="#334155">Chốt bản mới • giữ parent_dataset_id</text>
+  
+  <line x1="268" y1="220" x2="306" y2="220" stroke="#4338CA" stroke-width="2.4" marker-end="url(#arr-indigo)"/>
+  <line x1="594" y1="220" x2="632" y2="220" stroke="#0369A1" stroke-width="2.4" marker-end="url(#arr-slate)"/>
+  <line x1="882" y1="220" x2="920" y2="220" stroke="#0F766E" stroke-width="2.4" marker-end="url(#arr-teal)"/>
+
+  <rect x="28" y="356" width="1184" height="286" rx="14" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.5" filter="url(#cardShadow)"/>
+  <rect x="52" y="370" width="286" height="28" rx="8" fill="#0F172A"/>
+  <text x="195" y="389" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12" font-weight="700" fill="#FFFFFF">MA TRẬN 7 TRẠNG THÁI ĐỐI CHIẾU CSV</text>
+  <rect x="354" y="370" width="126" height="28" rx="14.0" fill="#F0FDFA" stroke="#99F6E4" stroke-width="1.1"/><text x="417.0" y="387.9" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11" font-weight="700" fill="#115E59">1 hợp lệ (xanh)</text>
+  <rect x="490" y="370" width="134" height="28" rx="14.0" fill="#FFFBEB" stroke="#FDE68A" stroke-width="1.1"/><text x="557.0" y="387.9" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11" font-weight="700" fill="#92400E">3 thiếu file (vàng)</text>
+  <rect x="634" y="370" width="126" height="28" rx="14.0" fill="#FFF1F2" stroke="#FECDD3" stroke-width="1.1"/><text x="697.0" y="387.9" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11" font-weight="700" fill="#9F1239">3 bị sửa (đỏ)</text>
+  <rect x="776" y="370" width="412" height="28" rx="14.0" fill="#FFFFFF" stroke="#FDE68A" stroke-width="1.1"/><text x="982.0" y="387.8" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="10.8" font-weight="600" fill="#92400E">Lưu ý Excel: cảnh báo ký tự ??? do lưu sai bảng mã</text>
+  
+  <rect x="52" y="412" width="240" height="198" rx="13" fill="#F0FDFA" stroke="#0F766E" stroke-width="2.2"/>
+  <circle cx="172" cy="456" r="24" fill="#0F766E"/>
+  <text x="172" y="465" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="24" font-weight="700" fill="#FFFFFF">✓</text>
+  <text x="172" y="504" text-anchor="middle" font-family="'Consolas', 'Courier New', monospace" font-size="14" font-weight="700" fill="#115E59">intact</text>
+  <text x="172" y="528" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#0F172A">An toàn</text>
+  <text x="172" y="558" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11.5" fill="#334155">Gốc = expected</text>
+  <text x="172" y="576" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11.5" fill="#334155">Copy = expected</text>
+  <rect x="316" y="412" width="278" height="90" rx="12" fill="#FFFBEB" stroke="#FDE68A" stroke-width="1.6"/>
+  <rect x="328" y="424" width="16" height="66" rx="5" fill="#B45309"/>
+  <text x="356" y="444" font-family="'Consolas', 'Courier New', monospace" font-size="12.8" font-weight="700" fill="#92400E">missing_copy</text>
+  <text x="356" y="465" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11.8" font-weight="700" fill="#0F172A">Thiếu bản copy</text>
+  <text x="356" y="485" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11" fill="#334155">Gốc còn  •  Copy đã mất</text>
+  <rect x="612" y="412" width="278" height="90" rx="12" fill="#FFFBEB" stroke="#FDE68A" stroke-width="1.6"/>
+  <rect x="624" y="424" width="16" height="66" rx="5" fill="#B45309"/>
+  <text x="652" y="444" font-family="'Consolas', 'Courier New', monospace" font-size="12.8" font-weight="700" fill="#92400E">missing_original</text>
+  <text x="652" y="465" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11.8" font-weight="700" fill="#0F172A">Thiếu bản gốc</text>
+  <text x="652" y="485" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11" fill="#334155">Gốc đã mất  •  Copy còn</text>
+  <rect x="908" y="412" width="278" height="90" rx="12" fill="#FFFBEB" stroke="#FDE68A" stroke-width="1.6"/>
+  <rect x="920" y="424" width="16" height="66" rx="5" fill="#B45309"/>
+  <text x="948" y="444" font-family="'Consolas', 'Courier New', monospace" font-size="12.8" font-weight="700" fill="#92400E">missing_both</text>
+  <text x="948" y="465" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11.8" font-weight="700" fill="#0F172A">Thiếu cả 2 file</text>
+  <text x="948" y="485" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11" fill="#334155">Gốc đã mất  •  Copy đã mất</text>
+  <rect x="316" y="520" width="278" height="90" rx="12" fill="#FFF1F2" stroke="#FECDD3" stroke-width="1.6"/>
+  <rect x="328" y="532" width="16" height="66" rx="5" fill="#BE123C"/>
+  <text x="356" y="552" font-family="'Consolas', 'Courier New', monospace" font-size="12.8" font-weight="700" fill="#9F1239">copy_modified</text>
+  <text x="356" y="573" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11.8" font-weight="700" fill="#0F172A">Bản copy bị sửa</text>
+  <text x="356" y="593" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11" fill="#334155">Gốc khớp hash  •  Copy lệch hash</text>
+  <rect x="612" y="520" width="278" height="90" rx="12" fill="#FFF1F2" stroke="#FECDD3" stroke-width="1.6"/>
+  <rect x="624" y="532" width="16" height="66" rx="5" fill="#BE123C"/>
+  <text x="652" y="552" font-family="'Consolas', 'Courier New', monospace" font-size="12.8" font-weight="700" fill="#9F1239">original_modified</text>
+  <text x="652" y="573" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11.8" font-weight="700" fill="#0F172A">Bản gốc bị sửa</text>
+  <text x="652" y="593" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11" fill="#334155">Gốc lệch hash  •  Copy khớp hash</text>
+  <rect x="908" y="520" width="278" height="90" rx="12" fill="#FFF1F2" stroke="#FECDD3" stroke-width="1.6"/>
+  <rect x="920" y="532" width="16" height="66" rx="5" fill="#BE123C"/>
+  <text x="948" y="552" font-family="'Consolas', 'Courier New', monospace" font-size="12.8" font-weight="700" fill="#9F1239">both_modified</text>
+  <text x="948" y="573" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11.8" font-weight="700" fill="#0F172A">Cả 2 đều bị sửa</text>
+  <text x="948" y="593" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11" fill="#334155">Gốc lệch hash  •  Copy lệch hash</text>
+  <text x="52" y="630" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11.5" fill="#334155">Thứ tự kiểm tra trong <tspan font-family="'Consolas', 'Courier New', monospace">_scan_dataset_integrity</tspan>: ưu tiên bắt thiếu file (<tspan font-weight="700">missing_*</tspan>) trước, sau đó mới so sánh SHA-256 (<tspan font-weight="700">*_modified</tspan>).</text>
+
+
+  <!-- Footer -->
+  <line x1="28" y1="662" x2="1212" y2="662" stroke="#E2E8F0" stroke-width="1.2"/>
+  <text x="28" y="684" font-family="'Consolas', 'Courier New', monospace" font-size="10.8" fill="#64748B">Ref: config.py:32,305 • api_server.py:799-820 • blockchain_api.py:200-293,335-419,494-935,1783-1790</text>
+  <text x="1212" y="684" text-anchor="end" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="10.8" font-weight="600" fill="#64748B">Cẩm nang A5 • Blockchain</text>
+</svg>

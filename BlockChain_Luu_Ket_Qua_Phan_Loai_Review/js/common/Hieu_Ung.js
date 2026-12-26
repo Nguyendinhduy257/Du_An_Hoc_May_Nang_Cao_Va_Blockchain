@@ -504,17 +504,62 @@ export function ganDieuHuongQuayLaiVaCanNutMoRong(anchorSelector, rootHref = 'Tr
     });
   }
 
+  const capNhatOverflowNav = () => {
+    const sidebar = document.querySelector('.sidebar');
+    const nav = sidebar?.querySelector(':scope > .nav');
+    if (!sidebar || !nav) return;
+    if (document.body.classList.contains('sidebar-collapsed')) {
+      nav.classList.remove('is-overflowing', 'is-scrolled-top', 'is-scrolled-bottom');
+      nav.dataset.overflow = 'false';
+      sidebar.classList.remove('has-nav-overflow');
+      return;
+    }
+    const isOverflow = nav.scrollHeight > nav.clientHeight + 1;
+    nav.classList.toggle('is-overflowing', isOverflow);
+    nav.dataset.overflow = isOverflow ? 'true' : 'false';
+    sidebar.classList.toggle('has-nav-overflow', isOverflow);
+    nav.classList.toggle('is-scrolled-top', nav.scrollTop <= 2);
+    nav.classList.toggle('is-scrolled-bottom', nav.scrollTop + nav.clientHeight >= nav.scrollHeight - 2);
+  };
+
   const canViTri = () => {
     const sidebar = document.querySelector('.sidebar');
     const toggle = sidebar?.querySelector('[data-thu-gon-sidebar]');
     const anchor = sidebar?.querySelector(anchorSelector);
+    const foot = sidebar?.querySelector('.sidebar-foot');
+    capNhatOverflowNav();
     if (!sidebar || !toggle || !anchor) return;
     const sRect = sidebar.getBoundingClientRect();
     const aRect = anchor.getBoundingClientRect();
     if (aRect.height <= 0) return;
+    const footH = foot ? foot.getBoundingClientRect().height : 0;
+    const maxTop = Math.max(64, Math.round(sidebar.clientHeight - footH - toggle.offsetHeight - 8));
     const top = Math.round(aRect.top - sRect.top + (aRect.height - toggle.offsetHeight) / 2);
-    toggle.style.top = `${Math.max(64, top)}px`;
+    toggle.style.top = `${Math.min(maxTop, Math.max(64, top))}px`;
   };
+
+  const sidebarEl = document.querySelector('.sidebar');
+  const navEl = sidebarEl?.querySelector(':scope > .nav');
+  if (navEl && navEl.dataset.daGanOverflow !== '1') {
+    navEl.dataset.daGanOverflow = '1';
+    navEl.addEventListener('scroll', canViTri, { passive: true });
+    if ('ResizeObserver' in window) {
+      const ro = new ResizeObserver(() => requestAnimationFrame(canViTri));
+      ro.observe(sidebarEl);
+      ro.observe(navEl);
+    }
+    if ('MutationObserver' in window) {
+      new MutationObserver((mutations) => {
+        const hasChildChange = mutations.some((m) => m.target !== navEl || m.type === 'childList');
+        if (hasChildChange) requestAnimationFrame(canViTri);
+      }).observe(navEl, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['class', 'hidden', 'aria-expanded'],
+      });
+    }
+  }
 
   requestAnimationFrame(canViTri);
   window.addEventListener('resize', canViTri);
@@ -522,8 +567,16 @@ export function ganDieuHuongQuayLaiVaCanNutMoRong(anchorSelector, rootHref = 'Tr
     window.setTimeout(canViTri, 40);
     window.setTimeout(canViTri, 290);
   });
-  document.querySelector('[data-toggle-group]')?.addEventListener('click', () => {
-    window.setTimeout(canViTri, 40);
+  document.querySelectorAll('[data-toggle-group]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      window.setTimeout(() => {
+        canViTri();
+        const grp = btn.closest('.nav-group.is-open');
+        if (grp && navEl && navEl.classList.contains('is-overflowing')) {
+          grp.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        }
+      }, 40);
+    });
   });
 }
 

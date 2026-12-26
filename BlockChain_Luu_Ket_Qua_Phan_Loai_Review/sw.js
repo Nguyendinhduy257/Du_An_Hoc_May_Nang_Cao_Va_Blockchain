@@ -1,5 +1,5 @@
 ﻿// Service Worker: Stale-While-Revalidate cho CSS/JS tĩnh (mở trang tức thì) + hỗ trợ ngoại tuyến.
-const CACHE_NAME = 'trustreview-offline-shell-v30';
+const CACHE_NAME = 'trustreview-offline-shell-v35';
 
 const APP_SHELL = [
   './Trang_Chinh.html',

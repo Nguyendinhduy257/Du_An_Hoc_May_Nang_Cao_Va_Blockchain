@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="690" viewBox="0 0 1240 690">
+
+  <defs>
+    <filter id="cardShadow" x="-4%" y="-5%" width="108%" height="114%">
+      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#0F172A" flood-opacity="0.06"/>
+    </filter>
+    <filter id="softShadow" x="-4%" y="-6%" width="108%" height="118%">
+      <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#0F172A" flood-opacity="0.05"/>
+    </filter>
+    <marker id="arr-slate" viewBox="0 0 12 12" refX="10.5" refY="6" markerWidth="8.5" markerHeight="8.5" orient="auto">
+      <path d="M 1 1.2 L 10.8 6 L 1 10.8 z" fill="#475569"/>
+    </marker>
+    <marker id="arr-indigo" viewBox="0 0 12 12" refX="10.5" refY="6" markerWidth="8.5" markerHeight="8.5" orient="auto">
+      <path d="M 1 1.2 L 10.8 6 L 1 10.8 z" fill="#4338CA"/>
+    </marker>
+    <marker id="arr-teal" viewBox="0 0 12 12" refX="10.5" refY="6" markerWidth="8.5" markerHeight="8.5" orient="auto">
+      <path d="M 1 1.2 L 10.8 6 L 1 10.8 z" fill="#0F766E"/>
+    </marker>
+    <marker id="arr-amber" viewBox="0 0 12 12" refX="10.5" refY="6" markerWidth="8.5" markerHeight="8.5" orient="auto">
+      <path d="M 1 1.2 L 10.8 6 L 1 10.8 z" fill="#B45309"/>
+    </marker>
+    <marker id="arr-rose" viewBox="0 0 12 12" refX="10.5" refY="6" markerWidth="8.5" markerHeight="8.5" orient="auto">
+      <path d="M 1 1.2 L 10.8 6 L 1 10.8 z" fill="#BE123C"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1240" height="690" fill="#FFFFFF"/>
+  <!-- Header -->
+  <rect x="0" y="0" width="1240" height="82" fill="#F8FAFC"/>
+  <line x1="0" y1="82" x2="1240" y2="82" stroke="#E2E8F0" stroke-width="1.5"/>
+  <rect x="28" y="16" width="179" height="24" rx="12" fill="#EEF2FF" stroke="#C7D2FE" stroke-width="1.2"/>
+  <text x="117.5" y="32" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11" font-weight="700" fill="#4338CA" letter-spacing="0.4">MỤC 4 • KỊCH BẢN DEMO</text>
+  <text x="221" y="34" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="19" font-weight="700" fill="#0F172A">Demo Phá hoại, Phát hiện &amp; Khôi phục Chuỗi Provenance</text>
+  <text x="28" y="64" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="13" fill="#334155">Giải thích đúng cơ chế thực tế: restore khôi phục bản gốc (409 nếu ngoài demo), còn reseal_chain chỉ niêm phong lại từ điểm gãy</text>
+
+  <!-- Body -->
+  
+  
+  <rect x="28" y="116" width="560" height="212" rx="14" fill="#FFF1F2" stroke="#FECDD3" stroke-width="1.8" filter="url(#cardShadow)"/>
+  <rect x="28" y="116" width="560" height="38" rx="14" fill="#BE123C"/>
+  <rect x="28" y="140" width="560" height="14" fill="#BE123C"/>
+  <text x="48" y="141" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="13.5" font-weight="700" fill="#FFFFFF">BƯỚC 1 • PHÁ HOẠI GIẢ LẬP</text>
+  <text x="568" y="141" text-anchor="end" font-family="'Consolas', 'Courier New', monospace" font-size="11.5" font-weight="700" fill="#FFFFFF">POST /demo/tamper (:2020)</text>
+
+  <!-- Sub-box A: RAM Backup -->
+  <rect x="50" y="174" width="240" height="128" rx="11" fill="#FFFBEB" stroke="#B45309" stroke-width="1.6"/>
+  <text x="170" y="199" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12" font-weight="700" fill="#92400E">1A. CẤT BẢN GỐC VÀO RAM</text>
+  <text x="170" y="226" text-anchor="middle" font-family="'Consolas', 'Courier New', monospace" font-size="11.5" font-weight="700" fill="#0F172A">TAMPER_BACKUP["active"]</text>
+  <text x="170" y="248" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11" fill="#334155">Lưu payload_text nguyên vẹn</text>
+  <text x="170" y="266" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11" fill="#64748B">blockchain_api.py:22, :2054</text>
+  <text x="170" y="288" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="10.5" font-weight="700" fill="#92400E">(mất nếu khởi động lại server)</text>
+
+  <!-- Sub-box B: DB mutation -->
+  <rect x="322" y="174" width="244" height="128" rx="11" fill="#FFFFFF" stroke="#BE123C" stroke-width="1.6"/>
+  <text x="444" y="199" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12" font-weight="700" fill="#BE123C">1B. SỬA BẨN TRONG DB</text>
+  <text x="444" y="224" text-anchor="middle" font-family="'Consolas', 'Courier New', monospace" font-size="10.8" fill="#334155">payload_text +=</text>
+  <rect x="344" y="236" width="200" height="28" rx="7" fill="#FFF1F2" stroke="#FECDD3" stroke-width="1"/>
+  <text x="444" y="255" text-anchor="middle" font-family="'Consolas', 'Courier New', monospace" font-size="11.5" font-weight="700" fill="#9F1239">" [TAMPERED_DEMO]"</text>
+  <text x="444" y="286" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="10.8" fill="#334155">Không sửa record_hash → lệch!</text>
+
+  <line x1="290" y1="238" x2="320" y2="238" stroke="#BE123C" stroke-width="2.2" marker-end="url(#arr-rose)"/>
+  
+  <rect x="652" y="116" width="560" height="212" rx="14" fill="#FFFFFF" stroke="#C7D2FE" stroke-width="1.8" filter="url(#cardShadow)"/>
+  <rect x="652" y="116" width="560" height="38" rx="14" fill="#4338CA"/>
+  <rect x="652" y="140" width="560" height="14" fill="#4338CA"/>
+  <text x="672" y="141" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="13.5" font-weight="700" fill="#FFFFFF">BƯỚC 2 • PHÁT HIỆN ĐIỂM GÃY</text>
+  <text x="1192" y="141" text-anchor="end" font-family="'Consolas', 'Courier New', monospace" font-size="11" font-weight="700" fill="#FFFFFF">GET /demo/tamper/status (:1993)</text>
+
+  <!-- Mini chain scan graphic -->
+  <rect x="682" y="178" width="92" height="42" rx="21.0" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.1"/><text x="728.0" y="203.6" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="13" font-weight="700" fill="#115E59">#1 ✓</text>
+  <line x1="774" y1="199" x2="812" y2="199" stroke="#CBD5E1" stroke-width="2.4" marker-end="url(#arr-slate)"/>
+  <rect x="818" y="178" width="114" height="42" rx="21.0" fill="#FFF1F2" stroke="#BE123C" stroke-width="1.1"/><text x="875.0" y="203.4" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#9F1239">#2 ✕ DỪNG!</text>
+  <line x1="932" y1="199" x2="968" y2="199" stroke="#CBD5E1" stroke-width="2" stroke-dasharray="4,4"/>
+  <rect x="974" y="178" width="86" height="42" rx="21.0" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.1"/><text x="1017.0" y="203.4" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#64748B">#3 ?</text>
+  <text x="1128" y="196" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11" font-weight="700" fill="#4338CA">_inspect_registry</text>
+  <text x="1128" y="212" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11" font-weight="700" fill="#4338CA">_break (:1095)</text>
+
+  <!-- Returned JSON fields -->
+  <rect x="676" y="236" width="512" height="70" rx="10" fill="#F8FAFC" stroke="#E2E8F0" stroke-width="1"/>
+  <text x="694" y="258" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11.5" font-weight="700" fill="#0F172A">Dừng ngay tại mắt xích đầu tiên bị lệch và trả về 4 trường chính:</text>
+  <rect x="694" y="269" width="102" height="26" rx="13.0" fill="#EEF2FF" stroke="#C7D2FE" stroke-width="1.1"/><text x="745.0" y="285.9" text-anchor="middle" font-family="'Consolas', 'Courier New', monospace" font-size="11" font-weight="700" fill="#4338CA">record_id</text>
+  <rect x="808" y="269" width="102" height="26" rx="13.0" fill="#EEF2FF" stroke="#C7D2FE" stroke-width="1.1"/><text x="859.0" y="285.9" text-anchor="middle" font-family="'Consolas', 'Courier New', monospace" font-size="11" font-weight="700" fill="#4338CA">batch_key</text>
+  <rect x="922" y="269" width="114" height="26" rx="13.0" fill="#FFF1F2" stroke="#FECDD3" stroke-width="1.1"/><text x="979.0" y="285.9" text-anchor="middle" font-family="'Consolas', 'Courier New', monospace" font-size="11" font-weight="700" fill="#9F1239">break_kind</text>
+  <rect x="1048" y="269" width="126" height="26" rx="13.0" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.1"/><text x="1111.0" y="285.7" text-anchor="middle" font-family="'Consolas', 'Courier New', monospace" font-size="10.6" font-weight="700" fill="#334155">payload_preview</text>
+  
+  <line x1="588" y1="222" x2="650" y2="222" stroke="#4338CA" stroke-width="2.8" marker-end="url(#arr-indigo)"/>
+  <path d="M 932 328 L 932 356 L 310 356 L 310 388" fill="none" stroke="#0F766E" stroke-width="2.6" marker-end="url(#arr-teal)"/>
+  <path d="M 932 328 L 932 388" fill="none" stroke="#B45309" stroke-width="2.6" marker-end="url(#arr-amber)"/>
+  <rect x="526" y="342" width="188" height="26" rx="13.0" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.1"/><text x="620.0" y="358.9" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11" font-weight="700" fill="#0F172A">Chọn 1 trong 2 nhánh sửa</text>
+  
+  <rect x="28" y="390" width="560" height="200" rx="14" fill="#F0FDFA" stroke="#0F766E" stroke-width="2.0" filter="url(#cardShadow)"/>
+  <rect x="28" y="390" width="560" height="38" rx="14" fill="#0F766E"/>
+  <rect x="28" y="414" width="560" height="14" fill="#0F766E"/>
+  <text x="48" y="415" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="13.2" font-weight="700" fill="#FFFFFF">3A • KHÔI PHỤC NỘI DUNG GỐC (mode=restore)</text>
+  <text x="568" y="415" text-anchor="end" font-family="'Consolas', 'Courier New', monospace" font-size="10.8" font-weight="700" fill="#FFFFFF">POST /provenance/repair (:2093)</text>
+
+  <text x="50" y="454" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#0F172A">Cách hoạt động (_repair_provenance_break :2111):</text>
+  <text x="50" y="476" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12" fill="#334155">• Trả lại <tspan font-family="'Consolas', 'Courier New', monospace">payload_text</tspan> từ RAM <tspan font-family="'Consolas', 'Courier New', monospace">TAMPER_BACKUP</tspan> (hoặc gọi <tspan font-family="'Consolas', 'Courier New', monospace">/demo/restore</tspan>).</text>
+  <text x="50" y="497" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12" fill="#334155">• Trường hợp demo còn chuỗi: gỡ sạch hậu tố <tspan font-family="'Consolas', 'Courier New', monospace">[TAMPERED_DEMO]</tspan>.</text>
+  <text x="50" y="518" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12" font-weight="700" fill="#115E59">✓ Hash gốc khớp trở lại — dữ liệu sạch như trước khi phá.</text>
+
+  <rect x="50" y="534" width="516" height="38" rx="9" fill="#FFFFFF" stroke="#FECDD3" stroke-width="1.3"/>
+  <text x="308" y="558" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11.5" font-weight="700" fill="#9F1239">⚠ Lỗi thật ngoài demo (không có bản RAM) → từ chối bằng HTTP 409</text>
+  
+  <rect x="652" y="390" width="560" height="200" rx="14" fill="#FFFBEB" stroke="#B45309" stroke-width="2.0" filter="url(#cardShadow)"/>
+  <rect x="652" y="390" width="560" height="38" rx="14" fill="#B45309"/>
+  <rect x="652" y="414" width="560" height="14" fill="#B45309"/>
+  <text x="672" y="415" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="13.2" font-weight="700" fill="#FFFFFF">3B • NIÊM PHONG LẠI (mode=reseal_chain)</text>
+  <text x="1192" y="415" text-anchor="end" font-family="'Consolas', 'Courier New', monospace" font-size="10.8" font-weight="700" fill="#FFFFFF">POST /provenance/repair (:2093)</text>
+
+  <text x="674" y="454" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12.5" font-weight="700" fill="#0F172A">Cách hoạt động:</text>
+  <text x="674" y="476" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12" fill="#334155">• Tính lại <tspan font-family="'Consolas', 'Courier New', monospace">record_hash</tspan> tại điểm gãy theo nội dung hiện có trong DB.</text>
+  <text x="674" y="497" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12" fill="#334155">• Lan truyền cập nhật <tspan font-family="'Consolas', 'Courier New', monospace">previous_record_hash</tspan> từ điểm gãy → cuối chuỗi.</text>
+  <text x="674" y="518" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="12" font-weight="700" fill="#92400E">→ Chuỗi liền mạch trở lại theo trạng thái mới nhất.</text>
+
+  <rect x="674" y="534" width="516" height="38" rx="9" fill="#FFFFFF" stroke="#FDE68A" stroke-width="1.3"/>
+  <text x="932" y="558" text-anchor="middle" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11.5" font-weight="700" fill="#92400E">⚠ KHÔNG tự khôi phục nội dung cũ đã mất — chỉ nối lại dấu vết</text>
+  
+  <rect x="28" y="608" width="1184" height="34" rx="9" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1.2"/>
+  <text x="48" y="629" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="11.6" fill="#0F172A"><tspan font-weight="700" fill="#4338CA">Trả lời phản biện trung thực:</tspan> Chống sửa lén ngoài quy trình; chưa chặn tuyệt đối admin có toàn quyền DB chạy <tspan font-family="'Consolas', 'Courier New', monospace">reseal_chain</tspan> → hướng mở rộng: neo <tspan font-family="'Consolas', 'Courier New', monospace">merkle_root</tspan> ra lưu trữ bất biến bên ngoài.</text>
+
+
+  <!-- Footer -->
+  <line x1="28" y1="652" x2="1212" y2="652" stroke="#E2E8F0" stroke-width="1.2"/>
+  <text x="28" y="674" font-family="'Consolas', 'Courier New', monospace" font-size="10.8" fill="#64748B">Ref: blockchain_api.py:22,1095,1993,2020,2054,2090,2093,2111 • Mục 5: trả lời câu hỏi về quyền admin DB</text>
+  <text x="1212" y="674" text-anchor="end" font-family="'Segoe UI', 'Inter', 'Roboto', Arial, sans-serif" font-size="10.8" font-weight="600" fill="#64748B">Cẩm nang A5 • Blockchain</text>
+</svg>
