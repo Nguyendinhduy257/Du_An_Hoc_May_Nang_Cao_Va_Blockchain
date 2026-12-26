@@ -538,7 +538,7 @@
               🏪 ${esc(p.shop_name)}
             </div>
             <p class="product-category">${esc(p.category)}</p>
-            <h3 class="product-title" data-open-product="${p.id}" style="cursor:pointer">${esc(p.name)}</h3>
+            <h3 class="product-title" data-open-product="${p.id}" data-full-title="${esc(p.name)}" aria-label="${esc(p.name)}" style="cursor:pointer">${esc(p.name)}</h3>
             <div class="product-meta">${ratingHtml}</div>
             <div class="product-price">${money(p.price)}</div>
             <div class="product-actions">
@@ -1598,7 +1598,60 @@
     } catch (_err) {}
   }
 
+  function initTitleHoverTooltip() {
+    if (document.body.dataset.titleTipBound === '1') return;
+    document.body.dataset.titleTipBound = '1';
+    const tip = document.createElement('div');
+    tip.className = 'title-hover-tooltip';
+    tip.setAttribute('role', 'tooltip');
+    document.body.appendChild(tip);
+    let activeEl = null;
+
+    const hide = () => {
+      activeEl = null;
+      tip.classList.remove('is-visible');
+    };
+
+    const show = (el) => {
+      const fullText = el.dataset.fullTitle || el.textContent.trim();
+      if (!fullText || el.scrollHeight <= el.clientHeight + 1) {
+        hide();
+        return;
+      }
+      activeEl = el;
+      tip.textContent = fullText;
+      tip.classList.add('is-visible');
+      const rect = el.getBoundingClientRect();
+      const tipRect = tip.getBoundingClientRect();
+      const pad = 12;
+      let left = rect.left + (rect.width - tipRect.width) / 2;
+      left = Math.max(pad, Math.min(window.innerWidth - tipRect.width - pad, left));
+      let top = rect.top - tipRect.height - 10;
+      const flipped = top < pad;
+      if (flipped) top = rect.bottom + 10;
+      tip.classList.toggle('is-below', flipped);
+      tip.style.left = `${Math.round(left)}px`;
+      tip.style.top = `${Math.round(top)}px`;
+    };
+
+    document.addEventListener('mouseover', (e) => {
+      const target = e.target.closest('.product-title[data-full-title]');
+      if (target && target !== activeEl) show(target);
+      else if (!target && activeEl) hide();
+    });
+    document.addEventListener('focusin', (e) => {
+      const target = e.target.closest('.product-title[data-full-title]');
+      if (target) show(target);
+    });
+    document.addEventListener('focusout', (e) => {
+      if (e.target.closest('.product-title[data-full-title]')) hide();
+    });
+    window.addEventListener('scroll', hide, { passive: true, capture: true });
+    window.addEventListener('resize', hide);
+  }
+
   async function init() {
+    initTitleHoverTooltip();
     bindEvents();
     requestAnimationFrame(syncTopNavIndicator);
     refreshStoreTamperBanner();

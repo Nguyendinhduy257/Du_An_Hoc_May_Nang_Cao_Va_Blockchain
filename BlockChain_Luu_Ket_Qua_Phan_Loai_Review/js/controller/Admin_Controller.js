@@ -1019,8 +1019,65 @@ export class AdminController {
             </div>
           </div>
         </article>
+        ${this.renderSimulationCard(d.simulation)}
       </div>
     `;
+  }
+
+  renderSimulationCard(sim) {
+    const s = sim || {};
+    const enabled = Boolean(s.enabled);
+    const curCust = Number(s.sim_customers || 0);
+    const maxCust = Number(s.max_customers || 100);
+    const recent = Array.isArray(s.recent_events) ? s.recent_events : [];
+
+    const rowsHtml = recent.length
+      ? recent.slice(0, 8).map((ev) => {
+          if (ev.kind === 'cycle_reset') {
+            return `
+              <div style="padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-soft);font-size:12.5px">
+                <strong>Reset vòng giả lập:</strong> ${esc(ev.message || '')}
+              </div>`;
+          }
+          const isNew = ev.kind === 'register_and_review';
+          return `
+            <div style="padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-soft);display:grid;gap:4px;font-size:12.5px">
+              <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
+                <strong>${esc(ev.display_name || 'Khách giả lập')} <span style="font-weight:400;color:var(--muted)">(${esc(ev.email || '')})</span></strong>
+                <span class="chip chip-sm">${isNew ? 'Đăng ký mới + Mua + Review' : 'Mua hàng + Review'}</span>
+              </div>
+              <div style="color:var(--muted)">
+                Đơn #${esc(ev.order_id)} · ${esc(ev.product_name || '')} · Review #${esc(ev.review_id)} (${esc(ev.rating)}★ · <i>Chưa quét ML</i>)
+              </div>
+              <div style="font-style:italic">“${esc(ev.content || '')}”</div>
+              <div style="font-family:Consolas,monospace;font-size:11.5px;color:var(--muted);word-break:break-all">
+                Wallet: <b>${esc(ev.wallet_address || '—')}</b> · Identity SHA-256: ${esc((ev.identity_hash || '').slice(0, 20))}…
+                ${ev.password_hash_preview ? `<br>PBKDF2 (120k vòng): ${esc(ev.password_hash_preview)} · Seed: ${esc(ev.seed || '')}` : ''}
+              </div>
+            </div>`;
+        }).join('')
+      : '<div style="font-size:12.5px;color:var(--muted)">Chưa có lượt giả lập nào được ghi nhận trong phiên này. Bấm "Chạy thử 1 lượt ngay" để xem trực tiếp quá trình đăng ký & băm định danh.</div>';
+
+    return `
+      <article class="admin-card" style="grid-column:1 / -1">
+        <div class="admin-card-head" style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
+          <div>
+            <h3>Bộ giả lập khách hàng &amp; Định danh Blockchain (${esc(s.rate_per_hour || 100)} review/giờ)</h3>
+            <p class="admin-collapse-sub">
+              Trạng thái: <b>${enabled ? 'Đang chạy ngầm (~36s/lượt)' : 'Đang tạm dừng'}</b>
+              · Tài khoản giả lập: <b>${curCust} / ${maxCust}</b> (tự reset khi đạt ${maxCust})
+              · Đã sinh: <b>${Number(s.total_reviews_created || 0)}</b> review · Reset: <b>${Number(s.reset_count || 0)}</b> vòng
+            </p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn btn-primary" type="button" data-action="sim-step-now">Chạy thử 1 lượt ngay (Đăng ký mới + Mua + Review)</button>
+            <button class="btn" type="button" data-action="sim-toggle">${enabled ? 'Tạm dừng giả lập' : 'Bật lại giả lập'}</button>
+          </div>
+        </div>
+        <div style="display:grid;gap:8px;margin-top:10px;max-height:360px;overflow:auto">
+          ${rowsHtml}
+        </div>
+      </article>`;
   }
 
   refreshNoticesCardOnly() {
@@ -2030,6 +2087,25 @@ export class AdminController {
         if (action === 'refresh-all') {
           await this.refreshAll();
           this.setFeedback('Đã đồng bộ dữ liệu mới nhất.');
+          return;
+        }
+
+        if (action === 'sim-toggle') {
+          const res = await this.api('/admin/simulation/toggle', { method: 'POST', body: {} });
+          await this.refreshAll();
+          this.setFeedback(res?.enabled ? 'Đã bật bộ giả lập 100 review/giờ.' : 'Đã tạm dừng bộ giả lập.');
+          return;
+        }
+
+        if (action === 'sim-step-now') {
+          const res = await this.api('/admin/simulation/step', { method: 'POST', body: { force_register: true } });
+          await this.refreshAll();
+          const ev = res?.entry;
+          this.setFeedback(
+            ev
+              ? `Đã đăng ký ${ev.display_name} (${ev.wallet_address}), tạo Đơn #${ev.order_id} và Review #${ev.review_id} (chờ quét ML).`
+              : 'Đã chạy 1 lượt giả lập.'
+          );
           return;
         }
 

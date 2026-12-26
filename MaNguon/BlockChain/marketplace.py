@@ -6,6 +6,7 @@ import hmac
 import json
 import math
 import os
+import random
 import secrets
 import threading
 import time
@@ -53,6 +54,95 @@ MODEL_VERSION = "baseline_lr_tfidf"
 SCAN_CHUNK_SIZE = 500
 BATCH_MAX_REVIEWS = 1000
 SQL_ID_CHUNK_SIZE = 2000
+
+# Cấu hình bộ giả lập khách hàng thực tế (100 review/giờ ~ 36 giây/lượt)
+SIM_MAX_CUSTOMERS = 100
+SIM_INITIAL_CUSTOMERS = 40
+SIM_REVIEWS_PER_HOUR = 100
+SIM_INTERVAL_MIN_SECONDS = 28.0
+SIM_INTERVAL_MAX_SECONDS = 44.0
+SIM_REGISTER_PROBABILITY = 0.25
+SIM_LOG_MAX_ITEMS = 40
+
+SIM_LOCK = threading.Lock()
+SIM_THREAD = None
+SIM_STATE = {
+    "enabled": True,
+    "rate_per_hour": SIM_REVIEWS_PER_HOUR,
+    "max_customers": SIM_MAX_CUSTOMERS,
+    "total_reviews_created": 0,
+    "total_orders_created": 0,
+    "total_accounts_registered": 0,
+    "reset_count": 0,
+    "last_run_at": None,
+    "last_error": None,
+    "seq": 0,
+}
+SIM_LOG = []
+
+SIM_PRIORITY_NAMES = [
+    "Nguyễn Hồng Phong",
+    "Nguyễn Văn Luận",
+    "Nguyễn Xuân Bách",
+    "Nguyễn Minh Trang",
+    "Lê Huy Bách",
+    "Nguyễn Văn Toàn",
+    "Nguyễn Văn Đoàn",
+    "Phạm Tú Tài",
+    "Phạm Thị Phượng",
+    "Nguyễn Việt Anh",
+    "Bắc Trung Bắc",
+    "Trần Ngọc Trần",
+    "Lê Quý Đạt",
+    "Trần Minh Quân",
+    "Phạm Quốc Bảo",
+    "Hoàng Thảo Vy",
+    "Vũ Đức Mạnh",
+    "Đặng Thu Hà",
+    "Bùi Quang Huy",
+    "Đỗ Khánh Linh",
+    "Ngô Tuấn Kiệt",
+    "Dương Minh Khôi",
+    "Lý Thanh Tùng",
+    "Võ Ngọc Trâm",
+    "Trương Gia Huy",
+    "Phan Bảo Ngọc",
+    "Tạ Minh Đức",
+    "Mai Phương Anh",
+    "Đinh Hoàng Nam",
+    "Lương Thùy Dương",
+    "Cao Tiến Dũng",
+    "Đoàn Hải Yến",
+    "Tô Văn Hùng",
+    "Lâm Khánh Chi",
+    "Kiều Anh Tuấn",
+    "Châu Mỹ Duyên",
+    "Quách Minh Trí",
+    "Hà Lan Phương",
+    "Tăng Quốc Cường",
+    "Vương Thanh Thảo",
+]
+
+_SIM_FIRST_NAMES = ["Nguyễn", "Trần", "Lê", "Phạm", "Hoàng", "Vũ", "Đặng", "Bùi", "Đỗ", "Ngô", "Dương", "Phan"]
+_SIM_MIDDLE_NAMES = ["Văn", "Thị", "Minh", "Quốc", "Hồng", "Xuân", "Huy", "Tú", "Việt", "Ngọc", "Quý", "Đức"]
+_SIM_LAST_NAMES = ["Phong", "Luận", "Bách", "Trang", "Toàn", "Đoàn", "Tài", "Phượng", "Anh", "Đạt", "Quân", "Huy", "Linh", "Nam", "Dũng", "Vy"]
+
+SIM_REVIEW_TEMPLATES = [
+    # Review thật chi tiết (tiếng Việt & tiếng Anh)
+    (5, "Dùng gần 2 tuần thấy pin rất ổn định, hoàn thiện chắc chắn và giao hàng đóng gói cẩn thận."),
+    (4, "Sản phẩm đúng mô tả, chất lượng xứng đáng tầm giá, chỉ có hộp ngoài hơi móp nhẹ lúc vận chuyển."),
+    (5, "Bought this last week for daily work. Build quality feels solid and setup took under five minutes."),
+    (4, "Good value for the price. Performance matches the specs, though the cable included is a bit short."),
+    (3, "Dùng tạm ổn cho nhu cầu cơ bản, nhiệt độ hơi ấm khi chạy lâu nhưng chưa gặp lỗi vặt."),
+    (2, "Hơi thất vọng về thời lượng pin thực tế thấp hơn quảng cáo, shop hỗ trợ đổi trả khá chậm."),
+    (5, "Very reliable device so far. Battery lasts two full days and customer support answered quickly."),
+    (4, "Kết nối ổn định, màn hình sắc nét, mua đúng đợt giảm giá nên rất hài lòng."),
+    # Review ngắn/nghi seeding/bot để Admin thấy ML phân loại đa dạng
+    (5, "Great product! Best ever! Highly recommend!"),
+    (5, "Good good good 5 stars best shop!"),
+    (5, "Sản phẩm tuyệt vời quá trời luôn mua ngay nhé 5 sao!"),
+    (5, "Love it love it works great fast shipping!"),
+]
 INDEXES_ENSURED = False
 SCAN_LOCK = threading.Lock()
 SCAN_THREAD = None
@@ -528,14 +618,20 @@ def _ensure_users_and_identities(cursor):
         ("Chủ sở hữu hệ thống (Owner)", "owner@marketplace.local", "Owner@123", "owner", "sample", owner_wallet, owner_hash),
         ("Kiểm toán viên (Auditor)", "auditor@marketplace.local", "Auditor@123", "auditor", "sample", auditor_wallet, auditor_hash),
         ("Người xác thực (Verifier)", "verifier@marketplace.local", "Verifier@123", "verifier", "sample", verifier_wallet, verifier_hash),
-        ("Nguyễn Minh Anh", "khachhang@marketplace.local", "KhachHang@123", "customer", "sample", customer_wallet, customer_hash),
+        ("Nguyễn Đình Duy", "khachhang@marketplace.local", "KhachHang@123", "customer", "sample", customer_wallet, customer_hash),
     ]
     for name, email, password, role, kind, wallet, id_hash in base_accounts:
         cursor.execute(
             """INSERT INTO marketplace_users(display_name, email, password_hash, role, account_kind, wallet_address, identity_hash, is_active)
                VALUES (%s, %s, %s, %s, %s, %s, %s, TRUE)
                ON CONFLICT (email) DO UPDATE
-               SET wallet_address = COALESCE(marketplace_users.wallet_address, EXCLUDED.wallet_address),
+               SET display_name = CASE
+                       WHEN marketplace_users.email = 'khachhang@marketplace.local'
+                        AND marketplace_users.display_name = 'Nguyễn Minh Anh'
+                       THEN EXCLUDED.display_name
+                       ELSE marketplace_users.display_name
+                   END,
+                   wallet_address = COALESCE(marketplace_users.wallet_address, EXCLUDED.wallet_address),
                    identity_hash = COALESCE(marketplace_users.identity_hash, EXCLUDED.identity_hash),
                    is_active = TRUE""",
             (name, email, _hash_password(password), role, kind, wallet, id_hash),
@@ -571,9 +667,7 @@ def _ensure_shops_and_catalog(cursor):
     admin_row = cursor.fetchone()
     admin_id = int(admin_row[0]) if admin_row else None
 
-    # Gỡ dữ liệu mô phỏng cũ không kiểm soát được
-    cursor.execute("DELETE FROM marketplace_reviews WHERE source = 'simulation'")
-    cursor.execute("DELETE FROM marketplace_orders WHERE is_simulated = TRUE")
+    # Chỉ giữ đúng 50 sản phẩm chuẩn trong danh mục; dữ liệu giả lập KH được quản lý theo vòng 100 KH.
     cursor.execute("DELETE FROM marketplace_products WHERE is_simulated = TRUE")
     cursor.execute("DELETE FROM marketplace_users WHERE account_kind = 'simulated'")
 
@@ -1291,15 +1385,265 @@ def _trigger_background_scan(actor_id=None, reset_all=False):
     return True, snapshot
 
 
+def _sim_ascii_slug(text):
+    normalized = unicodedata.normalize("NFD", str(text or "")).replace("đ", "d").replace("Đ", "d")
+    stripped = "".join(ch for ch in normalized if unicodedata.category(ch) != "Mn")
+    parts = ["".join(c for c in p.lower() if c.isalnum()) for p in stripped.split()]
+    return ".".join(p for p in parts if p) or "khach"
+
+
+def _sim_pick_name(seq):
+    if seq <= len(SIM_PRIORITY_NAMES):
+        return SIM_PRIORITY_NAMES[seq - 1]
+    return f"{random.choice(_SIM_FIRST_NAMES)} {random.choice(_SIM_MIDDLE_NAMES)} {random.choice(_SIM_LAST_NAMES)}"
+
+
+def _sim_register_customer(cursor, full_name, seq):
+    """Đăng ký 1 tài khoản khách hàng giả lập kèm PBKDF2-HMAC-SHA256, ví 0x... và identity_hash."""
+    slug = _sim_ascii_slug(full_name)
+    email = f"{slug}.{seq}@sim-customer.local"
+    raw_password = f"SimPass@{seq:03d}"
+    pwd_hash = _hash_password(raw_password)
+    seed_str = f"trustreview-user:v1:{email}:customer:simulated"
+    wallet, id_hash = _user_blockchain_identity(email, "customer", "simulated")
+    cursor.execute(
+        """INSERT INTO marketplace_users(display_name, email, password_hash, role, account_kind, wallet_address, identity_hash, is_active)
+           VALUES (%s, %s, %s, 'customer', 'simulated', %s, %s, TRUE)
+           ON CONFLICT (email) DO UPDATE
+           SET display_name = EXCLUDED.display_name,
+               wallet_address = EXCLUDED.wallet_address,
+               identity_hash = EXCLUDED.identity_hash,
+               is_active = TRUE
+           RETURNING id""",
+        (full_name, email, pwd_hash, wallet, id_hash),
+    )
+    user_id = int(cursor.fetchone()[0])
+    return {
+        "user_id": user_id,
+        "display_name": full_name,
+        "email": email,
+        "seed": seed_str,
+        "password_hash_preview": f"{pwd_hash[:18]}…{pwd_hash[-10:]}",
+        "wallet_address": wallet,
+        "identity_hash": id_hash,
+    }
+
+
+def _sim_reset_cycle(cursor):
+    """Khi đạt trần 100 tài khoản giả lập: xóa sạch tài khoản simulated và dữ liệu liên quan, giữ nguyên hash-chain."""
+    cursor.execute("DELETE FROM marketplace_reviews WHERE source = 'simulation'")
+    cursor.execute("DELETE FROM marketplace_orders WHERE is_simulated = TRUE")
+    cursor.execute("DELETE FROM marketplace_users WHERE account_kind = 'simulated'")
+    with SIM_LOCK:
+        SIM_STATE["reset_count"] += 1
+        SIM_STATE["seq"] = 0
+        SIM_LOG.insert(
+            0,
+            {
+                "kind": "cycle_reset",
+                "occurred_at": datetime.now(timezone.utc).isoformat(),
+                "message": f"Đã chạm giới hạn {SIM_MAX_CUSTOMERS} tài khoản giả lập — xóa sạch dữ liệu giả lập cũ và khởi tạo vòng mới.",
+            },
+        )
+        del SIM_LOG[SIM_LOG_MAX_ITEMS:]
+
+
+def _sim_ensure_initial_pool(cursor):
+    cursor.execute("SELECT count(*) FROM marketplace_users WHERE account_kind = 'simulated'")
+    count = int(cursor.fetchone()[0])
+    if count == 0:
+        for i in range(1, SIM_INITIAL_CUSTOMERS + 1):
+            _sim_register_customer(cursor, _sim_pick_name(i), i)
+        with SIM_LOCK:
+            SIM_STATE["seq"] = max(SIM_STATE["seq"], SIM_INITIAL_CUSTOMERS)
+            SIM_STATE["total_accounts_registered"] += SIM_INITIAL_CUSTOMERS
+        return SIM_INITIAL_CUSTOMERS
+    return count
+
+
+def _sim_run_one_step(force_register=False):
+    """Thực hiện 1 chu kỳ giả lập: (tùy chọn đăng ký KH mới) -> đặt & giao hàng -> viết review not_processed."""
+    connection = db.connect()
+    try:
+        cursor = connection.cursor()
+        try:
+            cursor.execute("SELECT count(*) FROM marketplace_users WHERE account_kind = 'simulated'")
+            sim_count = int(cursor.fetchone()[0])
+            if sim_count >= SIM_MAX_CUSTOMERS:
+                _sim_reset_cycle(cursor)
+                sim_count = 0
+
+            if sim_count == 0:
+                sim_count = _sim_ensure_initial_pool(cursor)
+
+            registered_info = None
+            should_register = bool(force_register) or (
+                sim_count < SIM_MAX_CUSTOMERS and random.random() < SIM_REGISTER_PROBABILITY
+            )
+            if should_register:
+                with SIM_LOCK:
+                    SIM_STATE["seq"] += 1
+                    next_seq = SIM_STATE["seq"]
+                new_name = _sim_pick_name(next_seq)
+                registered_info = _sim_register_customer(cursor, new_name, next_seq)
+                buyer_id = registered_info["user_id"]
+                buyer_name = registered_info["display_name"]
+                buyer_email = registered_info["email"]
+                buyer_wallet = registered_info["wallet_address"]
+                buyer_id_hash = registered_info["identity_hash"]
+                sim_count += 1
+                with SIM_LOCK:
+                    SIM_STATE["total_accounts_registered"] += 1
+            else:
+                cursor.execute(
+                    """SELECT id, display_name, email, wallet_address, identity_hash
+                       FROM marketplace_users
+                       WHERE account_kind = 'simulated' AND is_active = TRUE
+                       ORDER BY random() LIMIT 1"""
+                )
+                urow = cursor.fetchone()
+                if not urow:
+                    return None
+                buyer_id, buyer_name, buyer_email, buyer_wallet, buyer_id_hash = (
+                    int(urow[0]), str(urow[1]), str(urow[2]), str(urow[3] or ""), str(urow[4] or ""),
+                )
+
+            cursor.execute(
+                """SELECT id, name, price
+                   FROM marketplace_products
+                   WHERE status = 'active'
+                   ORDER BY random() LIMIT 1"""
+            )
+            prow = cursor.fetchone()
+            if not prow:
+                return None
+            product_id, product_name, unit_price = int(prow[0]), str(prow[1]), float(prow[2])
+
+            # Bước 1: Đặt đơn & xác nhận giao hàng
+            cursor.execute(
+                """INSERT INTO marketplace_orders(buyer_id, status, total_amount, is_simulated, delivered_at)
+                   VALUES (%s, 'delivered', %s, TRUE, now()) RETURNING id""",
+                (buyer_id, unit_price),
+            )
+            order_id = int(cursor.fetchone()[0])
+            cursor.execute(
+                """INSERT INTO marketplace_order_items(order_id, product_id, product_name_snapshot, quantity, unit_price)
+                   VALUES (%s, %s, %s, 1, %s) RETURNING id""",
+                (order_id, product_id, product_name, unit_price),
+            )
+            order_item_id = int(cursor.fetchone()[0])
+
+            # Bước 2: Viết review ở trạng thái chưa quét ML (not_processed) + nối chuỗi Provenance
+            rating, content = random.choice(SIM_REVIEW_TEMPLATES)
+            norm_hash = _review_hash(content)
+            cursor.execute(
+                """INSERT INTO marketplace_reviews(
+                       product_id, user_id, order_item_id, source, content, normalized_hash,
+                       rating, verification_status, ml_status, moderation_status
+                   )
+                   VALUES (%s, %s, %s, 'simulation', %s, %s, %s, 'verified_purchase', 'not_processed', 'pending')
+                   RETURNING id""",
+                (product_id, buyer_id, order_item_id, content, norm_hash, int(rating)),
+            )
+            review_id = int(cursor.fetchone()[0])
+            record_hash = _event_and_provenance(
+                cursor,
+                review_id,
+                product_id,
+                buyer_id,
+                "simulation_review_created",
+                norm_hash,
+                None,
+                "not_processed",
+                {"order_id": order_id, "rating": int(rating), "new_account": bool(registered_info)},
+            )
+            connection.commit()
+
+            entry = {
+                "kind": "register_and_review" if registered_info else "order_and_review",
+                "occurred_at": datetime.now(timezone.utc).isoformat(),
+                "user_id": buyer_id,
+                "display_name": buyer_name,
+                "email": buyer_email,
+                "wallet_address": buyer_wallet,
+                "identity_hash": buyer_id_hash,
+                "password_hash_preview": registered_info["password_hash_preview"] if registered_info else None,
+                "seed": registered_info["seed"] if registered_info else None,
+                "order_id": order_id,
+                "product_id": product_id,
+                "product_name": product_name,
+                "review_id": review_id,
+                "rating": int(rating),
+                "content": content,
+                "record_hash": record_hash,
+                "sim_customers_count": sim_count,
+            }
+            with SIM_LOCK:
+                SIM_STATE["total_reviews_created"] += 1
+                SIM_STATE["total_orders_created"] += 1
+                SIM_STATE["last_run_at"] = entry["occurred_at"]
+                SIM_STATE["last_error"] = None
+                SIM_LOG.insert(0, entry)
+                del SIM_LOG[SIM_LOG_MAX_ITEMS:]
+            return entry
+        finally:
+            cursor.close()
+    except Exception as error:
+        connection.rollback()
+        with SIM_LOCK:
+            SIM_STATE["last_error"] = f"{type(error).__name__}: {error}"
+        raise
+    finally:
+        connection.close()
+
+
+def _simulation_loop():
+    """Luồng nền tự động chạy bộ giả lập 100 review/giờ (~36 giây/lượt)."""
+    # Chờ 8 giây đầu sau khi server khởi động để nhường tài nguyên mở cổng HTTP.
+    if WORKER_STOP.wait(8.0):
+        return
+    while not WORKER_STOP.is_set():
+        with SIM_LOCK:
+            enabled = bool(SIM_STATE["enabled"])
+        if enabled:
+            try:
+                _sim_run_one_step(force_register=False)
+            except Exception as error:
+                _say(f"[SAN:SIM ERROR] {type(error).__name__}: {error}")
+        wait_seconds = random.uniform(SIM_INTERVAL_MIN_SECONDS, SIM_INTERVAL_MAX_SECONDS)
+        if WORKER_STOP.wait(wait_seconds):
+            break
+
+
+def _get_simulation_status(cursor):
+    cursor.execute("SELECT count(*) FROM marketplace_users WHERE account_kind = 'simulated'")
+    sim_customers = int(cursor.fetchone()[0])
+    cursor.execute("SELECT count(*) FROM marketplace_reviews WHERE source = 'simulation' AND removed_at IS NULL")
+    sim_reviews = int(cursor.fetchone()[0])
+    with SIM_LOCK:
+        state = dict(SIM_STATE)
+        recent = list(SIM_LOG[:20])
+    state["sim_customers"] = sim_customers
+    state["sim_reviews"] = sim_reviews
+    state["recent_events"] = recent
+    return state
+
+
 def start_workers():
-    """Chỉ quản lý vòng đời tiến trình quét ngầm do Admin kích hoạt; không chạy mô phỏng tự động."""
+    """Khởi động vòng đời tiến trình nền (bộ giả lập 100 review/giờ tự bật khi server chạy)."""
+    global SIM_THREAD
     WORKER_STOP.clear()
+    if SIM_THREAD is None or not SIM_THREAD.is_alive():
+        SIM_THREAD = threading.Thread(target=_simulation_loop, name="marketplace-traffic-sim", daemon=True)
+        SIM_THREAD.start()
 
 
 def stop_workers():
     WORKER_STOP.set()
     if SCAN_THREAD is not None and SCAN_THREAD.is_alive():
         SCAN_THREAD.join(timeout=2)
+    if SIM_THREAD is not None and SIM_THREAD.is_alive():
+        SIM_THREAD.join(timeout=2)
 
 
 def _format_reasons(reason_codes_raw):
@@ -1899,6 +2243,7 @@ def _admin_dashboard(cursor, admin_id):
         "notifications": _admin_notifications_list(cursor, admin_id, limit=150),
         "complaints": complaints,
         "ml_category_labels": ML_CATEGORY_LABELS,
+        "simulation": _get_simulation_status(cursor),
     }
 
 
@@ -3008,6 +3353,23 @@ def _route(connection, cursor, handler, method, path, query, body):
                 int(review_id) if review_id else cid,
             )
             return 200, {"ok": True, "complaint_id": cid, "status": status}
+
+        if method == "GET" and path == "/admin/simulation/status":
+            return 200, _get_simulation_status(cursor)
+
+        if method == "POST" and path == "/admin/simulation/toggle":
+            with SIM_LOCK:
+                if "enabled" in body:
+                    SIM_STATE["enabled"] = bool(body.get("enabled"))
+                else:
+                    SIM_STATE["enabled"] = not bool(SIM_STATE["enabled"])
+                now_enabled = SIM_STATE["enabled"]
+            return 200, {"ok": True, "enabled": now_enabled, **_get_simulation_status(cursor)}
+
+        if method == "POST" and path == "/admin/simulation/step":
+            force_reg = bool(body.get("force_register", True))
+            entry = _sim_run_one_step(force_register=force_reg)
+            return 200, {"ok": True, "entry": entry, **_get_simulation_status(cursor)}
 
         if method == "POST" and path == "/admin/notifications/read":
             nid = body.get("id")

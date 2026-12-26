@@ -276,3 +276,10 @@
 :root[data-theme="dark"] .view-all-reviews-link{background:rgba(52,168,130,.2);color:#86efac}
 :root[data-theme="dark"] .view-all-reviews-link:hover{background:rgba(52,168,130,.32)}
 :root[data-theme="dark"] .admin-review{border-color:var(--line);background:#15201b}
+
+/* Cắt tiêu đề sản phẩm tối đa 2 dòng + dấu "..." và tooltip xem đầy đủ khi hover */
+.product-title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;text-overflow:ellipsis;line-height:1.35;min-height:2.7em;max-height:2.7em}
+.product-title:focus-visible{outline:2px solid var(--green);outline-offset:2px;border-radius:4px}
+.title-hover-tooltip{position:fixed;z-index:1500;max-width:min(340px,calc(100vw - 24px));padding:9px 13px;border:1px solid rgba(255,255,255,.16);border-radius:10px;background:rgba(16,22,20,.96);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:#f4f8f5;font:600 13px/1.45 'DM Sans',sans-serif;text-align:left;box-shadow:0 12px 28px rgba(0,0,0,.35);pointer-events:none;opacity:0;visibility:hidden;transform:translateY(4px) scale(.98);transition:opacity .15s ease,transform .17s cubic-bezier(.22,1,.36,1),visibility .15s ease}
+.title-hover-tooltip.is-below{transform:translateY(-4px) scale(.98)}
+.title-hover-tooltip.is-visible{opacity:1;visibility:visible;transform:translateY(0) scale(1)}
