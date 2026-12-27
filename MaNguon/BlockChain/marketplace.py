@@ -669,7 +669,6 @@ def _ensure_shops_and_catalog(cursor):
 
     # Chỉ giữ đúng 50 sản phẩm chuẩn trong danh mục; dữ liệu giả lập KH được quản lý theo vòng 100 KH.
     cursor.execute("DELETE FROM marketplace_products WHERE is_simulated = TRUE")
-    cursor.execute("DELETE FROM marketplace_users WHERE account_kind = 'simulated'")
 
     cursor.execute("SELECT id, name, category FROM marketplace_products ORDER BY id")
     existing_by_name = {row[1]: int(row[0]) for row in cursor.fetchall()}
@@ -1432,7 +1431,11 @@ def _sim_register_customer(cursor, full_name, seq):
 def _sim_reset_cycle(cursor):
     """Khi đạt trần 100 tài khoản giả lập: xóa sạch tài khoản simulated và dữ liệu liên quan, giữ nguyên hash-chain."""
     cursor.execute("DELETE FROM marketplace_reviews WHERE source = 'simulation'")
-    cursor.execute("DELETE FROM marketplace_orders WHERE is_simulated = TRUE")
+    cursor.execute(
+        """DELETE FROM marketplace_orders
+           WHERE is_simulated = TRUE
+              OR buyer_id IN (SELECT id FROM marketplace_users WHERE account_kind = 'simulated')"""
+    )
     cursor.execute("DELETE FROM marketplace_users WHERE account_kind = 'simulated'")
     with SIM_LOCK:
         SIM_STATE["reset_count"] += 1
