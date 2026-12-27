@@ -651,6 +651,9 @@ export function khoiTaoCanhBaoTamper(verifyBaseHref = 'Xac_Minh.html') {
 
   kiemTra();
   window.addEventListener('tamper-status-changed', (ev) => renderState(ev.detail || {}));
+  window.addEventListener('governance-resolved', () => {
+    kiemTra();
+  });
   window.addEventListener('focus', kiemTra);
 }
 

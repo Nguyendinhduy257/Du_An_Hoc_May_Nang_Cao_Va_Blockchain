@@ -71,6 +71,32 @@ export class XacMinhController {
     app.addEventListener('input', (suKien) => {
       if (suKien.target.id === 'maLo') this.view.capNhatGoiYReview(suKien.target.value);
     });
+    window.addEventListener('governance-resolved', async (ev) => {
+      const prop = ev.detail || {};
+      if (prop.status !== 'approved_executed') return;
+      try {
+        const tamper = await this.model.taiTamperStatus();
+        this.view.hienTamper(tamper);
+        window.dispatchEvent(new CustomEvent('tamper-status-changed', { detail: tamper }));
+        const loId = document.getElementById('maLo')?.value.trim();
+        const reviewId = document.getElementById('maReview')?.value.trim();
+        if (loId && reviewId) {
+          await this.xacMinh(loId, reviewId, { scroll: false });
+        } else if (!tamper?.tampered) {
+          this.view.xoaKetQua?.();
+          const kqEl = document.getElementById('ketQuaXacMinh');
+          if (kqEl && kqEl.querySelector('#circuitBreakTarget')) {
+            kqEl.innerHTML = `
+              <section class="card hien-dan">
+                <div class="card-body" style="display:flex;align-items:center;gap:12px;color:#15803d;font-weight:600;">
+                  <span class="badge badge-ok"><span class="dot"></span>Toàn vẹn</span>
+                  <span>Chuỗi Provenance đã được niêm phong lại sau biểu quyết đồng thuận 4/4. Không còn mắt xích đứt gãy.</span>
+                </div>
+              </section>`;
+          }
+        }
+      } catch (_err) {}
+    });
   }
 
   async xuLyClick(suKien) {

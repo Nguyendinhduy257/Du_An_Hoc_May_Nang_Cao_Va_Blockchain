@@ -6,6 +6,7 @@ import { API_BASE, api } from './Goi_API.js';
 import { toast } from './Hop_Thoai.js';
 import { taoNutQuayLaiSidebar, ganDieuHuongQuayLaiVaCanNutMoRong, khoiTaoCanhBaoTamper, taoKhungSkeleton } from './Hieu_Ung.js';
 import { khoiTaoBoPhieuNoiBo } from './Bo_Phieu_Noi_Bo.js';
+import { khoiTaoCumTaiKhoanTopbar } from './Phien_Tai_Khoan.js';
 
 const DIEU_HUONG = [
   { khoa: 'trang-chinh', nhan: 'Tổng quan', href: 'Trang_Chinh.html', icon: 'tong_quan' },
@@ -260,6 +261,11 @@ export function dungKhung({ active, tieuDe, moTa }) {
   khoiTaoBannerNgoaiTuyen();
   khoiTaoCanhBaoTamper('Xac_Minh.html');
   khoiTaoBoPhieuNoiBo();
+  khoiTaoCumTaiKhoanTopbar({
+    container: document.body.querySelector('.topbar-actions'),
+    basePrefix: '',
+    roleHienTai: '',
+  });
   khoiTaoTrangThaiKetNoi();
   khoiTaoThongBao();
 }
@@ -267,7 +273,17 @@ export function dungKhung({ active, tieuDe, moTa }) {
 function dangKyServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
   if (!window.location.protocol.startsWith('http')) return;
-  navigator.serviceWorker.register('sw.js', { scope: './' }).catch(() => {});
+  // Gỡ Service Worker cũ để trình duyệt luôn nạp CSS/JS mới ngay lập tức, không phải F5 hai lần.
+  navigator.serviceWorker.getRegistrations()
+    .then((regs) => regs.forEach((reg) => reg.unregister()))
+    .catch(() => {});
+  if ('caches' in window) {
+    caches.keys()
+      .then((keys) => keys.forEach((key) => {
+        if (key.startsWith('trustreview-offline-shell')) caches.delete(key);
+      }))
+      .catch(() => {});
+  }
 }
 
 function khoiTaoBannerNgoaiTuyen() {

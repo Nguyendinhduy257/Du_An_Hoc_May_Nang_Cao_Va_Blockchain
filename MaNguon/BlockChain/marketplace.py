@@ -614,16 +614,18 @@ def _ensure_users_and_identities(cursor):
     customer_wallet, customer_hash = _user_blockchain_identity("khachhang@marketplace.local", "customer", "sample")
 
     base_accounts = [
-        ("Quản trị sàn", "admin@marketplace.local", "Admin@123", "admin", "sample", admin_wallet, admin_hash),
-        ("Chủ sở hữu hệ thống (Owner)", "owner@marketplace.local", "Owner@123", "owner", "sample", owner_wallet, owner_hash),
-        ("Kiểm toán viên (Auditor)", "auditor@marketplace.local", "Auditor@123", "auditor", "sample", auditor_wallet, auditor_hash),
-        ("Người xác thực (Verifier)", "verifier@marketplace.local", "Verifier@123", "verifier", "sample", verifier_wallet, verifier_hash),
-        ("Nguyễn Đình Duy", "khachhang@marketplace.local", "KhachHang@123", "customer", "sample", customer_wallet, customer_hash),
+        ("Quản trị sàn", "admin@marketplace.local", "Admin@123", "SK-ADMIN-2026", "admin", "sample", admin_wallet, admin_hash),
+        ("Chủ sở hữu hệ thống (Owner)", "owner@marketplace.local", "Owner@123", "SK-OWNER-2026", "owner", "sample", owner_wallet, owner_hash),
+        ("Kiểm toán viên (Auditor)", "auditor@marketplace.local", "Auditor@123", "SK-AUDITOR-2026", "auditor", "sample", auditor_wallet, auditor_hash),
+        ("Người xác thực (Verifier)", "verifier@marketplace.local", "Verifier@123", "SK-VERIFIER-2026", "verifier", "sample", verifier_wallet, verifier_hash),
+        ("Nguyễn Đình Duy", "khachhang@marketplace.local", "KhachHang@123", None, "customer", "sample", customer_wallet, customer_hash),
     ]
-    for name, email, password, role, kind, wallet, id_hash in base_accounts:
+    cursor.execute("ALTER TABLE marketplace_users ADD COLUMN IF NOT EXISTS secret_key_hash TEXT")
+    for name, email, password, secret_key, role, kind, wallet, id_hash in base_accounts:
+        secret_hash = _hash_password(secret_key) if secret_key else None
         cursor.execute(
-            """INSERT INTO marketplace_users(display_name, email, password_hash, role, account_kind, wallet_address, identity_hash, is_active)
-               VALUES (%s, %s, %s, %s, %s, %s, %s, TRUE)
+            """INSERT INTO marketplace_users(display_name, email, password_hash, secret_key_hash, role, account_kind, wallet_address, identity_hash, is_active)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s, TRUE)
                ON CONFLICT (email) DO UPDATE
                SET display_name = CASE
                        WHEN marketplace_users.email = 'khachhang@marketplace.local'
@@ -633,8 +635,9 @@ def _ensure_users_and_identities(cursor):
                    END,
                    wallet_address = COALESCE(marketplace_users.wallet_address, EXCLUDED.wallet_address),
                    identity_hash = COALESCE(marketplace_users.identity_hash, EXCLUDED.identity_hash),
+                   secret_key_hash = COALESCE(marketplace_users.secret_key_hash, EXCLUDED.secret_key_hash),
                    is_active = TRUE""",
-            (name, email, _hash_password(password), role, kind, wallet, id_hash),
+            (name, email, _hash_password(password), secret_hash, role, kind, wallet, id_hash),
         )
 
     dataset_pwd = _hash_password("Dataset@123")

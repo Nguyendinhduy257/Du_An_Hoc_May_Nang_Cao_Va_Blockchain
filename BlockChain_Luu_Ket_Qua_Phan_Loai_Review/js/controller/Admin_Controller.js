@@ -266,6 +266,22 @@ export class AdminController {
   }
 
   async bootstrap() {
+    if (!this._authSyncBound) {
+      this._authSyncBound = true;
+      window.addEventListener('trustreview-auth-changed', async (event) => {
+        const nextUser = event.detail?.user || null;
+        this.token = localStorage.getItem(TOKEN_KEY) || '';
+        if (nextUser && nextUser.role === 'admin' && this.token) {
+          this.user = nextUser;
+          await this.refreshAll();
+          this.syncTabFromHash();
+        } else {
+          this.stopScanPolling();
+          this.user = null;
+          this.root.innerHTML = '<div class="admin-empty">Vui lòng đăng nhập tài khoản Quản trị sàn (Admin) để tiếp tục.</div>';
+        }
+      });
+    }
     this.root.innerHTML = '<div class="admin-empty">Đang kiểm tra phiên đăng nhập Quản trị viên…</div>';
     if (this.token) {
       try {
@@ -281,7 +297,7 @@ export class AdminController {
       }
     }
     this.user = null;
-    this.renderLogin();
+    this.root.innerHTML = '<div class="admin-empty">Vui lòng đăng nhập tài khoản Quản trị sàn (Admin) ở khung xác thực để tiếp tục.</div>';
   }
 
   renderLogin(errorMsg = '') {
@@ -2080,7 +2096,8 @@ export class AdminController {
           localStorage.removeItem(TOKEN_KEY);
           this.token = '';
           this.user = null;
-          this.renderLogin();
+          window.dispatchEvent(new CustomEvent('trustreview-auth-changed', { detail: { user: null } }));
+          window.location.reload();
           return;
         }
 

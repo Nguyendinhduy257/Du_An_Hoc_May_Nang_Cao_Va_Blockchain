@@ -3,6 +3,7 @@
 
 import { bieuTuong } from './Bieu_Tuong.js';
 import { khoiTaoBoPhieuNoiBo } from './Bo_Phieu_Noi_Bo.js';
+import { khoiTaoCumTaiKhoanTopbar } from './Phien_Tai_Khoan.js';
 import { taoNutQuayLaiSidebar, ganDieuHuongQuayLaiVaCanNutMoRong, khoiTaoCanhBaoTamper, taoKhungSkeleton } from './Hieu_Ung.js';
 
 export const VAI_TRO = {
@@ -131,9 +132,7 @@ export function dungKhungVaiTro({ vaiTro, active, tieuDe, moTa }) {
           <h1>${tieuDe}</h1>
           <p class="topbar-sub">${moTa}</p>
         </div>
-        <div class="topbar-actions role-switch" aria-label="Chuyển vai trò">
-          ${boChuyenVaiTro(vaiTro)}
-        </div>
+        <div class="topbar-actions" aria-label="Tài khoản và chuyển vai trò"></div>
       </header>
       <div class="tamper-alert-banner" data-tamper-banner hidden role="alert" aria-live="assertive">
         <div class="tamper-alert-banner__main">
@@ -151,4 +150,9 @@ export function dungKhungVaiTro({ vaiTro, active, tieuDe, moTa }) {
   ganDieuHuongQuayLaiVaCanNutMoRong('.nav > .nav-link:last-of-type', '../../Trang_Chinh.html');
   khoiTaoCanhBaoTamper('../../Xac_Minh.html');
   khoiTaoBoPhieuNoiBo();
+  khoiTaoCumTaiKhoanTopbar({
+    container: document.body.querySelector('.topbar-actions'),
+    basePrefix: '../../',
+    roleHienTai: vaiTro,
+  });
 }

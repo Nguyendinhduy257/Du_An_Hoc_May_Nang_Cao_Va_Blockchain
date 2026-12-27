@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS marketplace_users (
 );
 ALTER TABLE marketplace_users ADD COLUMN IF NOT EXISTS wallet_address TEXT;
 ALTER TABLE marketplace_users ADD COLUMN IF NOT EXISTS identity_hash CHAR(64);
+ALTER TABLE marketplace_users ADD COLUMN IF NOT EXISTS secret_key_hash TEXT;
 ALTER TABLE marketplace_users DROP CONSTRAINT IF EXISTS marketplace_users_role_check;
 ALTER TABLE marketplace_users ADD CONSTRAINT marketplace_users_role_check CHECK (role IN ('admin', 'customer', 'owner', 'auditor', 'verifier'));
 
@@ -293,10 +294,12 @@ CREATE TABLE IF NOT EXISTS blockchain_governance_votes (
     voter_user_id BIGINT REFERENCES marketplace_users(id) ON DELETE SET NULL,
     voter_role TEXT NOT NULL CHECK (voter_role IN ('admin', 'owner', 'auditor', 'verifier')),
     vote TEXT NOT NULL CHECK (vote IN ('approve', 'reject')),
+    vote_signature CHAR(64),
     note TEXT,
     voted_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     UNIQUE(proposal_id, voter_role)
 );
+ALTER TABLE blockchain_governance_votes ADD COLUMN IF NOT EXISTS vote_signature CHAR(64);
 
 CREATE INDEX IF NOT EXISTS marketplace_products_active_idx ON marketplace_products(status, category);
 CREATE INDEX IF NOT EXISTS marketplace_reviews_active_idx ON marketplace_reviews(registered_at DESC) WHERE removed_at IS NULL;

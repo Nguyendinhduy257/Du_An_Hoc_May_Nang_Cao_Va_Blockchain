@@ -1,5 +1,5 @@
 ﻿// Service Worker: Stale-While-Revalidate cho CSS/JS tĩnh (mở trang tức thì) + hỗ trợ ngoại tuyến.
-const CACHE_NAME = 'trustreview-offline-shell-v35';
+const CACHE_NAME = 'trustreview-offline-shell-v36';
 
 const APP_SHELL = [
   './Trang_Chinh.html',
@@ -25,6 +25,7 @@ const APP_SHELL = [
   './js/Khoi_Tao_Vai_Tro.js',
   './js/common/Bieu_Mau.js',
   './js/common/Bieu_Tuong.js',
+  './js/common/Bo_Phieu_Noi_Bo.js',
   './js/common/Dinh_Dang.js',
   './js/common/Goi_API.js',
   './js/common/Hieu_Ung.js',
@@ -32,6 +33,7 @@ const APP_SHELL = [
   './js/common/Khung_Giao_Dien.js',
   './js/common/Khung_Vai_Tro.js',
   './js/common/Phan_Trang.js',
+  './js/common/Phien_Tai_Khoan.js',
   './js/controller/Admin_Controller.js',
   './js/controller/Shopper_Controller.js',
   './js/controller/Trang_Chinh_Controller.js',
@@ -89,25 +91,20 @@ self.addEventListener('fetch', (event) => {
   if (request.mode !== 'navigate' && /\.(?:js|css|svg|png|jpg|jpeg|webp|ico)$/i.test(url.pathname)) {
     event.respondWith(
       caches.open(CACHE_NAME).then(async (cache) => {
-        const cached = await cache.match(request, { ignoreSearch: true });
-        const networkFetch = fetch(request)
-          .then((response) => {
-            if (response && response.ok) {
-              cache.put(request, response.clone()).catch(() => {});
-            }
-            return response;
-          })
-          .catch(() => null);
-        if (cached) {
-          event.waitUntil(networkFetch);
-          return cached;
+        try {
+          const fresh = await fetch(request);
+          if (fresh && fresh.ok) {
+            cache.put(request, fresh.clone()).catch(() => {});
+          }
+          return fresh;
+        } catch (_err) {
+          const cached = await cache.match(request, { ignoreSearch: true });
+          if (cached) return cached;
+          return new Response('Ngoại tuyến: chưa có bản lưu cho tài nguyên này.', {
+            status: 503,
+            headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+          });
         }
-        const fresh = await networkFetch;
-        if (fresh) return fresh;
-        return new Response('Ngoại tuyến: chưa có bản lưu cho tài nguyên này.', {
-          status: 503,
-          headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-        });
       })
     );
     return;

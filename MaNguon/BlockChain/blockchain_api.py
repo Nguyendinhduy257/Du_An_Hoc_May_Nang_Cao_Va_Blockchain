@@ -22,6 +22,12 @@ from marketplace_ml import leaf_hash as ml_leaf_hash
 
 TAMPER_BACKUP = {}
 GOVERNANCE_ROLES = ("admin", "owner", "auditor", "verifier")
+GOVERNANCE_DEFAULT_SECRET_KEYS = {
+    "admin": "SK-ADMIN-2026",
+    "owner": "SK-OWNER-2026",
+    "auditor": "SK-AUDITOR-2026",
+    "verifier": "SK-VERIFIER-2026",
+}
 GOVERNANCE_DEMO_DURATION_SECONDS = 120
 GOVERNANCE_POLICY_NOTE = "Thời hạn quy chuẩn: 30 phút (chế độ demo đẩy nhanh: 120 giây)"
 DATASET_DIFF_PAGE_SIZE = 25
@@ -2204,7 +2210,39 @@ def _dispatch(cursor, method, path, query, data):
         if not parts[2].isdigit():
             return {"error": "Mã cuộc bỏ phiếu không hợp lệ."}, 400
         return _close_governance_proposal(cursor, int(parts[2]))
+
+    if method == "POST" and path == "/security/rbac-alert":
+        return _record_rbac_alert(cursor, data)
     return None
+
+
+def _record_rbac_alert(cursor, data):
+    """Ghi nhận bằng chứng cố tình lấn quyền giữa các vai trò vào bảng Thông báo."""
+    actor_role = str(data.get("actor_role") or "guest").strip().lower()[:32]
+    actor_email = str(data.get("actor_email") or "chưa đăng nhập").strip()[:120]
+    action_label = str(data.get("action_label") or "Thao tác quản trị").strip()[:160]
+    required_roles = data.get("required_roles") or ["admin", "owner"]
+    if isinstance(required_roles, list):
+        req_text = ", ".join(str(r).upper() for r in required_roles if str(r).strip()) or "ADMIN"
+    else:
+        req_text = str(required_roles).strip().upper() or "ADMIN"
+    page_path = str(data.get("page_path") or "").strip()[:160]
+    title = f"Chặn lấn quyền · {actor_role.upper()} → {req_text}"
+    msg = (
+        f"Tài khoản {actor_email} (vai trò {actor_role.upper()}) vừa cố thực hiện "
+        f"“{action_label}” thuộc phạm vi của {req_text}"
+        + (f" tại {page_path}." if page_path else ".")
+    )
+    _add_notification(
+        cursor,
+        "warning",
+        title,
+        msg,
+        source="rbac-guard",
+        ref_kind="rbac",
+        ref_id=actor_role,
+    )
+    return {"recorded": True, "title": title, "message": msg}, 201
 
 
 def _resolve_provenance_notifications(cursor, action, note):
@@ -2350,7 +2388,9 @@ def _repair_provenance_break(cursor, mode):
         resealed_count += 1
 
     TAMPER_BACKUP.pop("active", None)
-    registry_after = _inspect_registry_break(cursor)
+    _REGISTRY_CACHE["result"] = None
+    _REGISTRY_CACHE["expires"] = 0.0
+    registry_after = _inspect_registry_break(cursor, force=True)
     still_tampered = not registry_after["valid"]
     note = (
         f"Admin đã chấp nhận dữ liệu mới và niêm phong lại {resealed_count} mắt xích "
@@ -2383,6 +2423,7 @@ def _ensure_governance_and_seal_columns(cursor):
     """Đảm bảo cột lưu mốc gốc và 2 bảng bỏ phiếu nội bộ tồn tại trên cả DB cũ."""
     cursor.execute("ALTER TABLE marketplace_prediction_batches ADD COLUMN IF NOT EXISTS sealed_snapshot JSONB")
     cursor.execute("ALTER TABLE marketplace_provenance ADD COLUMN IF NOT EXISTS sealed_payload_text TEXT")
+    cursor.execute("ALTER TABLE marketplace_users ADD COLUMN IF NOT EXISTS secret_key_hash TEXT")
     cursor.execute(
         """CREATE TABLE IF NOT EXISTS blockchain_governance_proposals (
             id BIGSERIAL PRIMARY KEY,
@@ -2415,11 +2456,26 @@ def _ensure_governance_and_seal_columns(cursor):
             voter_user_id BIGINT REFERENCES marketplace_users(id) ON DELETE SET NULL,
             voter_role TEXT NOT NULL CHECK (voter_role IN ('admin', 'owner', 'auditor', 'verifier')),
             vote TEXT NOT NULL CHECK (vote IN ('approve', 'reject')),
+            vote_signature CHAR(64),
             note TEXT,
             voted_at TIMESTAMPTZ NOT NULL DEFAULT now(),
             UNIQUE(proposal_id, voter_role)
         )"""
     )
+    cursor.execute("ALTER TABLE blockchain_governance_votes ADD COLUMN IF NOT EXISTS vote_signature CHAR(64)")
+    # Tự backfill secret_key_hash cho 4 tài khoản nội bộ trên DB đang chạy.
+    for role_name, raw_key in GOVERNANCE_DEFAULT_SECRET_KEYS.items():
+        cursor.execute(
+            "SELECT id FROM marketplace_users WHERE role=%s AND secret_key_hash IS NULL",
+            (role_name,),
+        )
+        missing_rows = cursor.fetchall()
+        if missing_rows:
+            salt = uuid.uuid4().hex
+            digest = hashlib.pbkdf2_hmac("sha256", raw_key.encode("utf-8"), salt.encode("utf-8"), 120_000).hex()
+            hashed_sk = f"{salt}${digest}"
+            for (uid,) in missing_rows:
+                cursor.execute("UPDATE marketplace_users SET secret_key_hash=%s WHERE id=%s", (hashed_sk, int(uid)))
 
 
 def _read_batch_snapshot_rows(cursor, batch_id):
@@ -2605,7 +2661,7 @@ def _expire_stale_proposals(cursor):
 def _serialize_proposal(cursor, row):
     pid, action_type, target_ref, title, summary, payload_json, status, created_by_role, created_at, expires_at, resolved_at, result_summary = row
     cursor.execute(
-        """SELECT v.voter_role, v.vote, v.note, v.voted_at, COALESCE(u.display_name, v.voter_role)
+        """SELECT v.voter_role, v.vote, v.vote_signature, v.note, v.voted_at, COALESCE(u.display_name, v.voter_role)
            FROM blockchain_governance_votes v
            LEFT JOIN marketplace_users u ON u.id = v.voter_user_id
            WHERE v.proposal_id=%s ORDER BY v.voted_at ASC""",
@@ -2614,10 +2670,11 @@ def _serialize_proposal(cursor, row):
     votes_by_role = {}
     approve_count = 0
     reject_count = 0
-    for vrole, vote, note, voted_at, display_name in cursor.fetchall():
+    for vrole, vote, vote_sig, note, voted_at, display_name in cursor.fetchall():
         votes_by_role[vrole] = {
             "role": vrole,
             "vote": vote,
+            "vote_signature": str(vote_sig or "").strip() or None,
             "note": note,
             "voted_at": voted_at,
             "display_name": display_name,
@@ -2635,6 +2692,7 @@ def _serialize_proposal(cursor, row):
             "role": role,
             "voted": role in votes_by_role,
             "vote": votes_by_role[role]["vote"] if role in votes_by_role else None,
+            "vote_signature": votes_by_role[role]["vote_signature"] if role in votes_by_role else None,
             "display_name": votes_by_role[role]["display_name"] if role in votes_by_role else role.upper(),
         }
         for role in GOVERNANCE_ROLES
@@ -2804,31 +2862,58 @@ def _cast_governance_vote(cursor, proposal_id, data):
 
     email = str(data.get("email") or "").strip().lower()
     password = str(data.get("password") or "")
+    secret_key = str(data.get("secret_key") or "").strip()
     vote = str(data.get("vote") or "").strip().lower()
     note = str(data.get("note") or "").strip()[:300] or None
     if vote not in ("approve", "reject"):
         return {"error": "Lựa chọn phiếu chỉ được là 'approve' (Đồng ý) hoặc 'reject' (Không đồng ý)."}, 400
-    if not email or not password:
-        return {"error": "Cần nhập email và mật khẩu tài khoản nội bộ để xác thực phiếu bầu."}, 400
+    if not email or not password or not secret_key:
+        return {"error": "Cần nhập đủ 3 yếu tố: Email, Mật khẩu và Secret Key của vai trò."}, 400
 
     cursor.execute(
-        """SELECT id, display_name, password_hash, role, is_active
+        """SELECT id, display_name, password_hash, secret_key_hash, role, is_active
            FROM marketplace_users WHERE lower(email)=%s""",
         (email,),
     )
     urow = cursor.fetchone()
-    if not urow or not urow[4] or not _verify_internal_voter_password(password, urow[2]):
+    if not urow or not urow[5] or not _verify_internal_voter_password(password, urow[2]):
         return {"error": "Sai email hoặc mật khẩu tài khoản nội bộ."}, 401
-    voter_id, display_name, voter_role = int(urow[0]), str(urow[1]), str(urow[3]).strip().lower()
+    voter_id, display_name, secret_key_hash, voter_role = (
+        int(urow[0]), str(urow[1]), urow[3], str(urow[4]).strip().lower(),
+    )
     if voter_role not in GOVERNANCE_ROLES:
+        _add_notification(
+            cursor,
+            "warning",
+            f"Chặn lấn quyền bỏ phiếu · {voter_role.upper()}",
+            f"Tài khoản {email} (vai trò {voter_role.upper()}) cố bỏ phiếu biểu quyết #{proposal_id} nhưng không thuộc 4 thành viên nội bộ.",
+            source="rbac-guard",
+            ref_kind="governance",
+            ref_id=str(proposal_id),
+        )
         return {"error": f"Tài khoản vai trò '{voter_role}' không thuộc 4 thành viên nội bộ được bỏ phiếu."}, 403
+    if not secret_key_hash or not _verify_internal_voter_password(secret_key, secret_key_hash):
+        _add_notification(
+            cursor,
+            "warning",
+            f"Sai Secret Key khi ký phiếu · {voter_role.upper()}",
+            f"Tài khoản {email} ({voter_role.upper()}) nhập sai Secret Key ở biểu quyết #{proposal_id}. Hệ thống đã từ chối chữ ký HMAC.",
+            source="rbac-guard",
+            ref_kind="governance",
+            ref_id=str(proposal_id),
+        )
+        return {"error": f"Sai Secret Key của vai trò {voter_role.upper()}."}, 401
+
+    voted_at_iso = datetime.now(timezone.utc).isoformat()
+    sign_msg = f"{int(proposal_id)}|{voter_role}|{vote}|{voted_at_iso}".encode("utf-8")
+    vote_signature = hmac.new(secret_key.encode("utf-8"), sign_msg, hashlib.sha256).hexdigest()
 
     cursor.execute(
-        """INSERT INTO blockchain_governance_votes(proposal_id, voter_user_id, voter_role, vote, note)
-           VALUES (%s, %s, %s, %s, %s)
+        """INSERT INTO blockchain_governance_votes(proposal_id, voter_user_id, voter_role, vote, vote_signature, note)
+           VALUES (%s, %s, %s, %s, %s, %s)
            ON CONFLICT (proposal_id, voter_role) DO NOTHING
            RETURNING id""",
-        (int(proposal_id), voter_id, voter_role, vote, note),
+        (int(proposal_id), voter_id, voter_role, vote, vote_signature, note),
     )
     if not cursor.fetchone():
         return {"error": f"Vai trò {voter_role.upper()} đã bỏ phiếu trong phiên này rồi."}, 409
