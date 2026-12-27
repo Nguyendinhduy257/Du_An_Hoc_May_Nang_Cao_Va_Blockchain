@@ -46,14 +46,18 @@
 </head>
 <body class="viz-page">
 
-  <!-- Menu dọc cố định bên trái, dùng chung bố cục với trang review chính. -->
+  <!-- Menu dọc cố định bên trái, đồng bộ hệ sinh thái TrustReview -->
   <aside class="menu-sidebar" id="menu-wrap" aria-label="Menu chính">
     <div class="menu-brand">
-      <span class="menu-brand-mark" aria-hidden="true">FR</span>
-      <span class="menu-brand-text">Fake Review</span>
+      <span class="menu-brand-mark" aria-hidden="true">TR</span>
+      <span class="menu-brand-stack">
+        <span class="menu-brand-text">TrustReview</span>
+        <span class="menu-brand-sub">ML Studio · Phân loại</span>
+      </span>
     </div>
 
     <nav class="menu-panel" id="main-menu" aria-label="Menu chính">
+      <p class="menu-group-label">Học máy nâng cao</p>
       <a class="menu-item" id="menu-home" href="index.html" title="Trang chủ review">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
           <path d="M4 11.2 12 4l8 7.2M6.5 10v9h11v-9M10 19v-5h4v5"></path>
@@ -70,6 +74,7 @@
       </a>
 
       <div class="menu-divider" role="separator"></div>
+      <p class="menu-group-label">Hệ sinh thái Blockchain</p>
 
       <a class="menu-item" id="menu-blockchain" href="/BlockChain_Luu_Ket_Qua_Phan_Loai_Review/Trang_Chinh.html"
          data-ui-open-confirm data-ui-open-title="Mở Ứng dụng lưu vết Blockchain"
@@ -97,6 +102,18 @@
         </svg>
         <span class="menu-item-text">Sàn giả lập review</span>
       </a>
+
+      <div class="menu-divider" role="separator"></div>
+      <p class="menu-group-label">Tùy chọn hiển thị</p>
+
+      <button type="button" class="menu-item menu-settings" id="menu-settings"
+              title="Thiết lập hiển thị">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <circle cx="12" cy="12" r="3.2"></circle>
+          <path d="M19.4 13.9a7.8 7.8 0 0 0 0-3.8l2-1.6-2-3.4-2.4 1a7.8 7.8 0 0 0-3.3-1.9L13.4 2h-4l-.3 2.2a7.8 7.8 0 0 0-3.3 1.9l-2.4-1-2 3.4 2 1.6a7.8 7.8 0 0 0 0 3.8l-2 1.6 2 3.4 2.4-1a7.8 7.8 0 0 0 3.3 1.9l.3 2.2h4l.3-2.2a7.8 7.8 0 0 0 3.3-1.9l2.4 1 2-3.4-2-1.6Z"></path>
+        </svg>
+        <span class="menu-item-text">Thiết lập</span>
+      </button>
     </nav>
 
     <button type="button" class="menu-toggle" id="menu-toggle"
@@ -134,9 +151,7 @@
 
     <div class="web-stat-breathing" aria-hidden="true"></div>
 
-    <section class="card viz-card" id="viz-card-confusion"
-             data-web-collapse="viz-confusion"
-             data-collapse-summary="Bảng đối chiếu TP / FP / TN / FN trên tập kiểm thử">
+    <section class="card viz-card" id="viz-card-confusion">
       <div class="section-heading">
         <div>
           <h2>Ma trận nhầm</h2>
@@ -147,9 +162,7 @@
       <ul class="note-list" id="confusion-legend"></ul>
     </section>
 
-    <section class="card viz-card" id="viz-card-histogram"
-             data-web-collapse="viz-histogram"
-             data-collapse-summary="Phân phối xác suất dự đoán giữa review Thật và Giả">
+    <section class="card viz-card" id="viz-card-histogram">
       <div class="section-heading">
         <div>
           <h2>Phân bố xác suất model gán nhãn Giả</h2>
@@ -163,9 +176,7 @@
       <div class="chart-box" id="histogram-chart"></div>
     </section>
 
-    <section class="card viz-card" id="viz-card-threshold"
-             data-web-collapse="viz-threshold"
-             data-collapse-summary="Đường cong Precision / Recall / F1 theo ngưỡng xác thực">
+    <section class="card viz-card" id="viz-card-threshold">
       <div class="section-heading">
         <div>
           <h2>Chọn ngưỡng trên tập xác thực</h2>
@@ -179,9 +190,7 @@
       <div class="chart-box" id="curve-chart"></div>
     </section>
 
-    <section class="card viz-card" id="viz-card-reliability"
-             data-web-collapse="viz-reliability"
-             data-collapse-summary="Đường chuẩn hóa xác suất Platt scaling (Brier &amp; ECE)">
+    <section class="card viz-card" id="viz-card-reliability">
       <div class="section-heading">
         <div>
           <h2>Độ tin cậy của xác suất</h2>

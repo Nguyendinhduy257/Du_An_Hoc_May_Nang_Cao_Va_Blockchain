@@ -277,9 +277,8 @@ function initMenu() {
     syncSidebarToggle();
   });
 
-  if (settings) {
-    settings.addEventListener("click", switchTheme);
-  }
+  // Nút #menu-settings được xử lý bởi hộp thoại Thiết lập hiển thị trong ui_enhance.js.
+  window.__mlSwitchTheme = switchTheme;
 }
 
 /* ============================================================
@@ -1097,6 +1096,10 @@ async function runProcessingFlow() {
   document.getElementById("tab-demo").classList.add("is-active");
   document.getElementById("tab-upload").classList.remove("is-active");
   document.getElementById("upload-card").hidden = true;
+  const demoPreviewCard = document.getElementById("preview-card");
+  if (demoPreviewCard) demoPreviewCard.hidden = false;
+  const demoEditorCard = document.getElementById("editor-card");
+  if (demoEditorCard) demoEditorCard.hidden = true;
   updateSourceNote();
   renderBadges();
 
@@ -1949,6 +1952,16 @@ function showResultPanel() {
     return;
   }
 
+  loaderState.resultMode = "demo";
+  const resultTitle = document.getElementById("result-title");
+  if (resultTitle) {
+    resultTitle.textContent = "Quá trình xử lý đã hoàn tất";
+  }
+  const rerunBtn = document.getElementById("result-rerun");
+  if (rerunBtn) {
+    rerunBtn.hidden = false;
+  }
+
   // Thinking đã xong: dừng đồng hồ và mở khoá nút "Chạy lại" trong result panel.
   window.clearInterval(loaderState.timerId);
   loaderState.timerId = 0;
@@ -1996,7 +2009,269 @@ function showResultPanel() {
   renderResultStage(0);
 }
 
+function renderUploadResultStage(stageIndex, data, fileName, translateRows) {
+  const tabs = document.querySelectorAll("#result-tabs .result-tab");
+  for (let i = 0; i < tabs.length; i++) {
+    const active = i === stageIndex;
+    tabs[i].classList.toggle("is-active", active);
+    tabs[i].setAttribute("aria-selected", active ? "true" : "false");
+  }
+
+  const content = document.getElementById("result-content");
+  if (!content) return;
+  content.innerHTML = "";
+  content.scrollTop = 0;
+
+  const reviews = Array.isArray(data.reviews) ? data.reviews : [];
+  const meta = data.meta || {};
+  const summary = data.summary || { total: reviews.length, categories: {} };
+  const warnings = Array.isArray(data.warnings) ? data.warnings : [];
+  const threshold = Number(meta.threshold || 0.41);
+
+  if (stageIndex === 0) {
+    const block = document.createElement("div");
+    block.className = "result-block";
+    block.innerHTML =
+      "<h3>Thông tin tệp CSV đã phân tích</h3>" +
+      "<p class='hint'>Tệp dữ liệu tải lên được chuẩn hóa và đưa qua mô hình Logistic Regression + TF-IDF.</p>";
+
+    const kvRows = [
+      ["Tên tệp CSV", fileName || "upload.csv"],
+      ["Tổng số dòng đọc được", countText(meta.total_rows || reviews.length)],
+      ["Số dòng đã phân tích", countText(meta.analyzed_rows || reviews.length)],
+      ["Dịch sang tiếng Anh", translateRows ? "Có (tự động nhận diện ngôn ngữ)" : "Không (dự đoán trực tiếp)"],
+      ["Ngưỡng phân loại Giả", (threshold * 100).toFixed(1) + "%"],
+      ["Thời gian xử lý", String(meta.elapsed_seconds || 0) + " giây"],
+      ["Cảnh báo phát hiện", countText(warnings.length)]
+    ];
+    const tableWrap = document.createElement("div");
+    tableWrap.className = "result-table-wrap";
+    const tbl = document.createElement("table");
+    tbl.className = "result-table";
+    tbl.innerHTML = "<thead><tr><th>Thông tin</th><th>Giá trị</th></tr></thead><tbody></tbody>";
+    const tbody = tbl.querySelector("tbody");
+    for (let i = 0; i < kvRows.length; i++) {
+      const tr = document.createElement("tr");
+      const td1 = document.createElement("td");
+      td1.textContent = kvRows[i][0];
+      const td2 = document.createElement("td");
+      td2.textContent = kvRows[i][1];
+      tr.appendChild(td1);
+      tr.appendChild(td2);
+      tbody.appendChild(tr);
+    }
+    tableWrap.appendChild(tbl);
+    block.appendChild(tableWrap);
+    content.appendChild(block);
+
+    const previewBlock = document.createElement("div");
+    previewBlock.className = "result-block";
+    const sampleCount = Math.min(reviews.length, 30);
+    previewBlock.innerHTML =
+      "<h3>Xem nhanh " + sampleCount + " dòng đầu tiên</h3>" +
+      "<p class='hint'>Kết quả dự đoán trực tiếp trên từng dòng CSV tải lên.</p>";
+    const pWrap = document.createElement("div");
+    pWrap.className = "result-table-wrap";
+    const ptbl = document.createElement("table");
+    ptbl.className = "result-table";
+    ptbl.innerHTML = "<thead><tr><th>#</th><th>Nội dung</th><th>Sao</th><th>Xác suất Giả</th><th>Nhóm</th></tr></thead><tbody></tbody>";
+    const ptbody = ptbl.querySelector("tbody");
+    for (let i = 0; i < sampleCount; i++) {
+      const r = reviews[i];
+      const tr = document.createElement("tr");
+      const textShort = String(r.text || "").slice(0, 95) + (String(r.text || "").length > 95 ? "…" : "");
+      const info = categoryInfo(r.category);
+      const cells = [
+        String(i + 1),
+        textShort,
+        r.rating != null ? String(r.rating) : "—",
+        percentText(r.prob_fake || 0),
+        info.label
+      ];
+      for (let c = 0; c < cells.length; c++) {
+        const td = document.createElement("td");
+        td.textContent = cells[c];
+        tr.appendChild(td);
+      }
+      ptbody.appendChild(tr);
+    }
+    pWrap.appendChild(ptbl);
+    previewBlock.appendChild(pWrap);
+    content.appendChild(previewBlock);
+    return;
+  }
+
+  if (stageIndex === 1) {
+    const bins = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    let aboveThreshold = 0;
+    for (let i = 0; i < reviews.length; i++) {
+      const p = Math.max(0, Math.min(0.9999, Number(reviews[i].prob_fake || 0)));
+      const idx = Math.min(9, Math.floor(p * 10));
+      bins[idx] += 1;
+      if (p >= threshold) aboveThreshold += 1;
+    }
+    const maxBin = Math.max.apply(null, bins.concat([1]));
+    const block = document.createElement("div");
+    block.className = "result-block";
+    block.innerHTML =
+      "<h3>Phân bố xác suất Giả trên tệp CSV</h3>" +
+      "<p class='hint'>Có <strong>" + countText(aboveThreshold) + " / " + countText(reviews.length) +
+      "</strong> dòng vượt ngưỡng nghi giả (" + (threshold * 100).toFixed(1) + "%). Vì dữ liệu tải lên chưa có nhãn thật (ground truth), không tính Accuracy/F1.</p>";
+
+    const chart = document.createElement("div");
+    chart.style.cssText = "display:grid;gap:8px;margin-top:12px;";
+    for (let b = 0; b < 10; b++) {
+      const low = b * 10;
+      const high = (b + 1) * 10;
+      const cnt = bins[b];
+      const pct = reviews.length ? ((cnt / reviews.length) * 100).toFixed(1) : "0.0";
+      const barW = Math.round((cnt / maxBin) * 100);
+      const isFakeZone = (high / 100) > threshold;
+      const row = document.createElement("div");
+      row.style.cssText = "display:grid;grid-template-columns:84px 1fr 96px;align-items:center;gap:10px;font-size:12.5px;font-variant-numeric:tabular-nums;";
+      row.innerHTML =
+        "<span style='color:var(--muted);font-weight:600;'>" + low + "% – " + high + "%</span>" +
+        "<div style='height:12px;border-radius:999px;background:var(--surface-2);overflow:hidden;border:1px solid var(--line);'>" +
+          "<div style='height:100%;width:" + barW + "%;border-radius:999px;background:" + (isFakeZone ? "var(--fake)" : "var(--accent)") + ";'></div>" +
+        "</div>" +
+        "<span style='text-align:right;font-weight:600;color:var(--ink);'>" + countText(cnt) + " (" + pct + "%)</span>";
+      chart.appendChild(row);
+    }
+    block.appendChild(chart);
+    content.appendChild(block);
+    return;
+  }
+
+  // stageIndex === 2: Tổng hợp 5 nhóm & cảnh báo
+  const block = document.createElement("div");
+  block.className = "result-block";
+  block.innerHTML =
+    "<h3>Tổng hợp phân loại 5 nhóm</h3>" +
+    "<p class='hint'>Kết hợp xác suất từ mô hình ML và bộ luật hậu xử lý (ngắn, trùng lặp, 5 sao nghi bot/boost).</p>";
+
+  const tableWrap = document.createElement("div");
+  tableWrap.className = "result-table-wrap";
+  const tbl = document.createElement("table");
+  tbl.className = "result-table";
+  tbl.innerHTML = "<thead><tr><th>Nhóm phân loại</th><th>Số dòng</th><th>Tỷ lệ</th></tr></thead><tbody></tbody>";
+  const tbody = tbl.querySelector("tbody");
+  const total = Math.max(1, Number(summary.total || reviews.length || 1));
+  for (let i = 0; i < CATEGORY_ORDER.length; i++) {
+    const cid = CATEGORY_ORDER[i];
+    const info = categoryInfo(cid);
+    const cnt = Number((summary.categories && summary.categories[cid]) || 0);
+    const tr = document.createElement("tr");
+    const td1 = document.createElement("td");
+    td1.textContent = info.label;
+    const td2 = document.createElement("td");
+    td2.textContent = countText(cnt);
+    const td3 = document.createElement("td");
+    td3.textContent = ((cnt / total) * 100).toFixed(1) + "%";
+    tr.appendChild(td1);
+    tr.appendChild(td2);
+    tr.appendChild(td3);
+    tbody.appendChild(tr);
+  }
+  tableWrap.appendChild(tbl);
+  block.appendChild(tableWrap);
+  content.appendChild(block);
+
+  if (warnings.length > 0) {
+    const wBlock = document.createElement("div");
+    wBlock.className = "result-block";
+    wBlock.innerHTML = "<h3>Cảnh báo trong quá trình phân tích (" + warnings.length + ")</h3>";
+    const ul = document.createElement("ul");
+    ul.style.cssText = "margin:6px 0 0;padding-left:18px;font-size:13px;color:var(--warn-ink);display:grid;gap:4px;";
+    for (let i = 0; i < warnings.length; i++) {
+      const li = document.createElement("li");
+      li.textContent = String(warnings[i]);
+      ul.appendChild(li);
+    }
+    wBlock.appendChild(ul);
+    content.appendChild(wBlock);
+  }
+}
+
+function showUploadResultPanel(data, fileName, translateRows, rushPlan) {
+  const screen = document.getElementById("loader-screen");
+  const panel = document.getElementById("result-panel");
+  const thinking = document.getElementById("loader-panel");
+  if (!screen || !panel) {
+    hideLoader();
+    applyRushPlan(rushPlan);
+    return;
+  }
+
+  loaderState.resultMode = "upload";
+  loaderState.uploadRushPlan = rushPlan || null;
+  window.clearInterval(loaderState.timerId);
+  loaderState.timerId = 0;
+  document.body.classList.remove("is-processing");
+
+  if (thinking) thinking.hidden = true;
+  panel.hidden = false;
+  screen.classList.add("is-result");
+
+  const cancelButton = document.getElementById("loader-cancel");
+  if (cancelButton) cancelButton.hidden = true;
+  const resultActions = document.getElementById("result-actions");
+  if (resultActions) resultActions.hidden = false;
+  const rerunBtn = document.getElementById("result-rerun");
+  if (rerunBtn) rerunBtn.hidden = true;
+
+  const resultTitle = document.getElementById("result-title");
+  if (resultTitle) {
+    resultTitle.textContent = "Hoàn tất phân tích tệp CSV";
+  }
+  const meta = data.meta || {};
+  const subtitle = document.getElementById("result-subtitle");
+  if (subtitle) {
+    subtitle.textContent =
+      (fileName || "upload.csv") + " · " +
+      countText(meta.analyzed_rows || 0) + " dòng · ngưỡng " +
+      Number(meta.threshold || 0.41).toFixed(2) + " · " +
+      String(meta.elapsed_seconds || 0) + " giây. Chọn tab để xem chi tiết.";
+  }
+  const note = document.getElementById("result-note");
+  if (note) {
+    note.textContent = "Tệp CSV chưa có nhãn thật (ground truth), nên chỉ hiển thị phân bố dự đoán và tổng hợp 5 nhóm.";
+  }
+
+  const tabsHost = document.getElementById("result-tabs");
+  if (tabsHost) {
+    tabsHost.innerHTML = "";
+    const labels = ["1. Dữ liệu CSV", "2. Phân bố xác suất", "3. Tổng hợp 5 nhóm"];
+    for (let i = 0; i < labels.length; i++) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "result-tab";
+      btn.setAttribute("role", "tab");
+      btn.textContent = labels[i];
+      btn.addEventListener("click", (function (idx) {
+        return function () {
+          renderUploadResultStage(idx, data, fileName, translateRows);
+        };
+      })(i));
+      tabsHost.appendChild(btn);
+    }
+  }
+  renderUploadResultStage(0, data, fileName, translateRows);
+}
+
 function closeResultPanel() {
+  if (loaderState.resultMode === "upload") {
+    const savedRush = loaderState.uploadRushPlan;
+    loaderState.uploadRushPlan = null;
+    loading_skeleton(false);
+    hideLoader();
+    applyRushPlan(savedRush);
+    const summaryCard = document.getElementById("summary-card");
+    if (summaryCard) {
+      summaryCard.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    return;
+  }
+
   // Phải đọc kế hoạch trước khi hideLoader()/applyPayload() dựng lại các ô số.
   const rushPlan = collectSkeletonRushPlan();
   loading_skeleton(false);
@@ -2524,6 +2799,11 @@ function renderFilterViews() {
 function setFilter(filterId) {
   state.filter = filterId;
   state.currentPage = 1;
+  // Nếu đang bật lọc sao mà nhóm vừa chọn không có dòng nào ở mức sao đó (nhưng có ở sao khác),
+  // tự động xả lọc sao về "all" để không ra bảng trắng trơn (vd: Nghi bot/boost chỉ có 5 sao).
+  if (state.star !== "all" && getVisibleRows().length === 0 && getBaseRows().length > 0) {
+    state.star = "all";
+  }
   renderFilterViews();
   scrollTableIntoView();
 }
@@ -3325,6 +3605,14 @@ function switchSource(source) {
   document.getElementById("tab-demo").classList.toggle("is-active", source === "demo");
   document.getElementById("tab-upload").classList.toggle("is-active", source === "upload");
   document.getElementById("upload-card").hidden = source !== "upload";
+  const previewCard = document.getElementById("preview-card");
+  if (previewCard) {
+    previewCard.hidden = source === "upload";
+  }
+  const editorCard = document.getElementById("editor-card");
+  if (editorCard && source !== "upload") {
+    editorCard.hidden = true;
+  }
 
   // Đồng bộ nhãn Droplist nguồn dữ liệu và đóng menu sau khi chọn.
   const dropLabel = document.getElementById("web-source-drop-label");
@@ -3800,9 +4088,32 @@ async function runUploadAnalysis(csvText, fileName) {
     limitSeconds: translateRows ? translateSeconds : 0
   });
 
+  // Hiển thị ngay toàn bộ quy trình 4 bước trong #loader-log để người xem thấy tiến độ trực quan.
+  function paintUploadPipelineSteps(activeIdx) {
+    const logEl = document.getElementById("loader-log");
+    if (!logEl) return;
+    logEl.innerHTML = "";
+    for (let i = 0; i < phases.length; i++) {
+      const li = document.createElement("li");
+      const done = i < activeIdx;
+      const running = i === activeIdx;
+      li.className = "ml-pipe-step" + (done ? " is-done" : (running ? " is-running" : " is-pending"));
+      const badgeText = done ? "Xong" : (running ? "Đang xử lý" : "Đang chờ");
+      li.innerHTML =
+        "<span class='ml-pipe-step__head'><strong>" + (i + 1) + ". " + phases[i][0] + "</strong>" +
+        "<span class='ml-pipe-step__badge'>" + badgeText + "</span></span>" +
+        "<span class='ml-pipe-step__desc'>" + phases[i][1] + "</span>";
+      logEl.appendChild(li);
+    }
+  }
+  paintUploadPipelineSteps(0);
+
   const phaseTimer = window.setInterval(function () {
-    phaseIndex = Math.min(phaseIndex + 1, phases.length - 1);
-    setLoaderText(phases[phaseIndex][0], phases[phaseIndex][1]);
+    if (phaseIndex < phases.length - 1) {
+      phaseIndex += 1;
+      setLoaderText(phases[phaseIndex][0], phases[phaseIndex][1]);
+      paintUploadPipelineSteps(phaseIndex);
+    }
   }, UPLOAD_PHASE_MS);
 
   const runButton = document.getElementById("editor-run");
@@ -3816,6 +4127,7 @@ async function runUploadAnalysis(csvText, fileName) {
   }
   setEditorStatus("");
 
+  let uploadFinishedWithPanel = false;
   try {
     const response = await fetch("/api/analyze-file", {
       method: "POST",
@@ -3849,18 +4161,17 @@ async function runUploadAnalysis(csvText, fileName) {
     );
     showUploadWarnings(data.warnings || [], false);
 
+    const logEl = document.getElementById("loader-log");
+    if (logEl) logEl.innerHTML = "";
     logUploadResults(data, translateRows);
     setLoaderText(
       "Hoàn tất phân tích",
       "Đã xếp nhóm " + countText(data.meta.analyzed_rows) + " dòng."
     );
-      uploadRushPlan = collectSkeletonRushPlan();
-    await pause(UPLOAD_RESULT_HOLD_MS);
-
-    document.getElementById("summary-card").scrollIntoView({
-      behavior: "smooth",
-      block: "start"
-    });
+    uploadRushPlan = collectSkeletonRushPlan();
+    await pause(600);
+    showUploadResultPanel(data, fileName, translateRows, uploadRushPlan);
+    uploadFinishedWithPanel = true;
   } catch (error) {
     if (error === CANCEL_SENTINEL) {
       setEditorStatus("Đã huỷ quá trình. Dữ liệu preview giữ nguyên.");
@@ -3873,8 +4184,10 @@ async function runUploadAnalysis(csvText, fileName) {
     );
   } finally {
     window.clearInterval(phaseTimer);
-    hideLoader();
-    applyRushPlan(uploadRushPlan);
+    if (!uploadFinishedWithPanel) {
+      hideLoader();
+      applyRushPlan(uploadRushPlan);
+    }
     runButton.disabled = false;
     if (headerRun) {
       headerRun.disabled = false;

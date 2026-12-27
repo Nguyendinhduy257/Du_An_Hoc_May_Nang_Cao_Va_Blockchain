@@ -369,3 +369,129 @@
     initCollapsibleAndDroplist();
   });
 })();
+
+
+/* ============================================================================
+   HỘP THOẠI THIẾT LẬP HIỂN THỊ CHO TẦNG HỌC MÁY (SÁNG/TỐI, MÁY CHIẾU, ĐỌC GỌN)
+   ============================================================================ */
+(function initMlDisplaySettings() {
+  var KEY_THEME = "fake-review-theme";
+  var KEY_PROJECTOR = "fake-review-projector";
+  var KEY_COMPACT = "fake-review-compact-notes";
+
+  function readFlag(key) {
+    try { return window.localStorage.getItem(key) === "on"; } catch (_e) { return false; }
+  }
+  function writeFlag(key, on) {
+    try { window.localStorage.setItem(key, on ? "on" : "off"); } catch (_e) {}
+  }
+
+  function applyDisplayPrefs() {
+    var root = document.documentElement;
+    root.setAttribute("data-projector", readFlag(KEY_PROJECTOR) ? "on" : "off");
+    root.setAttribute("data-compact-notes", readFlag(KEY_COMPACT) ? "on" : "off");
+  }
+
+  function setTheme(theme) {
+    var cur = document.documentElement.getAttribute("data-theme") || "light";
+    if (cur === theme) return;
+    if (typeof window.__mlSwitchTheme === "function") {
+      window.__mlSwitchTheme();
+      return;
+    }
+    document.documentElement.setAttribute("data-theme", theme);
+    try { window.localStorage.setItem(KEY_THEME, theme); } catch (_e) {}
+  }
+
+  function openSettingsModal() {
+    var existing = document.getElementById("ml-display-settings-overlay");
+    if (existing) existing.remove();
+
+    var isDark = (document.documentElement.getAttribute("data-theme") || "light") === "dark";
+    var isProjector = readFlag(KEY_PROJECTOR);
+    var isCompact = readFlag(KEY_COMPACT);
+
+    var overlay = document.createElement("div");
+    overlay.id = "ml-display-settings-overlay";
+    overlay.className = "ml-settings-overlay";
+    overlay.setAttribute("role", "dialog");
+    overlay.setAttribute("aria-modal", "true");
+    overlay.setAttribute("aria-label", "Thiết lập hiển thị ML Studio");
+
+    overlay.innerHTML =
+      '<div class="ml-settings-card">' +
+        '<div class="ml-settings-head">' +
+          '<div>' +
+            '<p class="ml-settings-eyebrow">TRUSTREVIEW · ML STUDIO</p>' +
+            '<h2 class="ml-settings-title">Thiết lập hiển thị</h2>' +
+          '</div>' +
+          '<button type="button" class="ml-settings-close" data-ml-set-close aria-label="Đóng">&times;</button>' +
+        '</div>' +
+        '<div class="ml-settings-body">' +
+          '<label class="ml-settings-row">' +
+            '<span class="ml-settings-row__text">' +
+              '<strong>Giao diện tối (Dark mode)</strong>' +
+              '<small>Giảm chói mắt trong phòng tối; tự đồng bộ màu biểu đồ.</small>' +
+            '</span>' +
+            '<input type="checkbox" class="ml-switch" data-ml-pref="dark"' + (isDark ? " checked" : "") + '>' +
+          '</label>' +
+          '<label class="ml-settings-row">' +
+            '<span class="ml-settings-row__text">' +
+              '<strong>Chế độ Máy chiếu (+12% cỡ chữ)</strong>' +
+              '<small>Tăng kích thước chữ, bảng số liệu và độ tương phản để đọc rõ từ xa.</small>' +
+            '</span>' +
+            '<input type="checkbox" class="ml-switch" data-ml-pref="projector"' + (isProjector ? " checked" : "") + '>' +
+          '</label>' +
+          '<label class="ml-settings-row">' +
+            '<span class="ml-settings-row__text">' +
+              '<strong>Chế độ Đọc gọn (Ẩn chú thích dài)</strong>' +
+              '<small>Ẩn các đoạn hướng dẫn phụ, chỉ giữ số liệu KPI, bảng và nút thao tác.</small>' +
+            '</span>' +
+            '<input type="checkbox" class="ml-switch" data-ml-pref="compact"' + (isCompact ? " checked" : "") + '>' +
+          '</label>' +
+        '</div>' +
+        '<div class="ml-settings-foot">' +
+          '<button type="button" class="secondary-button" data-ml-set-reset>Đặt lại mặc định</button>' +
+          '<button type="button" class="primary-button" data-ml-set-close>Xong</button>' +
+        '</div>' +
+      '</div>';
+
+    document.body.appendChild(overlay);
+
+    overlay.addEventListener("click", function (ev) {
+      if (ev.target === overlay || ev.target.closest("[data-ml-set-close]")) {
+        overlay.remove();
+        return;
+      }
+      if (ev.target.closest("[data-ml-set-reset]")) {
+        setTheme("light");
+        writeFlag(KEY_PROJECTOR, false);
+        writeFlag(KEY_COMPACT, false);
+        applyDisplayPrefs();
+        overlay.querySelectorAll("[data-ml-pref]").forEach(function (inp) { inp.checked = false; });
+      }
+    });
+
+    overlay.addEventListener("change", function (ev) {
+      var pref = ev.target && ev.target.getAttribute("data-ml-pref");
+      if (!pref) return;
+      if (pref === "dark") {
+        setTheme(ev.target.checked ? "dark" : "light");
+      } else if (pref === "projector") {
+        writeFlag(KEY_PROJECTOR, ev.target.checked);
+        applyDisplayPrefs();
+      } else if (pref === "compact") {
+        writeFlag(KEY_COMPACT, ev.target.checked);
+        applyDisplayPrefs();
+      }
+    });
+  }
+
+  applyDisplayPrefs();
+  document.addEventListener("DOMContentLoaded", function () {
+    var btn = document.getElementById("menu-settings");
+    if (btn) {
+      btn.addEventListener("click", openSettingsModal);
+    }
+  });
+})();

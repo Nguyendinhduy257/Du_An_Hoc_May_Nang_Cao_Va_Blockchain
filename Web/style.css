@@ -10,35 +10,33 @@
 :root {
   color-scheme: light;
 
-  /* 60% - nền. Hạ độ chói so với trắng tuyệt đối: nền #e6ecf4 và card #f9fbfd
-     chỉ chênh nhau một bậc, mắt không bị "cháy" khi nhìn lâu, mà card vẫn tách
-     khỏi nền nhờ viền 1px. */
-  --bg: #e6ecf4;
-  --bg-soft: #eef2f8;
-  --surface: #f7f9fc;
-  --surface-2: #edf1f7;
-  --surface-3: #e1e8f1;
-  --row-hover: #eef3f9;
-  --track: #dde5ef;
+  /* Đồng bộ hệ sinh thái TrustReview (Teal-Slate editorial console) */
+  --bg: #f3f6f5;
+  --bg-soft: #eaf0ee;
+  --surface: #ffffff;
+  --surface-2: #f6f9f8;
+  --surface-3: #e8efed;
+  --row-hover: #f2f8f7;
+  --track: #dce6e3;
 
-  /* 30% - cấu trúc và chữ. --muted đủ đậm để tương phản >= 4.5:1 trên cả nền
-     trang lẫn nền card; nếu nhạt hơn sẽ khó đọc khi màn hình ngoài trời. */
-  --ink: #16202f;
-  --muted: #59677d;
-  --line: #d5dfeb;
-  --line-strong: #c1cddd;
+  --ink: #14191f;
+  --muted: #55636b;
+  --line: #dde5e3;
+  --line-strong: #c2d0cd;
 
-  /* 10% - nhấn: chỉ cho hành động, tab/bộ lọc đang chọn, viền card quan trọng.
-     Tách --accent (nền nút) khỏi --accent-text (chữ màu nhấn) vì nền tối cần
-     hai sắc độ khác nhau mới đọc được. */
-  --accent: #2563eb;
-  --accent-strong: #1d4ed8;
+  --accent: #0f766e;
+  --accent-strong: #115e59;
   --accent-ink: #ffffff;
-  --accent-text: #1d4ed8;
-  --accent-soft: #e7effd;
-  --accent-line: #bcd2fa;
-  --accent-ring: rgba(37, 99, 235, 0.26);
-  --accent-ring-soft: rgba(37, 99, 235, 0.16);
+  --accent-text: #0f766e;
+  --accent-soft: #e6f4f2;
+  --accent-line: #99d5cc;
+  --accent-ring: rgba(15, 118, 110, 0.25);
+  --accent-ring-soft: rgba(15, 118, 110, 0.14);
+
+  --sidebar-bg: #1b242c;
+  --sidebar-border: rgba(255, 255, 255, 0.08);
+  --sidebar-ink: #e2e8f0;
+  --sidebar-muted: rgba(255, 255, 255, 0.56);
 
   /* Trạng thái: nghĩa cố định, không đổi theo giao diện.
      real = đạt/tăng, fake = lỗi/giảm, warn = cần chú ý.
@@ -108,60 +106,56 @@
   --chip-violet-bg: #ece4fd;
   --chip-count-bg: rgba(22, 32, 47, 0.09);
 
-  /* Biểu đồ: chỉ sắc độ của màu nhấn + xám, không dùng cầu vồng.
-     app.js đọc các biến này bằng getComputedStyle nên biểu đồ tự đổi theo chế độ. */
-  --chart-grid: #d9e2ee;
-  --chart-real: #8fa0b6;
-  --chart-fake: #2563eb;
-  --chart-marker: #16202f;
-  --chart-s1: #8fa0b6;
-  --chart-s2: #5b9bff;
-  --chart-s3: #2563eb;
-  --chart-band: rgba(37, 99, 235, 0.35);
+  /* Biểu đồ: đồng bộ sắc độ Teal-Slate của TrustReview */
+  --chart-grid: #dce5e3;
+  --chart-real: #7b8c94;
+  --chart-fake: #0f766e;
+  --chart-marker: #14191f;
+  --chart-s1: #84969e;
+  --chart-s2: #2d9c92;
+  --chart-s3: #0f766e;
+  --chart-band: rgba(15, 118, 110, 0.28);
 
-  /* Lớp phủ thinking đủ mờ để nhìn rõ giao diện phía sau; bản result đậm hơn
-     để bảng kết quả không bị chữ nền làm rối. */
-  --overlay: rgba(230, 236, 244, 0.62);
-  --overlay-strong: rgba(230, 236, 244, 0.92);
+  --overlay: rgba(243, 246, 245, 0.68);
+  --overlay-strong: rgba(243, 246, 245, 0.94);
 
-  /* Chiều rộng cột menu dọc. Giá trị thu gọn được đổi qua data-sidebar trên <html>. */
-  --sidebar-width: 224px;
+  /* Chiều rộng cột menu dọc đồng bộ 248px với sàn Blockchain */
+  --sidebar-width: 248px;
 
   --radius: 14px;
-  /* Đổ bóng rất nhẹ: viền 1px mới là thứ tách card khỏi nền, không phải bóng. */
-  --shadow: 0 1px 2px rgba(22, 32, 47, 0.06), 0 1px 3px rgba(22, 32, 47, 0.08);
-  --shadow-lift: 0 6px 16px rgba(22, 32, 47, 0.12);
+  --shadow: 0 1px 2px rgba(20, 25, 31, 0.05), 0 4px 12px rgba(20, 25, 31, 0.04);
+  --shadow-lift: 0 8px 22px rgba(20, 25, 31, 0.09);
 }
 
-/* ---------- Chế độ tối ----------
-   Chỉ ghi đè token, không viết lại giao diện: mọi thành phần tự đổi theo nên
-   hai chế độ không thể lệch tông nhau.
-   Nền dùng navy rất đậm thay vì đen tuyệt đối: đen trên màn hình tinh thể lỏng
-   làm chữ sáng bị "hào quang", nhìn lâu còn mỏi mắt hơn nền trắng. */
 :root[data-theme="dark"] {
   color-scheme: dark;
 
-  --bg: #0b1220;
-  --bg-soft: #141f31;
-  --surface: #121c2c;
-  --surface-2: #1a2637;
-  --surface-3: #223046;
-  --row-hover: #182436;
-  --track: #24334a;
+  --bg: #11181f;
+  --bg-soft: #17212b;
+  --surface: #1b2631;
+  --surface-2: #22303d;
+  --surface-3: #2a3a4a;
+  --row-hover: #202d3a;
+  --track: #2a3a4a;
 
-  --ink: #e4ebf5;
-  --muted: #9aabc1;
-  --line: #24334a;
-  --line-strong: #35486a;
+  --ink: #edf2f4;
+  --muted: #9eb0bd;
+  --line: #2d3e4e;
+  --line-strong: #41576b;
 
-  --accent: #2f6fe0;
-  --accent-strong: #3b82f6;
-  --accent-ink: #ffffff;
-  --accent-text: #7caeff;
-  --accent-soft: rgba(59, 130, 246, 0.16);
-  --accent-line: rgba(59, 130, 246, 0.42);
-  --accent-ring: rgba(124, 174, 255, 0.42);
-  --accent-ring-soft: rgba(124, 174, 255, 0.2);
+  --accent: #14b8a6;
+  --accent-strong: #0d9488;
+  --accent-ink: #071917;
+  --accent-text: #5eead4;
+  --accent-soft: rgba(20, 184, 166, 0.16);
+  --accent-line: rgba(94, 234, 212, 0.36);
+  --accent-ring: rgba(94, 234, 212, 0.35);
+  --accent-ring-soft: rgba(94, 234, 212, 0.18);
+
+  --sidebar-bg: #18212a;
+  --sidebar-border: #2f4252;
+  --sidebar-ink: #edf2f4;
+  --sidebar-muted: #9eb0bd;
 
   --real: #34d399;
   --real-ink: #6ee7b7;
@@ -218,17 +212,17 @@
   --chip-violet-bg: rgba(167, 139, 250, 0.18);
   --chip-count-bg: rgba(228, 235, 245, 0.14);
 
-  --chart-grid: #2a3a52;
-  --chart-real: #8b9cb3;
-  --chart-fake: #7caeff;
-  --chart-marker: #e4ebf5;
-  --chart-s1: #8b9cb3;
-  --chart-s2: #4f86d6;
-  --chart-s3: #7caeff;
-  --chart-band: rgba(124, 174, 255, 0.3);
+  --chart-grid: #2d3e4e;
+  --chart-real: #8b9ea8;
+  --chart-fake: #2dd4bf;
+  --chart-marker: #edf2f4;
+  --chart-s1: #8b9ea8;
+  --chart-s2: #14b8a6;
+  --chart-s3: #5eead4;
+  --chart-band: rgba(45, 212, 191, 0.28);
 
-  --overlay: rgba(11, 18, 32, 0.72);
-  --overlay-strong: rgba(11, 18, 32, 0.94);
+  --overlay: rgba(17, 24, 31, 0.72);
+  --overlay-strong: rgba(17, 24, 31, 0.94);
 
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 1px 3px rgba(0, 0, 0, 0.5);
   --shadow-lift: 0 8px 20px rgba(0, 0, 0, 0.45);
@@ -3871,4 +3865,1123 @@ table[data-page-transition][data-direction="prev"] tbody tr:not(.hang-trong) { a
     animation: none !important;
     transition: none !important;
   }
+}
+
+
+/* ============================================================================
+   TRUSTREVIEW UNIFIED SHELL & ANTI-SLOP POLISH (ĐỒNG BỘ VỚI SÀN BLOCKCHAIN)
+   ============================================================================ */
+
+/* 1. Sidebar tối đồng bộ tuyệt đối với TrustReview Integrity Console (#1b242c) */
+.menu-sidebar {
+  background: var(--sidebar-bg, #1b242c) !important;
+  border-right: 1px solid var(--sidebar-border, rgba(255, 255, 255, 0.08)) !important;
+  color: var(--sidebar-ink, #e2e8f0);
+  box-shadow: 2px 0 18px rgba(15, 23, 42, 0.08);
+}
+
+.menu-brand {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+  padding: 16px 16px 14px !important;
+  gap: 11px !important;
+}
+
+.menu-brand-mark {
+  width: 34px !important;
+  height: 34px !important;
+  border-radius: 9px !important;
+  background: linear-gradient(135deg, #0f766e 0%, #115e59 100%) !important;
+  color: #ffffff !important;
+  font-weight: 800 !important;
+  font-size: 13px !important;
+  letter-spacing: 0.03em;
+  box-shadow: 0 4px 10px rgba(15, 118, 110, 0.32);
+}
+
+.menu-brand-stack {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.menu-brand-text {
+  color: #ffffff !important;
+  font-size: 14px !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.01em;
+}
+
+.menu-brand-sub {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.52);
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+:root[data-sidebar="collapsed"] .menu-brand-stack,
+:root[data-sidebar="collapsed"] .menu-group-label {
+  display: none !important;
+}
+
+.menu-group-label {
+  margin: 12px 10px 6px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.menu-divider {
+  background: rgba(255, 255, 255, 0.08) !important;
+  margin: 10px 8px !important;
+}
+
+.menu-sidebar .menu-item {
+  position: relative;
+  color: rgba(226, 232, 240, 0.82) !important;
+  border-radius: 10px !important;
+  border: 1px solid transparent !important;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.menu-sidebar .menu-item svg {
+  stroke: rgba(226, 232, 240, 0.72) !important;
+}
+
+.menu-sidebar .menu-item:hover {
+  background: rgba(255, 255, 255, 0.07) !important;
+  color: #ffffff !important;
+}
+
+.menu-sidebar .menu-item:hover svg {
+  stroke: #ffffff !important;
+}
+
+.menu-sidebar .menu-item.is-active {
+  background: linear-gradient(90deg, rgba(20, 184, 166, 0.2) 0%, rgba(20, 184, 166, 0.07) 100%) !important;
+  border-color: rgba(94, 234, 212, 0.26) !important;
+  color: #ffffff !important;
+  font-weight: 650;
+}
+
+.menu-sidebar .menu-item.is-active::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  top: 7px;
+  bottom: 7px;
+  width: 3px;
+  border-radius: 999px;
+  background: #2dd4bf;
+}
+
+.menu-sidebar .menu-item.is-active svg {
+  stroke: #5eead4 !important;
+}
+
+.menu-sidebar .menu-toggle {
+  background: rgba(255, 255, 255, 0.05) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  color: rgba(226, 232, 240, 0.85) !important;
+  border-radius: 10px !important;
+}
+
+.menu-sidebar .menu-toggle:hover {
+  background: rgba(20, 184, 166, 0.2) !important;
+  border-color: rgba(94, 234, 212, 0.45) !important;
+  color: #ffffff !important;
+}
+
+.menu-sidebar .menu-toggle svg {
+  stroke: currentColor !important;
+}
+
+/* 2. Editorial Page Header đồng bộ tinh thần TrustReview */
+.page-header {
+  background: var(--surface) !important;
+  border: 1px solid var(--line) !important;
+  border-top: 3px solid var(--accent) !important;
+  border-radius: 16px !important;
+  padding: 22px 26px !important;
+  margin-top: 18px !important;
+  box-shadow: var(--shadow) !important;
+}
+
+.page-header .eyebrow {
+  color: var(--accent-text) !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.07em !important;
+  font-size: 11px !important;
+  text-transform: uppercase;
+}
+
+.page-header h1 {
+  font-size: clamp(24px, 2.4vw, 30px) !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.025em !important;
+  color: var(--ink) !important;
+  margin-top: 4px !important;
+}
+
+.page-header .subtitle {
+  color: var(--muted) !important;
+  max-width: 68ch;
+  line-height: 1.55;
+}
+
+/* 3. Card & Tầng 2 Predict Workbench 2 cột (Anti-Slop) */
+.card {
+  border-radius: 16px !important;
+  border: 1px solid var(--line) !important;
+  box-shadow: var(--shadow) !important;
+}
+
+.tier-eyebrow {
+  margin: 0 0 4px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-text);
+}
+
+.predict-hero-card {
+  border-color: color-mix(in srgb, var(--accent) 26%, var(--line)) !important;
+}
+
+.predict-workbench {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 20px;
+  align-items: stretch;
+  margin-top: 12px;
+}
+
+.predict-workbench__input {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.predict-workbench__input textarea {
+  margin-top: 0 !important;
+  min-height: 128px;
+  border-radius: 12px !important;
+  background: var(--surface-2) !important;
+  border: 1.5px solid var(--line) !important;
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.predict-workbench__input textarea:focus {
+  background: var(--surface) !important;
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 3px var(--accent-ring-soft) !important;
+}
+
+.predict-translate-note {
+  margin: 2px 0 0 !important;
+  font-size: 12px !important;
+}
+
+.predict-workbench__output {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.predict-workbench__output .predict-result {
+  flex: 1 1 auto;
+  margin-top: 0 !important;
+  min-height: 190px;
+  border-radius: 14px;
+}
+
+.predict-workbench__output .predict-result:empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px 20px;
+  background: var(--surface-2);
+  border: 1.5px dashed var(--line-strong);
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.predict-workbench__output .predict-result:empty::before {
+  content: "Kết quả phân tích ML sẽ hiện tại đây — chọn 1 câu mẫu hoặc nhập review bên trái rồi bấm Phân tích.";
+  max-width: 30ch;
+}
+
+/* 4. Nâng cấp KPI Category Cards & Số liệu tabular */
+.category-card {
+  border-radius: 13px !important;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.category-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-lift) !important;
+}
+
+.category-count,
+.useful-pill,
+.stat-value,
+.result-table td,
+#main-result-table td {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 5. Nút chính Teal đồng bộ Blockchain */
+.primary-button,
+#predict-button {
+  background: linear-gradient(135deg, var(--accent) 0%, var(--accent-strong) 100%) !important;
+  color: var(--accent-ink) !important;
+  border: 1px solid var(--accent-strong) !important;
+  border-radius: 10px !important;
+  font-weight: 700 !important;
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 26%, transparent);
+  transition: transform 0.14s ease, filter 0.14s ease, box-shadow 0.14s ease;
+}
+
+.primary-button:hover:not(:disabled),
+#predict-button:hover:not(:disabled) {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+@media (max-width: 960px) {
+  .predict-workbench {
+    grid-template-columns: 1fr;
+  }
+  .page-header {
+    padding: 18px 18px !important;
+  }
+}
+
+
+/* 6. Sửa lỗi overlay huấn luyện bị xuyên chữ nền phía sau */
+.loader-screen {
+  background: rgba(15, 23, 42, 0.58) !important;
+  backdrop-filter: blur(8px) !important;
+  -webkit-backdrop-filter: blur(8px) !important;
+}
+
+:root[data-theme="dark"] .loader-screen {
+  background: rgba(7, 11, 17, 0.8) !important;
+}
+
+.loader-screen .result-panel,
+.loader-screen .loader-panel {
+  background: var(--surface) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: 18px !important;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.34) !important;
+}
+
+.loader-screen .overlay-actions {
+  background: var(--surface) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: 16px !important;
+  padding: 14px 22px !important;
+  box-shadow: 0 16px 36px rgba(15, 23, 42, 0.24) !important;
+  max-width: min(760px, calc(100vw - 32px));
+  width: 100%;
+  margin-top: 12px !important;
+}
+
+.loader-screen .overlay-note {
+  color: var(--muted) !important;
+  margin: 8px 0 0 !important;
+}
+
+/* 7. Nâng cấp khu vực tải file CSV (Dropzone hiện đại đồng bộ TrustReview) */
+.csv-schema-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 14px;
+}
+
+.csv-schema-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.csv-schema-chip strong {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  color: var(--ink);
+}
+
+.csv-schema-chip.is-required {
+  background: var(--accent-soft);
+  border-color: var(--accent-line);
+  color: var(--accent-text);
+}
+
+.csv-schema-chip.is-required strong {
+  color: var(--accent-text);
+}
+
+.csv-dropzone {
+  display: flex !important;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px !important;
+  padding: 20px 22px !important;
+  border-radius: 14px !important;
+  border: 1.5px dashed color-mix(in srgb, var(--accent) 42%, var(--line-strong)) !important;
+  background: linear-gradient(135deg, var(--surface-2) 0%, color-mix(in srgb, var(--accent-soft) 45%, var(--surface)) 100%) !important;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+}
+
+.csv-dropzone:hover {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 3px var(--accent-ring-soft);
+}
+
+.csv-dropzone__icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+  color: var(--accent-text);
+  flex-shrink: 0;
+}
+
+.csv-dropzone__body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.csv-dropzone__title {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.csv-dropzone input[type="file"] {
+  flex: 0 1 auto;
+  max-width: 100%;
+  font-size: 12.5px;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+
+.csv-dropzone input[type="file"]::file-selector-button {
+  margin-right: 10px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--accent-strong);
+  background: linear-gradient(135deg, var(--accent) 0%, var(--accent-strong) 100%);
+  color: var(--accent-ink);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: filter 0.14s ease;
+}
+
+.csv-dropzone input[type="file"]::file-selector-button:hover {
+  filter: brightness(1.07);
+}
+
+
+/* 8. Chuẩn hóa bố cục nút bấm ngăn nắp (Header Card, Lưới 3x3 câu mẫu, Thanh hành động) */
+.section-heading {
+  display: flex !important;
+  align-items: flex-start !important;
+  justify-content: space-between !important;
+  gap: 16px !important;
+  flex-wrap: nowrap !important;
+}
+
+.section-heading > div:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.section-heading .summary-actions,
+.section-heading .preview-heading-actions,
+.section-heading .web-collapse-btn,
+.section-heading [data-web-collapse-btn] {
+  flex-shrink: 0 !important;
+  align-self: flex-start;
+  margin-top: 2px;
+}
+
+.summary-actions,
+.preview-heading-actions {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: 8px !important;
+  flex-wrap: wrap;
+}
+
+.header-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px 16px !important;
+  flex-wrap: wrap !important;
+  margin-top: 14px !important;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.header-actions {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  flex-wrap: wrap;
+}
+
+/* Lưới 3x3 đồng nhất cho 9 nút câu mẫu kiểm thử */
+.example-buttons {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 8px !important;
+  margin: 0 !important;
+}
+
+.example-buttons button {
+  width: 100% !important;
+  height: 34px !important;
+  padding: 0 10px !important;
+  border-radius: 9px !important;
+  border: 1px solid var(--line) !important;
+  background: var(--surface-2) !important;
+  color: var(--ink) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  text-align: center !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  transition: border-color 0.14s ease, background 0.14s ease, transform 0.12s ease;
+}
+
+.example-buttons button:hover {
+  border-color: var(--accent) !important;
+  background: var(--accent-soft) !important;
+  color: var(--accent-text) !important;
+  transform: translateY(-1px);
+}
+
+/* Phân màu viền trái tinh tế theo 3 hàng mẫu: Máy sinh / Người viết / Bẫy & Tiếng Việt */
+.example-buttons button:nth-child(-n+3) {
+  border-left: 3px solid var(--fake) !important;
+}
+.example-buttons button:nth-child(n+4):nth-child(-n+6) {
+  border-left: 3px solid var(--real) !important;
+}
+.example-buttons button:nth-child(n+7) {
+  border-left: 3px solid var(--warn) !important;
+}
+
+/* Chuẩn hóa chiều cao và trục căn cho hàng nút hành động chính/phụ */
+.predict-actions,
+.editor-actions {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 10px !important;
+  flex-wrap: wrap;
+}
+
+.primary-button,
+.secondary-button,
+.replay-button,
+#predict-button {
+  height: 38px !important;
+  padding: 0 16px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 7px !important;
+  border-radius: 10px !important;
+  font-size: 13px !important;
+  font-weight: 650 !important;
+  line-height: 1 !important;
+}
+
+#predict-button {
+  min-width: 144px;
+}
+
+.loader-screen .overlay-actions {
+  width: fit-content !important;
+  min-width: min(360px, calc(100vw - 32px));
+}
+
+@media (max-width: 760px) {
+  .section-heading {
+    flex-wrap: wrap !important;
+  }
+  .example-buttons {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+
+/* ============================================================================
+   9. ML PIPELINE CONSOLE (PA1: ĐANG CHẠY & SAU KHI CHẠY HUẤN LUYỆN)
+   ============================================================================ */
+
+@keyframes trPipelineScan {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(320%); }
+}
+
+.loader-screen {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 0 !important;
+  padding: 20px 28px !important;
+}
+
+.loader-screen .overlay-stage {
+  height: auto !important;
+  flex: 0 1 auto;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+/* --- A. Giai đoạn ĐANG CHẠY (#loader-panel) --- */
+.loader-screen .loader-panel {
+  width: min(600px, 100%) !important;
+  max-height: min(72vh, 580px) !important;
+  padding: 0 !important;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden !important;
+  text-align: left !important;
+  border-radius: 18px 18px 0 0 !important;
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line)) !important;
+  border-bottom: 0 !important;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.34) !important;
+}
+
+/* Thay 5 cục gooey bằng thanh quét pipeline kỹ thuật sắc nét */
+.loader-panel .goo-stage {
+  position: relative !important;
+  width: 100% !important;
+  height: 5px !important;
+  margin: 0 !important;
+  filter: none !important;
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface-3)) !important;
+  overflow: hidden !important;
+  flex-shrink: 0;
+}
+
+.loader-panel .goo-blob {
+  display: none !important;
+}
+
+.loader-panel .goo-stage::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 34%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, var(--accent), #2dd4bf, transparent);
+  animation: trPipelineScan 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.loader-panel .loader-kicker {
+  margin: 0 !important;
+  padding: 18px 24px 4px !important;
+  font-size: 10.5px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.09em !important;
+  text-transform: uppercase;
+  color: var(--accent-text) !important;
+}
+
+.loader-panel .loader-title {
+  margin: 0 !important;
+  padding: 0 24px 6px !important;
+  font-size: 20px !important;
+  font-weight: 800 !important;
+  letter-spacing: -0.02em;
+  color: var(--ink) !important;
+}
+
+.loader-panel .loader-detail {
+  margin: 0 !important;
+  padding: 0 24px 14px !important;
+  font-size: 13px !important;
+  color: var(--muted) !important;
+  border-bottom: 1px solid var(--line);
+}
+
+.loader-panel .loader-log {
+  margin: 0 !important;
+  padding: 14px 24px !important;
+  list-style: none !important;
+  display: grid;
+  gap: 8px;
+  overflow-y: auto;
+  flex: 1 1 auto;
+  min-height: 120px;
+  background: var(--surface-2);
+}
+
+.loader-panel .loader-log li {
+  margin: 0 !important;
+  padding: 9px 12px !important;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  font-size: 12.5px !important;
+  line-height: 1.45;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.loader-panel .loader-timer {
+  margin: 0 !important;
+  padding: 10px 24px !important;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px !important;
+  font-weight: 600;
+  color: var(--muted) !important;
+  flex-shrink: 0;
+}
+
+/* --- B. Giai đoạn SAU KHI CHẠY (#result-panel: rộng 920px, khóa cứng Header + Tabs) --- */
+.loader-screen .result-panel {
+  width: min(920px, 100%) !important;
+  height: min(72vh, 620px) !important;
+  max-height: 72vh !important;
+  padding: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  border-radius: 18px 18px 0 0 !important;
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--line)) !important;
+  border-bottom: 0 !important;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.34) !important;
+}
+
+.loader-screen .result-panel[hidden] {
+  display: none !important;
+}
+
+.result-panel .result-head {
+  flex-shrink: 0;
+  padding: 18px 24px 16px !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12) !important;
+  background: linear-gradient(135deg, #0f766e 0%, #0f172a 100%) !important;
+  color: #ffffff !important;
+}
+
+.result-panel .result-head .loader-kicker {
+  color: #5eead4 !important;
+  font-size: 10.5px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.08em !important;
+  text-transform: uppercase;
+  margin: 0 0 4px !important;
+}
+
+.result-panel .result-head h2 {
+  color: #ffffff !important;
+  font-size: 19px !important;
+  font-weight: 800 !important;
+  margin: 0 0 4px !important;
+}
+
+.result-panel .result-head .hint {
+  color: rgba(226, 232, 240, 0.84) !important;
+  font-size: 12.5px !important;
+  margin: 0 !important;
+}
+
+.result-panel .result-tabs {
+  flex-shrink: 0;
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  overflow-x: auto;
+  gap: 6px !important;
+  margin: 0 !important;
+  padding: 10px 20px !important;
+  background: var(--surface-2) !important;
+  border-bottom: 1px solid var(--line) !important;
+  scrollbar-width: thin;
+}
+
+.result-panel .result-tab {
+  flex-shrink: 0;
+  padding: 7px 13px !important;
+  border-radius: 9px !important;
+  border: 1px solid var(--line) !important;
+  background: var(--surface) !important;
+  color: var(--muted) !important;
+  font-size: 12.5px !important;
+  font-weight: 650 !important;
+  white-space: nowrap;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.result-panel .result-tab:hover {
+  border-color: var(--accent) !important;
+  color: var(--ink) !important;
+}
+
+.result-panel .result-tab.is-active {
+  background: var(--accent) !important;
+  border-color: var(--accent) !important;
+  color: var(--accent-ink) !important;
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+.result-panel .result-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 20px 24px 24px !important;
+  background: var(--surface);
+}
+
+/* --- C. Thanh nút .overlay-actions dính liền làm footer của modal --- */
+.loader-screen .overlay-actions {
+  width: min(600px, 100%) !important;
+  max-width: min(600px, 100%) !important;
+  margin-top: 0 !important;
+  padding: 13px 22px !important;
+  border-radius: 0 0 18px 18px !important;
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line)) !important;
+  border-top: 1px solid var(--line) !important;
+  background: var(--surface-2) !important;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28) !important;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.loader-screen.is-result .overlay-actions {
+  width: min(920px, 100%) !important;
+  max-width: min(920px, 100%) !important;
+  border-color: color-mix(in srgb, var(--accent) 26%, var(--line)) !important;
+  border-top-color: var(--line) !important;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+
+.loader-screen.is-result .overlay-note {
+  margin: 0 !important;
+  text-align: left;
+  font-size: 12px !important;
+}
+
+.loader-screen .overlay-buttons {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+
+/* 10. Đưa đèn trạng thái CSDL lên góc trên-phải header, tách riêng nút Chạy file huấn luyện */
+.header-top-bar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.header-top-bar__title {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.header-top-bar .db-status {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+
+/* 11. Chế độ Máy chiếu (+12%), Chế độ Đọc gọn & Modal Thiết lập hiển thị */
+:root[data-projector="on"] {
+  font-size: 112%;
+}
+
+:root[data-projector="on"] .card,
+:root[data-projector="on"] .page-header {
+  border-color: var(--line-strong) !important;
+}
+
+:root[data-compact-notes="on"] .page-header .subtitle,
+:root[data-compact-notes="on"] .section-heading .hint,
+:root[data-compact-notes="on"] .basis-banner,
+:root[data-compact-notes="on"] .legend-note,
+:root[data-compact-notes="on"] .predict-translate-note {
+  display: none !important;
+}
+
+.ml-settings-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1500;
+  background: rgba(15, 23, 42, 0.58);
+  backdrop-filter: blur(7px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.ml-settings-card {
+  width: 100%;
+  max-width: 460px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--line));
+  border-radius: 18px;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.34);
+  overflow: hidden;
+}
+
+.ml-settings-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 22px 16px;
+  background: linear-gradient(135deg, #0f766e 0%, #0f172a 100%);
+  color: #ffffff;
+}
+
+.ml-settings-eyebrow {
+  margin: 0 0 3px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #5eead4;
+}
+
+.ml-settings-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.ml-settings-close {
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ml-settings-close:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.ml-settings-body {
+  padding: 16px 20px;
+  display: grid;
+  gap: 10px;
+}
+
+.ml-settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  cursor: pointer;
+  transition: border-color 0.14s ease;
+}
+
+.ml-settings-row:hover {
+  border-color: var(--accent);
+}
+
+.ml-settings-row__text {
+  display: grid;
+  gap: 3px;
+}
+
+.ml-settings-row__text strong {
+  font-size: 13.5px;
+  color: var(--ink);
+}
+
+.ml-settings-row__text small {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.ml-switch {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 42px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--line-strong);
+  position: relative;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background 0.16s ease;
+}
+
+.ml-switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.25);
+  transition: transform 0.16s ease;
+}
+
+.ml-switch:checked {
+  background: var(--accent);
+}
+
+.ml-switch:checked::after {
+  transform: translateX(18px);
+}
+
+.ml-settings-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 12px 20px 16px;
+  border-top: 1px solid var(--line);
+  background: var(--surface-2);
+}
+
+
+/* 12. Sửa lỗi vỡ/gập dòng ở cột Cờ (.flag-cell) và căn thẳng hàng cột Nhãn thật (.truth-cell) */
+.truth-cell {
+  vertical-align: top !important;
+}
+
+.flag-cell {
+  min-width: 156px !important;
+  vertical-align: top !important;
+}
+
+.flag-cell .tag,
+.flag-cell .tag-button,
+.flag-cell .tag-flag {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap !important;
+  line-height: 1.35 !important;
+  padding: 3px 10px !important;
+  font-size: 11.5px !important;
+  border-radius: 999px !important;
+  margin: 0 5px 5px 0 !important;
+}
+
+
+/* 13. Danh sách quy trình 4 bước trực quan khi chạy phân tích CSV */
+.loader-panel .loader-log li.ml-pipe-step {
+  display: grid;
+  gap: 3px;
+  border-left: 3px solid var(--line-strong);
+  transition: border-color 0.2s ease, opacity 0.2s ease, background 0.2s ease;
+}
+
+.loader-panel .loader-log li.ml-pipe-step.is-pending {
+  opacity: 0.56;
+}
+
+.loader-panel .loader-log li.ml-pipe-step.is-running {
+  border-left-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+}
+
+.loader-panel .loader-log li.ml-pipe-step.is-done {
+  border-left-color: var(--real);
+}
+
+.ml-pipe-step__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ml-pipe-step__badge {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--muted);
+  border: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.ml-pipe-step.is-running .ml-pipe-step__badge {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  border-color: var(--accent-line);
+}
+
+.ml-pipe-step.is-done .ml-pipe-step__badge {
+  background: var(--real-soft);
+  color: var(--real-ink);
+  border-color: var(--real-line);
+}
+
+.ml-pipe-step__desc {
+  font-size: 12px;
+  color: var(--muted);
 }

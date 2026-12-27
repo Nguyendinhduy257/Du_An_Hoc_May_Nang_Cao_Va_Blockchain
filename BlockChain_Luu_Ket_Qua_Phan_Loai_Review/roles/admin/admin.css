@@ -113,9 +113,10 @@
 .admin-toolbar-stack{display:grid;gap:10px;align-items:stretch}
 .admin-toolbar-row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
 .admin-toolbar-row .admin-filters{flex:1;min-width:0}
-.admin-selection-bar{padding-top:10px;border-top:1px dashed var(--line)}
-.admin-selection-info{display:flex;align-items:center;gap:8px}
-.admin-bulk-actions{display:flex;align-items:center;gap:8px;flex-wrap:nowrap}
+.admin-selection-bar{padding-top:10px;border-top:1px dashed var(--line);flex-wrap:wrap;row-gap:10px}
+.admin-selection-info{display:flex;align-items:center;gap:8px 10px;flex:1 1 320px;min-width:0;flex-wrap:wrap}
+.admin-selection-info .btn{flex-shrink:0;white-space:nowrap}
+.admin-bulk-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .admin-bulk-actions .btn{white-space:nowrap}
 .btn-outline-danger{background:#fff;border-color:#eccfca;color:var(--danger)}
 .btn-outline-danger:hover{background:var(--danger-soft)}
