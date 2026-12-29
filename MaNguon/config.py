@@ -28,6 +28,9 @@ RESULTS_DIR = PROJECT_ROOT / "KetQuaChay"
 WEB_DIR = PROJECT_ROOT / "Web"
 DEMO_DATA_DIR = PROJECT_ROOT / "DuLieuDemo"
 MODELS_DIR = PROJECT_ROOT / "MoHinh"
+# Thư mục lưu các phiên bản mô hình V2, V3, V4... (V1 ánh xạ tới baseline_lr_tfidf.pkl).
+# Liên kết: MaNguon/HocMayNangCao/model_registry.py, train_baseline.py, api_server.py.
+MODEL_VERSIONS_DIR = MODELS_DIR / "versions"
 BACKUP_DIR = PROJECT_ROOT / "SaoLuu"
 DEPLOY_DIR = PROJECT_ROOT / "ThuMucChienKhai"
 DATASET_INTEGRITY_DIR = Path.home() / ".trustreview" / "dataset_integrity"
@@ -248,6 +251,37 @@ SGD_CLASSIFIER_PARAMS = {
     "tol": 1e-3,
     "random_state": RANDOM_SEED,
 }
+
+# Danh mục thuật toán hỗ trợ trong Model Registry đa phiên bản (V1, V2, V3...).
+# Tất cả đều dùng chung TF-IDF + Platt Scaling + chọn ngưỡng tối ưu F1 trên val.
+# Liên kết: MaNguon/HocMayNangCao/model_registry.py, api_server.py, Web/app.js.
+MODEL_ALGORITHMS = {
+    "sgd_logistic": {
+        "label": "Logistic Regression (SGD)",
+        "description": "Tối ưu Stochastic Gradient Descent (log_loss), cân bằng tốc độ & độ chính xác.",
+        "default_params": dict(SGD_CLASSIFIER_PARAMS),
+    },
+    "lbfgs_logistic": {
+        "label": "Logistic Regression (L-BFGS)",
+        "description": "Tối ưu bậc hai L-BFGS chuẩn xác cao với điều chuẩn L2 (C=2.0).",
+        "default_params": {
+            "C": 2.0,
+            "solver": "lbfgs",
+            "max_iter": 1000,
+            "random_state": RANDOM_SEED,
+        },
+    },
+    "complement_nb": {
+        "label": "Complement Naive Bayes",
+        "description": "Mô hình xác suất Bayes tối ưu cho văn bản TF-IDF, huấn luyện cực nhanh.",
+        "default_params": {
+            "alpha": 0.5,
+        },
+    },
+}
+
+# Sai số cho phép khi kiểm chứng tái lập test metrics (re-evaluate test.csv).
+MODEL_VERIFY_METRIC_TOLERANCE = 0.002
 
 # --- Chọn ngưỡng -------------------------------------------------------------
 # Quét ngưỡng quyết định để chọn theo F1 cao nhất trên tập val.

@@ -118,6 +118,9 @@ export class AdminController {
     this.token = localStorage.getItem(TOKEN_KEY) || '';
     this.user = null;
     this.dashboard = null;
+    this.modelVersions = [];
+    this.switchingModel = false;
+    this.modelDroplistOpen = false;
     this.activeTab = 'overview';
     this.droplistOpen = false;
     this.collapsedMap = loadCollapseMap();
@@ -338,17 +341,31 @@ export class AdminController {
     return qs.toString();
   }
 
+  async loadModelVersions() {
+    try {
+      const res = await fetch('/api/models', { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = await res.json();
+      this.modelVersions = Array.isArray(data.models) ? data.models : [];
+    } catch (_err) {}
+  }
+
   async refreshAll() {
     if (!this.user) return;
     if (this.activeTab === 'reviews') {
       const [dash, pending] = await Promise.all([
         this.api('/admin/dashboard'),
         this.api(`/admin/ml/pending?${this.buildPendingMlQuery()}`),
+        this.loadModelVersions(),
       ]);
       this.dashboard = dash;
       this.mlData = pending;
     } else {
-      this.dashboard = await this.api('/admin/dashboard');
+      const [dash] = await Promise.all([
+        this.api('/admin/dashboard'),
+        this.loadModelVersions(),
+      ]);
+      this.dashboard = dash;
     }
     this.renderWorkspace();
     if (this.dashboard?.scan_status?.running) {
@@ -574,13 +591,45 @@ export class AdminController {
       ? `Đang quét ngầm ${pct.toFixed(1)}% (${scan.processed || 0}/${scan.total || 0})`
       : `Chờ quét: ${scan.unscanned_count ?? 0} · Chờ duyệt: ${scan.pending_approval_count ?? 0} · Đã gắn tag: ${scan.approved_count ?? 0}`;
 
+    const activeVer = scan.model_version || 'V1';
+    const activeAlgo = scan.model_algorithm || '';
+    const activeLabel = activeAlgo ? `${activeVer} · ${activeAlgo}` : activeVer;
+    const modelsList = (this.modelVersions || []).length
+      ? this.modelVersions
+      : [{
+          version_tag: activeVer,
+          algorithm_label: activeAlgo || 'Logistic Regression',
+          artifact_sha256: scan.model_sha256 || '',
+          metrics: {},
+          is_active: true,
+        }];
+
+    const modelOptionsHtml = modelsList.map((m) => {
+      const ver = String(m.version_tag || '').toUpperCase();
+      const isSelected = ver === String(activeVer).toUpperCase();
+      const f1Text = m.metrics?.f1 != null ? `F1 ${(Number(m.metrics.f1) * 100).toFixed(2)}%` : '';
+      const shaText = m.artifact_sha256 ? `SHA ${shortHex(m.artifact_sha256, 6, 4)}` : '';
+      const subParts = [f1Text, shaText, m.note || ''].filter(Boolean);
+      return `
+        <button type="button" role="option" aria-selected="${isSelected ? 'true' : 'false'}"
+          class="admin-droplist__option ${isSelected ? 'is-selected' : ''}"
+          data-action="select-model-version" data-version="${esc(ver)}">
+          <span class="admin-droplist__opt-icon">${bieuTuong('ket_qua', 15)}</span>
+          <span class="admin-droplist__opt-body">
+            <strong>${esc(ver)} · ${esc(m.algorithm_label || m.algorithm || 'ML Model')}</strong>
+            <small>${esc(subParts.join(' · ') || 'Phiên bản mô hình đã lưu')}</small>
+          </span>
+          ${isSelected ? '<span class="admin-drop-badge">ACTIVE</span>' : ''}
+        </button>`;
+    }).join('');
+
     return `
-      <section class="admin-scan-banner ${isRunning ? 'is-running' : ''} ${collapsed ? 'is-collapsed' : ''}" data-scan-banner>
+      <section class="admin-scan-banner ${isRunning ? 'is-running' : ''} ${collapsed ? 'is-collapsed' : ''} ${this.modelDroplistOpen ? 'has-model-open' : ''}" data-scan-banner>
         <div class="admin-scan-banner__bar" data-action="toggle-collapse-bar" data-collapse-key="scan-banner">
           <div class="admin-scan-banner__title-group">
             <span class="admin-scan-dot ${isRunning ? 'is-active' : ''}"></span>
             <strong>Trạng thái quét sàn học máy</strong>
-            <span class="admin-collapse-summary">${esc(compactSummary)}</span>
+            <span class="admin-collapse-summary">Mô hình: <b>${esc(activeVer)}</b> · ${esc(compactSummary)}</span>
           </div>
           <div class="admin-scan-banner__bar-right">
             ${isRunning && collapsed ? `
@@ -594,16 +643,33 @@ export class AdminController {
 
         <div class="admin-collapsible-body" ${collapsed ? 'aria-hidden="true"' : ''}>
           <div class="admin-collapsible-inner">
-            <div class="admin-scan-banner__top">
-              <div>
-                <h3>${esc(scan.message || 'Sẵn sàng quét các bài review mới chưa bị gắn tag phân loại.')}</h3>
-                <p>
-                  Chưa quét: <b>${scan.unscanned_count ?? 0}</b> ·
-                  Đã dự đoán chờ Admin duyệt: <b>${scan.pending_approval_count ?? 0}</b> ·
-                  Đã gắn tag chính thức: <b>${scan.approved_count ?? 0}</b> ·
-                  Đã từ chối quyết định ML: <b>${scan.rejected_count ?? 0}</b>
-                </p>
+            <div class="admin-scan-banner__headline-row">
+              <h3>${esc(scan.message || 'Sẵn sàng quét các bài review mới chưa bị gắn tag phân loại.')}</h3>
+              <div class="admin-droplist admin-droplist--model ${this.modelDroplistOpen ? 'is-open' : ''}" data-model-droplist>
+                <button type="button" class="admin-droplist__trigger"
+                  data-action="toggle-model-droplist"
+                  aria-haspopup="listbox"
+                  aria-expanded="${this.modelDroplistOpen ? 'true' : 'false'}"
+                  ${isRunning || this.switchingModel ? 'disabled' : ''}>
+                  <span class="admin-droplist__icon">${bieuTuong('ket_qua', 15)}</span>
+                  <span class="admin-droplist__label-wrap">
+                    <small>MÔ HÌNH ĐANG CHẠY</small>
+                    <strong>${esc(activeLabel)}</strong>
+                  </span>
+                  <i class="admin-droplist__caret" aria-hidden="true">▾</i>
+                </button>
+                <div class="admin-droplist__menu" role="listbox" aria-label="Chọn phiên bản mô hình Học máy">
+                  ${modelOptionsHtml}
+                </div>
               </div>
+            </div>
+            <div class="admin-scan-banner__top">
+              <p>
+                Chưa quét: <b>${scan.unscanned_count ?? 0}</b> ·
+                Đã dự đoán chờ Admin duyệt: <b>${scan.pending_approval_count ?? 0}</b> ·
+                Đã gắn tag chính thức: <b>${scan.approved_count ?? 0}</b> ·
+                Đã từ chối quyết định ML: <b>${scan.rejected_count ?? 0}</b>
+              </p>
               <div class="admin-scan-banner__actions">
                 <button class="btn btn-primary" type="button" data-action="start-ml-scan" ${isRunning ? 'disabled' : ''}>
                   ${isRunning ? `Đang quét ngầm (${pct.toFixed(1)}%)…` : `Quét sàn ngay (${scan.unscanned_count ?? 0} bài mới)`}
@@ -989,7 +1055,7 @@ export class AdminController {
                         <div class="admin-mini-item">
                           <div>
                             <strong>${esc(b.batch_key)}</strong>
-                            <small>${b.review_count} review · Root: <code>${esc(shortHex(b.merkle_root, 10, 6))}</code></small>
+                            <small>Model: <b>${esc(b.model_version || 'V1')}</b> · ${b.review_count} review · Root: <code>${esc(shortHex(b.merkle_root, 10, 6))}</code></small>
                           </div>
                           <button class="admin-action" type="button" data-action="open-batch-approval" data-batch-id="${b.id}">
                             ${b.pending_count > 0 ? `Duyệt (${b.pending_count})` : 'Xem lô'}
@@ -2061,6 +2127,51 @@ export class AdminController {
             this.updateScanBannerDom(this.dashboard.scan_status);
           } else {
             this.renderWorkspace();
+          }
+          return;
+        }
+
+        if (action === 'toggle-model-droplist') {
+          this.modelDroplistOpen = !this.modelDroplistOpen;
+          const wrap = btn.closest('[data-model-droplist]');
+          const banner = btn.closest('[data-scan-banner]');
+          if (wrap) {
+            wrap.classList.toggle('is-open', this.modelDroplistOpen);
+            btn.setAttribute('aria-expanded', this.modelDroplistOpen ? 'true' : 'false');
+          }
+          if (banner) {
+            banner.classList.toggle('has-model-open', this.modelDroplistOpen);
+          }
+          if (event.detail > 0) btn.blur();
+          return;
+        }
+
+        if (action === 'select-model-version') {
+          const nextVer = String(btn.dataset.version || '').trim().toUpperCase();
+          this.modelDroplistOpen = false;
+          const wrap = btn.closest('[data-model-droplist]');
+          const banner = btn.closest('[data-scan-banner]');
+          if (wrap) wrap.classList.remove('is-open');
+          if (banner) banner.classList.remove('has-model-open');
+          if (!nextVer || this.switchingModel) return;
+          const currentVer = String(this.dashboard?.scan_status?.model_version || 'V1').toUpperCase();
+          if (nextVer === currentVer) return;
+          this.switchingModel = true;
+          try {
+            const res = await fetch('/api/models/activate', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ version_tag: nextVer }),
+            });
+            const payload = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(payload.error || `HTTP ${res.status}`);
+            await this.refreshAll();
+            this.setFeedback(payload.message || `Đã chuyển mô hình quét sàn sang ${nextVer}.`);
+          } catch (err) {
+            this.setFeedback(`Không đổi được mô hình: ${err.message}`, true);
+            await this.refreshAll();
+          } finally {
+            this.switchingModel = false;
           }
           return;
         }

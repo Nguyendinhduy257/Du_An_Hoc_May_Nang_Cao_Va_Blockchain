@@ -6,6 +6,7 @@ import hmac
 import io
 import json
 import re
+import threading
 import time
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -107,7 +108,8 @@ def _read_dataset_upload(handler):
         if part.get_content_disposition() != "form-data":
             continue
         name = part.get_param("name", header="content-disposition")
-        payload = part.get_payload(decode=True) or b""
+        raw_payload = part.get_payload(decode=True)
+        payload = bytes(raw_payload) if isinstance(raw_payload, (bytes, bytearray)) else b""
         if name == "file":
             if file_bytes is not None:
                 raise ValueError("Chỉ tải lên một file CSV mỗi lần.")
@@ -2093,10 +2095,25 @@ def _dispatch(cursor, method, path, query, data):
             msg = f"Đang có sai lệch demo tại Provenance #{active['id']}."
         else:
             msg = f"Sổ hash toàn vẹn ({registry_check['total_records']} bản ghi provenance khớp chuỗi SHA-256)."
+        merkle_state = get_cached_merkle_integrity()
+        merkle_broken = merkle_state.get("broken_batches") or []
+        first_merkle_break = merkle_broken[0] if merkle_broken else None
+        tamper_kind = "provenance" if tampered else ("merkle" if first_merkle_break else None)
+        if not tampered and first_merkle_break:
+            tampered = True
+            mb_parts = [f"Lô {first_merkle_break['batch_key']}"]
+            if first_merkle_break.get("review_id"):
+                mb_parts.append(f"Review #{first_merkle_break['review_id']}")
+            if len(merkle_broken) > 1:
+                mb_parts.append(f"+{len(merkle_broken) - 1} lô khác")
+            msg = "Phát hiện sai lệch Merkle Tree tại " + " · ".join(mb_parts) + " (dữ liệu không khớp Merkle Root đã niêm phong)."
         return {
             "tampered": tampered,
+            "tamper_kind": tamper_kind,
             "record_id": (break_info or active or {}).get("record_id") if break_info else (active.get("id") if active else None),
             "break_info": break_info,
+            "merkle_break": first_merkle_break,
+            "merkle_broken_count": len(merkle_broken),
             "total_records": registry_check["total_records"],
             "message": msg,
         }
@@ -2354,7 +2371,11 @@ def _repair_provenance_break(cursor, mode):
             "message": "Chuỗi Provenance đang toàn vẹn, không cần niêm phong lại.",
         }
 
-    start_id = int(break_before["record_id"]) if break_before else int(active["id"])
+    if break_before:
+        start_id = int(break_before["record_id"])
+    else:
+        assert active is not None
+        start_id = int(active["id"])
     cursor.execute(
         """SELECT record_hash
            FROM marketplace_provenance
@@ -2419,8 +2440,27 @@ def _repair_provenance_break(cursor, mode):
     }
 
 
+_GOVERNANCE_SCHEMA_READY = False
+
+
 def _ensure_governance_and_seal_columns(cursor):
-    """Đảm bảo cột lưu mốc gốc và 2 bảng bỏ phiếu nội bộ tồn tại trên cả DB cũ."""
+    """Đảm bảo cột lưu mốc gốc và 2 bảng bỏ phiếu nội bộ tồn tại (chỉ chạy DDL nếu thật sự thiếu để tránh AccessExclusiveLock deadlock)."""
+    global _GOVERNANCE_SCHEMA_READY
+    if _GOVERNANCE_SCHEMA_READY:
+        return
+    cursor.execute(
+        """SELECT
+             EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='marketplace_prediction_batches' AND column_name='sealed_snapshot'),
+             EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='marketplace_provenance' AND column_name='sealed_payload_text'),
+             EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='marketplace_users' AND column_name='secret_key_hash'),
+             to_regclass('public.blockchain_governance_proposals') IS NOT NULL,
+             to_regclass('public.blockchain_governance_votes') IS NOT NULL,
+             EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='blockchain_governance_votes' AND column_name='vote_signature')"""
+    )
+    flags = cursor.fetchone()
+    if flags and all(bool(x) for x in flags):
+        _GOVERNANCE_SCHEMA_READY = True
+        return
     cursor.execute("ALTER TABLE marketplace_prediction_batches ADD COLUMN IF NOT EXISTS sealed_snapshot JSONB")
     cursor.execute("ALTER TABLE marketplace_provenance ADD COLUMN IF NOT EXISTS sealed_payload_text TEXT")
     cursor.execute("ALTER TABLE marketplace_users ADD COLUMN IF NOT EXISTS secret_key_hash TEXT")
@@ -2476,6 +2516,7 @@ def _ensure_governance_and_seal_columns(cursor):
             hashed_sk = f"{salt}${digest}"
             for (uid,) in missing_rows:
                 cursor.execute("UPDATE marketplace_users SET secret_key_hash=%s WHERE id=%s", (hashed_sk, int(uid)))
+    _GOVERNANCE_SCHEMA_READY = True
 
 
 def _read_batch_snapshot_rows(cursor, batch_id):
@@ -2596,6 +2637,8 @@ def _repair_merkle_break(cursor, batch_key, mode):
             f"Khôi phục Merkle lô {batch_key}", msg,
             source="merkle-repair", ref_kind="batch", ref_id=batch_key,
         )
+        if ok:
+            _mark_merkle_batch_clean(cursor, batch_key, "restored", msg)
         return {
             "ok": ok,
             "mode": "restore",
@@ -2628,6 +2671,7 @@ def _repair_merkle_break(cursor, batch_key, mode):
         cursor, "info", f"Niêm phong lại Merkle lô {batch_key}", msg,
         source="merkle-repair", ref_kind="batch", ref_id=batch_key,
     )
+    _mark_merkle_batch_clean(cursor, batch_key, "resealed", msg)
     return {
         "ok": True,
         "mode": "reseal",
@@ -2637,6 +2681,174 @@ def _repair_merkle_break(cursor, batch_key, mode):
         "merkle_root": new_root,
         "message": msg,
     }
+
+
+_MERKLE_SCAN_LOCK = threading.Lock()
+_MERKLE_SCAN_CACHE = {
+    "broken_batches": [],
+    "checked_batches": 0,
+    "scanned_at": None,
+}
+
+
+def get_cached_merkle_integrity():
+    """Đọc nhanh trạng thái quét Merkle nền từ RAM (0 ms, không khóa DB)."""
+    with _MERKLE_SCAN_LOCK:
+        return {
+            "broken_batches": list(_MERKLE_SCAN_CACHE["broken_batches"]),
+            "checked_batches": _MERKLE_SCAN_CACHE["checked_batches"],
+            "scanned_at": _MERKLE_SCAN_CACHE["scanned_at"],
+        }
+
+
+def _mark_merkle_batch_clean(cursor, batch_key, action, note):
+    """Xóa lô vừa khôi phục/niêm phong khỏi danh sách lỗi trong RAM và đóng thông báo đỏ."""
+    with _MERKLE_SCAN_LOCK:
+        _MERKLE_SCAN_CACHE["broken_batches"] = [
+            b for b in _MERKLE_SCAN_CACHE["broken_batches"]
+            if b.get("batch_key") != batch_key
+        ]
+    _ensure_notifications(cursor)
+    cursor.execute(
+        """UPDATE blockchain_notifications
+           SET is_read=TRUE, resolved_at=now(), resolution_action=%s, resolution_note=%s
+           WHERE source='merkle-tamper' AND ref_id=%s AND resolved_at IS NULL""",
+        (action, note, batch_key),
+    )
+
+
+def _find_first_changed_review_id(current_rows, sealed_snapshot):
+    """Tìm review_id đầu tiên có 1 trong 5 trường bị lệch so với sealed_snapshot."""
+    if not current_rows:
+        return None
+    if isinstance(sealed_snapshot, str):
+        try:
+            sealed_snapshot = json.loads(sealed_snapshot)
+        except Exception:
+            sealed_snapshot = None
+    if isinstance(sealed_snapshot, list) and sealed_snapshot:
+        snap_by_rev = {}
+        for item in sealed_snapshot:
+            if isinstance(item, dict) and item.get("review_id") is not None:
+                snap_by_rev[int(item["review_id"])] = item
+        for row in current_rows:
+            rev_id = int(row[0])
+            snap = snap_by_rev.get(rev_id)
+            if not snap:
+                return rev_id
+            cur_leaf = ml_leaf_hash(row[1], row[2], row[3], row[4], row[5])
+            snap_leaf = ml_leaf_hash(
+                snap.get("normalized_hash"), snap.get("ml_category"),
+                snap.get("predicted_label"), snap.get("fake_probability"),
+                snap.get("model_version"),
+            )
+            if cur_leaf != snap_leaf:
+                return rev_id
+    return int(current_rows[0][0])
+
+
+def scan_merkle_integrity():
+    """Quét nền toàn bộ lô Merkle v2, cập nhật cache RAM và ghi thông báo khi phát hiện sửa lén."""
+    conn = None
+    try:
+        conn = db.connect()
+        cur = conn.cursor()
+        # Chỉ chạy DDL lần đầu tiên; các lượt sau chỉ đọc thuần để không bao giờ gây AccessExclusiveLock deadlock.
+        if not _GOVERNANCE_SCHEMA_READY:
+            _ensure_notifications(cur)
+            _ensure_governance_and_seal_columns(cur)
+            conn.commit()
+        cur.execute(
+            """SELECT b.id, b.batch_key, b.merkle_root, b.sealed_snapshot,
+                      r.id AS review_id, r.normalized_hash, r.ml_category,
+                      p.predicted_label, p.fake_probability, p.model_version
+               FROM marketplace_prediction_batches b
+               JOIN marketplace_predictions p ON p.batch_id = b.id
+               JOIN marketplace_reviews r ON r.id = p.review_id
+               WHERE b.leaf_version = 2
+                 AND b.merkle_root IS NOT NULL
+                 AND r.removed_at IS NULL
+               ORDER BY b.id, p.id"""
+        )
+        rows = cur.fetchall()
+        grouped = {}
+        for r in rows:
+            bid = int(r[0])
+            entry = grouped.get(bid)
+            if entry is None:
+                entry = {
+                    "batch_id": bid,
+                    "batch_key": str(r[1]),
+                    "stored_root": str(r[2]).strip(),
+                    "sealed_snapshot": r[3],
+                    "leaves": [],
+                    "rows": [],
+                }
+                grouped[bid] = entry
+            entry["leaves"].append(ml_leaf_hash(r[5], r[6], r[7], r[8], r[9]))
+            entry["rows"].append((r[4], r[5], r[6], r[7], r[8], r[9]))
+
+        broken = []
+        broken_keys = set()
+        for entry in grouped.values():
+            computed = _merkle_root(entry["leaves"])
+            if computed != entry["stored_root"]:
+                rev_id = _find_first_changed_review_id(entry["rows"], entry["sealed_snapshot"])
+                broken_keys.add(entry["batch_key"])
+                broken.append({
+                    "batch_key": entry["batch_key"],
+                    "review_id": rev_id,
+                    "stored_root": entry["stored_root"],
+                    "computed_root": computed,
+                    "review_count": len(entry["leaves"]),
+                })
+                cur.execute(
+                    """SELECT 1 FROM blockchain_notifications
+                       WHERE source='merkle-tamper' AND ref_id=%s AND resolved_at IS NULL
+                       LIMIT 1""",
+                    (entry["batch_key"],),
+                )
+                if not cur.fetchone():
+                    _add_notification(
+                        cur,
+                        "urgent",
+                        f"Cảnh báo đứt gãy Merkle lô {entry['batch_key']}",
+                        f"Phát hiện sửa đổi ngoài luồng tại lô {entry['batch_key']}"
+                        + (f" (Review #{rev_id})" if rev_id else "")
+                        + ": Merkle Root tính lại không khớp bản đã niêm phong.",
+                        source="merkle-tamper",
+                        ref_kind="batch",
+                        ref_id=entry["batch_key"],
+                    )
+
+        # Tự đóng thông báo lỗi Merkle cũ nếu lô đã sạch trở lại.
+        cur.execute(
+            """SELECT DISTINCT ref_id FROM blockchain_notifications
+               WHERE source='merkle-tamper' AND resolved_at IS NULL"""
+        )
+        for (open_key,) in cur.fetchall():
+            if open_key and open_key not in broken_keys:
+                cur.execute(
+                    """UPDATE blockchain_notifications
+                       SET is_read=TRUE, resolved_at=now(),
+                           resolution_action='auto_verified',
+                           resolution_note='Lô Merkle đã khớp lại Merkle Root sau kiểm tra định kỳ.'
+                       WHERE source='merkle-tamper' AND ref_id=%s AND resolved_at IS NULL""",
+                    (open_key,),
+                )
+
+        conn.commit()
+        with _MERKLE_SCAN_LOCK:
+            _MERKLE_SCAN_CACHE["broken_batches"] = broken
+            _MERKLE_SCAN_CACHE["checked_batches"] = len(grouped)
+            _MERKLE_SCAN_CACHE["scanned_at"] = datetime.now(timezone.utc).isoformat()
+        return {"checked": len(grouped), "broken": len(broken)}
+    finally:
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
 
 
 def _verify_internal_voter_password(password, stored_hash):

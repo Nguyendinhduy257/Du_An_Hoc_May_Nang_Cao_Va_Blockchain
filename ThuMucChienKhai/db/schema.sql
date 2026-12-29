@@ -12,15 +12,31 @@
 --   CHECK      : ràng buộc giá trị hợp lệ.
 -- ==================================================================
 
--- Mỗi lần huấn luyện tạo một dòng: lưu ngưỡng, chỉ số, cấu hình.
+-- Mỗi lần huấn luyện tạo một dòng: lưu ngưỡng, chỉ số, cấu hình và dấu vết toàn vẹn artifact.
 CREATE TABLE IF NOT EXISTS model_runs (
-    id          BIGSERIAL PRIMARY KEY,
-    model_name  TEXT        NOT NULL,
-    threshold   NUMERIC(6, 4) NOT NULL,
-    metrics     JSONB       NOT NULL,
-    config      JSONB       NOT NULL,
-    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+    id              BIGSERIAL PRIMARY KEY,
+    model_name      TEXT        NOT NULL,
+    threshold       NUMERIC(6, 4) NOT NULL,
+    metrics         JSONB       NOT NULL,
+    config          JSONB       NOT NULL,
+    version_tag     TEXT,
+    algorithm       TEXT        NOT NULL DEFAULT 'sgd_logistic',
+    artifact_path   TEXT        NOT NULL DEFAULT '',
+    artifact_sha256 CHAR(64)    NOT NULL DEFAULT '',
+    is_active       BOOLEAN     NOT NULL DEFAULT FALSE,
+    note            TEXT        NOT NULL DEFAULT '',
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Bổ sung cột quản lý đa phiên bản (V1, V2, V3...) cho database đã tạo trước đó.
+ALTER TABLE model_runs ADD COLUMN IF NOT EXISTS version_tag     TEXT;
+ALTER TABLE model_runs ADD COLUMN IF NOT EXISTS algorithm       TEXT    NOT NULL DEFAULT 'sgd_logistic';
+ALTER TABLE model_runs ADD COLUMN IF NOT EXISTS artifact_path   TEXT    NOT NULL DEFAULT '';
+ALTER TABLE model_runs ADD COLUMN IF NOT EXISTS artifact_sha256 CHAR(64) NOT NULL DEFAULT '';
+ALTER TABLE model_runs ADD COLUMN IF NOT EXISTS is_active       BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE model_runs ADD COLUMN IF NOT EXISTS note            TEXT    NOT NULL DEFAULT '';
+CREATE UNIQUE INDEX IF NOT EXISTS model_runs_version_tag_uidx
+    ON model_runs (version_tag) WHERE version_tag IS NOT NULL;
 
 -- Mỗi lần người dùng tải file CSV lên: lưu thông tin lô phân tích.
 CREATE TABLE IF NOT EXISTS upload_batches (

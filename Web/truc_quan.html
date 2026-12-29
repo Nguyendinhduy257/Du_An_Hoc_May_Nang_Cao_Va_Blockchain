@@ -213,5 +213,22 @@
   <script src="../DuLieuDemo/data_meta.js"></script>
   <script src="ui_enhance.js"></script>
   <script src="truc_quan.js"></script>
+  <script type="module">
+    if (window.location.protocol !== 'file:') {
+      import('/BlockChain_Luu_Ket_Qua_Phan_Loai_Review/js/common/Phien_Tai_Khoan.js')
+        .then(async ({ layPhienHienTai, moCongDangNhapVaiTro }) => {
+          const user = await layPhienHienTai();
+          if (!user) {
+            moCongDangNhapVaiTro({
+              roleYeuCau: 'admin',
+              basePrefix: '/BlockChain_Luu_Ket_Qua_Phan_Loai_Review/',
+              allowClose: false,
+              requireExactRole: false,
+            });
+          }
+        })
+        .catch(() => {});
+    }
+  </script>
 </body>
 </html>

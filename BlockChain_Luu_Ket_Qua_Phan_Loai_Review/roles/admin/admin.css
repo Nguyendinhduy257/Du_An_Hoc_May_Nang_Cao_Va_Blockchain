@@ -133,6 +133,15 @@
 
 /* ---------- Thu gọn lưu localStorage, Droplist cân đối, Khoảng thở & Phân trang ---------- */
 .admin-scan-banner{border:1px solid var(--line);border-radius:var(--r-lg);background:var(--surface);box-shadow:var(--shadow);overflow:hidden;transition:border-color .2s ease}
+.admin-scan-banner.has-model-open,
+.admin-scan-banner.has-model-open .admin-collapsible-body,
+.admin-scan-banner.has-model-open .admin-collapsible-inner{overflow:visible}
+.admin-scan-banner__headline-row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:nowrap;margin-bottom:10px}
+.admin-scan-banner__headline-row h3{margin:0;min-width:0;flex:1}
+.admin-droplist--model{width:310px;max-width:100%;flex:none}
+.admin-droplist--model .admin-droplist__trigger{padding:6px 11px}
+.admin-droplist--model .admin-droplist__menu{right:0;left:auto;transform-origin:top right}
+@media (max-width:760px){.admin-scan-banner__headline-row{flex-wrap:wrap}.admin-droplist--model{width:100%}}
 .admin-scan-banner.is-running{border-color:var(--accent-line);background:linear-gradient(180deg,#f4fbf8 0%,#ffffff 100%)}
 .admin-scan-banner__bar{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 18px;background:var(--surface-soft);border-bottom:1px solid var(--line-soft);cursor:pointer;user-select:none;transition:background .16s ease}
 .admin-scan-banner.is-collapsed .admin-scan-banner__bar{border-bottom-color:transparent;background:var(--surface)}
@@ -198,7 +207,7 @@
 .admin-drop-badge{display:inline-grid;place-items:center;min-width:22px;height:20px;padding:0 6px;border-radius:999px;background:var(--accent);color:#fff;font-size:10.5px;font-weight:700;font-variant-numeric:tabular-nums;flex:none}
 .admin-drop-badge.is-warn{background:#c27815}
 
-.admin-droplist__menu{position:absolute;right:0;top:calc(100% + 8px);width:min(360px,calc(100vw - 32px));padding:7px;border:1px solid var(--line);border-radius:13px;background:#fff;box-shadow:0 18px 42px rgba(15,24,20,.16);z-index:80;display:grid;gap:4px;opacity:0;visibility:hidden;transform:translateY(-6px) scale(.985);transform-origin:top right;transition:opacity .18s ease,transform .18s cubic-bezier(.22,1,.36,1),visibility .18s}
+.admin-droplist__menu{position:absolute;right:0;top:calc(100% + 8px);width:100%;box-sizing:border-box;max-height:min(320px,55vh);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:7px;border:1px solid var(--line);border-radius:13px;background:#fff;box-shadow:0 18px 42px rgba(15,24,20,.16);z-index:80;display:grid;gap:4px;opacity:0;visibility:hidden;transform:translateY(-6px) scale(.985);transform-origin:top right;transition:opacity .18s ease,transform .18s cubic-bezier(.22,1,.36,1),visibility .18s}
 .admin-droplist.is-open .admin-droplist__menu{opacity:1;visibility:visible;transform:translateY(0) scale(1)}
 .admin-droplist__option{width:100%;display:flex;align-items:flex-start;gap:10px;padding:10px 11px;border:1px solid transparent;border-radius:9px;background:transparent;color:var(--ink);font:inherit;text-align:left;cursor:pointer;transition:background .14s ease,border-color .14s ease}
 .admin-droplist__option:hover{background:var(--surface-soft);border-color:var(--line-soft)}

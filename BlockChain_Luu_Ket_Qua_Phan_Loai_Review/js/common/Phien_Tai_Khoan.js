@@ -965,7 +965,13 @@ function renderRoleChips(preset) {
   return (preset.quyen || []).map((label) => `<span class="tr-auth-card__chip">${escapeHtml(label)}</span>`).join('');
 }
 
-export function moCongDangNhapVaiTro({ roleYeuCau = 'admin', basePrefix = '', currentUser = null, allowClose = false } = {}) {
+export function moCongDangNhapVaiTro({
+  roleYeuCau = 'admin',
+  basePrefix = '',
+  currentUser = null,
+  allowClose = false,
+  requireExactRole = true,
+} = {}) {
   damBaoCss();
   const normalizedRequired = chuanHoaRole(roleYeuCau) || 'admin';
   const existing = document.getElementById('tr-role-auth-gate');
@@ -1106,7 +1112,7 @@ export function moCongDangNhapVaiTro({ roleYeuCau = 'admin', basePrefix = '', cu
     try {
       const user = await dangNhapTaiKhoan(formEl.elements.email.value, formEl.elements.password.value);
       overlay.remove();
-      if (!allowClose && user && user.role !== normalizedRequired) {
+      if (requireExactRole && !allowClose && user && user.role !== normalizedRequired) {
         window.location.href = duongDanTrangRole(user.role, basePrefix);
       }
     } catch (err) {
@@ -1227,9 +1233,13 @@ export function khoiTaoCumTaiKhoanTopbar({ container, basePrefix = '', roleHienT
     if (event.target.closest('[data-tr-auth-logout]')) {
       await dangXuatTaiKhoan();
       dongMenu();
-      if (normalizedPageRole && normalizedPageRole !== 'customer') {
-        moCongDangNhapVaiTro({ roleYeuCau: normalizedPageRole, basePrefix, currentUser: null, allowClose: false });
-      }
+      moCongDangNhapVaiTro({
+        roleYeuCau: normalizedPageRole || 'admin',
+        basePrefix,
+        currentUser: null,
+        allowClose: false,
+        requireExactRole: Boolean(normalizedPageRole && normalizedPageRole !== 'customer'),
+      });
       return;
     }
 
@@ -1253,10 +1263,22 @@ export function khoiTaoCumTaiKhoanTopbar({ container, basePrefix = '', roleHienT
   layPhienHienTai().then((user) => {
     renderState(user);
     capNhatLaChanPhanQuyen(user);
-    if (normalizedPageRole && normalizedPageRole !== 'customer') {
-      if (!user || user.role !== normalizedPageRole) {
-        moCongDangNhapVaiTro({ roleYeuCau: normalizedPageRole, basePrefix, currentUser: user, allowClose: false });
-      }
+    if (!user) {
+      moCongDangNhapVaiTro({
+        roleYeuCau: normalizedPageRole || 'admin',
+        basePrefix,
+        currentUser: null,
+        allowClose: false,
+        requireExactRole: Boolean(normalizedPageRole && normalizedPageRole !== 'customer'),
+      });
+    } else if (normalizedPageRole && normalizedPageRole !== 'customer' && user.role !== normalizedPageRole) {
+      moCongDangNhapVaiTro({
+        roleYeuCau: normalizedPageRole,
+        basePrefix,
+        currentUser: user,
+        allowClose: false,
+        requireExactRole: true,
+      });
     }
   });
 }

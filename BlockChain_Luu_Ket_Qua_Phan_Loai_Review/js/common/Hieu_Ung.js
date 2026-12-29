@@ -621,6 +621,23 @@ export function khoiTaoCanhBaoTamper(verifyBaseHref = 'Xac_Minh.html') {
       return;
     }
     const br = data?.break_info || {};
+    const mb = data?.merkle_break || null;
+    if (data?.tamper_kind === 'merkle' && mb) {
+      const mParts = [];
+      if (mb.batch_key) mParts.push(`Lô ${mb.batch_key}`);
+      if (mb.review_id) mParts.push(`Review #${mb.review_id}`);
+      if ((data?.merkle_broken_count || 0) > 1) {
+        mParts.push(`và ${data.merkle_broken_count - 1} lô khác`);
+      }
+      textEl.textContent = `Cảnh báo toàn vẹn Merkle Tree · Sai lệch tại ${mParts.join(' · ')}. Dữ liệu không còn khớp Merkle Root đã niêm phong.`;
+      const qs = new URLSearchParams({ tamper: '1' });
+      if (mb.batch_key) qs.set('lo', mb.batch_key);
+      if (mb.review_id) qs.set('review', String(mb.review_id));
+      linkEl.href = `${verifyBaseHref}?${qs.toString()}`;
+      banner.hidden = false;
+      return;
+    }
+
     const parts = [];
     if (br.record_id) parts.push(`Provenance #${br.record_id}`);
     else if (data?.record_id) parts.push(`Provenance #${data.record_id}`);
@@ -655,6 +672,9 @@ export function khoiTaoCanhBaoTamper(verifyBaseHref = 'Xac_Minh.html') {
     kiemTra();
   });
   window.addEventListener('focus', kiemTra);
+  window.setInterval(() => {
+    if (!document.hidden) kiemTra();
+  }, 15000);
 }
 
 export function taoKhungSkeleton(soTheThongKe = 4) {

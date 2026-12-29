@@ -377,6 +377,58 @@ def main():
     print(f"File dự đoán test: {TEST_PREDICTIONS_CSV_PATH}")
     print(f"File model       : {MODEL_PATH}")
 
+    # Tự động đăng ký phiên bản tăng dần (V2, V3...) vào Model Registry nếu PostgreSQL sẵn sàng.
+    try:
+        import db as _db
+        import model_registry as _mr
+
+        if _db.check_health().get("connected"):
+            conn = _db.connect()
+            try:
+                _mr.ensure_model_registry_schema(conn)
+                cur = conn.cursor()
+                try:
+                    new_tag = _mr.next_version_tag(cur)
+                finally:
+                    cur.close()
+                from config import MODEL_VERSIONS_DIR
+                MODEL_VERSIONS_DIR.mkdir(parents=True, exist_ok=True)
+                ver_file = MODEL_VERSIONS_DIR / f"{new_tag.lower()}_sgd_logistic.pkl"
+                raw_pkl = MODEL_PATH.read_bytes()
+                ver_file.write_bytes(raw_pkl)
+                art_sha = _mr.sha256_file(ver_file)
+                art_rel = _mr._to_rel_path(ver_file)
+                metrics_row = dict(test_metrics)
+                metrics_row["ece"] = round(float(ece_after), 4)
+                metrics_row["brier_before"] = round(brier_before, 4)
+                metrics_row["val_f1"] = round(float(best_f1_on_val), 4)
+                cur = conn.cursor()
+                try:
+                    cur.execute(
+                        """INSERT INTO model_runs
+                           (model_name, threshold, metrics, config, version_tag, algorithm,
+                            artifact_path, artifact_sha256, is_active, note)
+                           VALUES (%s, %s, %s::jsonb, %s::jsonb, %s, 'sgd_logistic', %s, %s, FALSE, %s)""",
+                        (
+                            f"sgd_logistic_tfidf_{new_tag.lower()}",
+                            round(float(best_threshold), 4),
+                            json.dumps(metrics_row, ensure_ascii=False),
+                            json.dumps(result["config"], ensure_ascii=False),
+                            new_tag,
+                            art_rel,
+                            art_sha,
+                            "Huấn luyện từ CLI train_baseline.py.",
+                        ),
+                    )
+                    conn.commit()
+                finally:
+                    cur.close()
+                print(f"[MODEL REGISTRY] Đã lưu phiên bản mới {new_tag} ({art_rel})")
+            finally:
+                conn.close()
+    except Exception as reg_err:
+        print(f"[MODEL REGISTRY] Bỏ qua đăng ký DB: {reg_err}")
+
 
 if __name__ == "__main__":
     main()

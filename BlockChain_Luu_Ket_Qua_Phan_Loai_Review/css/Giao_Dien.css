@@ -3001,7 +3001,12 @@ body.sidebar-collapsed:has(.nav-group.flyout-open) .sidebar-edge-back-wrap {
   position: absolute;
   right: 0;
   top: calc(100% + 7px);
-  width: min(340px, calc(100vw - 32px));
+  width: 100%;
+  box-sizing: border-box;
+  max-height: min(320px, 55vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
   padding: 6px;
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -3134,4 +3139,39 @@ body:not(.sidebar-collapsed) .sidebar > .nav.is-overflowing:not(.is-scrolled-top
     background: var(--scrollbar-thumb);
     border-radius: 999px;
   }
+}
+
+
+/* ---------- Trạng thái nút bấm: Đang chạy (chống spam), Đã xong & Đã copy ---------- */
+@keyframes trBtnSpin {
+  to { transform: rotate(360deg); }
+}
+
+.btn.is-busy {
+  opacity: 0.78;
+  cursor: wait !important;
+  pointer-events: none;
+}
+
+.btn-spinner {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  display: inline-block;
+  flex-shrink: 0;
+  animation: trBtnSpin 0.65s linear infinite;
+}
+
+.btn.is-done {
+  background: #15803d !important;
+  border-color: #15803d !important;
+  color: #ffffff !important;
+}
+
+.icon-btn.is-copied {
+  background: #dcfce7 !important;
+  border-color: #15803d !important;
+  color: #15803d !important;
 }

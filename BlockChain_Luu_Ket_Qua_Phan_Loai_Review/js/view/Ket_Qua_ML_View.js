@@ -12,7 +12,9 @@ function docLo(muc) {
     model: muc.model_version || muc.model || muc.version_model || '—',
     reviews: Number(muc.review_count ?? muc.reviews ?? muc.count ?? 0) || 0,
     root: muc.merkle_root || muc.batch_root || muc.root || '',
-    onChain: Boolean(muc.on_chain ?? muc.da_ghi ?? muc.verified),
+    onChain: Boolean(
+      muc.on_chain || muc.da_ghi || muc.verified || String(muc.merkle_root || muc.batch_root || muc.root || '').trim()
+    ),
     luc: muc.created_at || muc.registered_at || muc.timestamp,
   };
 }
@@ -197,7 +199,7 @@ export class KetQuaMLView {
         <td class="cell-num">${so(muc.reviews)}</td>
         <td>
           <span class="badge ${muc.onChain ? 'badge-ok' : 'badge-idle'}">
-            <span class="dot"></span>${muc.onChain ? 'Đã ghi sổ hash' : 'Local'}
+            <span class="dot"></span>${muc.onChain ? 'Đã ghi sổ hash' : 'Chưa niêm phong'}
           </span>
         </td>
         <td class="cell-muted cell-num">${thoat(thoiDiem(muc.luc))}</td>

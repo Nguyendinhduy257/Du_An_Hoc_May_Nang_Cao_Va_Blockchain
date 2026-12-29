@@ -84,13 +84,16 @@ export class XacMinhController {
           await this.xacMinh(loId, reviewId, { scroll: false });
         } else if (!tamper?.tampered) {
           this.view.xoaKetQua?.();
-          const kqEl = document.getElementById('ketQuaXacMinh');
+          const kqEl = document.getElementById('vungKetQua');
           if (kqEl && kqEl.querySelector('#circuitBreakTarget')) {
+            const msgOk = prop.action_type === 'merkle_reseal'
+              ? 'Cây Merkle của lô đã được niêm phong lại sau biểu quyết đồng thuận 4/4. Không còn sai lệch Merkle Root.'
+              : 'Chuỗi Provenance đã được niêm phong lại sau biểu quyết đồng thuận 4/4. Không còn mắt xích đứt gãy.';
             kqEl.innerHTML = `
               <section class="card hien-dan">
                 <div class="card-body" style="display:flex;align-items:center;gap:12px;color:#15803d;font-weight:600;">
                   <span class="badge badge-ok"><span class="dot"></span>Toàn vẹn</span>
-                  <span>Chuỗi Provenance đã được niêm phong lại sau biểu quyết đồng thuận 4/4. Không còn mắt xích đứt gãy.</span>
+                  <span>${msgOk}</span>
                 </div>
               </section>`;
           }
@@ -130,20 +133,34 @@ export class XacMinhController {
     }
 
     if (phanTu.dataset.hanhDong === 'tim-hash') {
+      if (phanTu.disabled || phanTu.classList.contains('is-busy')) return;
       const hash = document.getElementById('hashValue')?.value.trim();
       if (!hash) { this.view.hienLoiForm('Dán hash value để tìm kiếm.'); return; }
       this.view.hienLoiForm('');
-      await this.timKiemHash(hash);
+      this.view.datTrangThaiNut(phanTu, true, 'Đang tìm…');
+      try {
+        await this.timKiemHash(hash);
+        this.view.datTrangThaiXong(phanTu, 'Tìm xong');
+      } catch (_e) {
+        this.view.datTrangThaiNut(phanTu, false);
+      }
       return;
     }
 
     if (phanTu.dataset.hanhDong === 'xac-minh-nhanh') {
+      if (phanTu.disabled || phanTu.classList.contains('is-busy')) return;
       const loId = phanTu.dataset.batch || '';
       const reviewId = phanTu.dataset.review || '';
       if (loId && reviewId) {
-        this.view.doiTabXacMinh('ml');
-        this.view.dienForm(loId, reviewId);
-        await this.xacMinh(loId, reviewId);
+        this.view.datTrangThaiNut(phanTu, true, 'Đang xác minh…');
+        try {
+          this.view.doiTabXacMinh('ml');
+          this.view.dienForm(loId, reviewId);
+          await this.xacMinh(loId, reviewId);
+          this.view.datTrangThaiXong(phanTu, 'Đã xác minh');
+        } catch (_e) {
+          this.view.datTrangThaiNut(phanTu, false);
+        }
       }
       return;
     }
@@ -154,7 +171,11 @@ export class XacMinhController {
     }
 
     if (phanTu.dataset.hanhDong === 'khoi-phuc-tamper') {
-      await this.xuLyDutGay('restore', phanTu);
+      if (this.view.tamperInfo?.tamper_kind === 'merkle' && this.view.tamperInfo?.merkle_break?.batch_key) {
+        await this.xuLyDutGayMerkle(this.view.tamperInfo.merkle_break.batch_key, 'restore', phanTu);
+      } else {
+        await this.xuLyDutGay('restore', phanTu);
+      }
       return;
     }
 
@@ -183,7 +204,7 @@ export class XacMinhController {
   }
 
   async diToiDiemDutGay(tamperInfo) {
-    const br = tamperInfo?.break_info || {};
+    const br = tamperInfo?.break_info || tamperInfo?.merkle_break || {};
     if (br.batch_key && br.review_id) {
       this.view.doiTabXacMinh('ml');
       this.view.dienForm(br.batch_key, br.review_id);
@@ -288,6 +309,12 @@ export class XacMinhController {
         variant: kq?.merkle_valid ? 'success' : 'warning',
         duration: 5000,
       });
+      const tamper = await this.model.taiTamperStatus().catch(() => null);
+      if (tamper) {
+        this.view.hienTamper(tamper);
+        window.dispatchEvent(new CustomEvent('tamper-status-changed', { detail: tamper }));
+        window.dispatchEvent(new CustomEvent('thong-bao-cap-nhat'));
+      }
       const reviewId = document.getElementById('maReview')?.value.trim();
       if (reviewId) await this.xacMinh(batchId, reviewId);
     } catch (loi) {
@@ -317,18 +344,29 @@ export class XacMinhController {
     const bieuMauDs = suKien.target.closest('[data-bieu-mau="xac-minh-dataset"]');
     if (bieuMauDs) {
       suKien.preventDefault();
+      const nutDs = bieuMauDs.querySelector('button[type="submit"]');
+      if (nutDs && (nutDs.disabled || nutDs.classList.contains('is-busy'))) return;
       const duLieu = new FormData(bieuMauDs);
       const version = String(duLieu.get('version') || '').trim();
       const root = String(duLieu.get('root') || '').trim();
       if (!version && !root) { this.view.hienLoiFormDs('Chọn dataset hoặc dán root hash để xác minh.'); return; }
       this.view.hienLoiFormDs('');
-      await this.xacMinhDataset(version, root);
+      this.view.datTrangThaiNut(nutDs, true, 'Đang xác minh…');
+      try {
+        await this.xacMinhDataset(version, root);
+        this.view.datTrangThaiXong(nutDs, 'Đã xác minh');
+        toast('Đã hoàn tất đối chiếu dataset.', { variant: 'success', duration: 2200 });
+      } catch (_e) {
+        this.view.datTrangThaiNut(nutDs, false);
+      }
       return;
     }
 
     const bieuMau = suKien.target.closest('[data-bieu-mau="xac-minh"]');
     if (!bieuMau) return;
     suKien.preventDefault();
+    const nut = bieuMau.querySelector('button[type="submit"]');
+    if (nut && (nut.disabled || nut.classList.contains('is-busy'))) return;
 
     const duLieu = new FormData(bieuMau);
     const loId = String(duLieu.get('batch') || '').trim();
@@ -337,7 +375,13 @@ export class XacMinhController {
 
     if ((!loId || !reviewId) && hashValue) {
       this.view.hienLoiForm('');
-      await this.timKiemHash(hashValue);
+      this.view.datTrangThaiNut(nut, true, 'Đang tìm…');
+      try {
+        await this.timKiemHash(hashValue);
+        this.view.datTrangThaiXong(nut, 'Tìm xong');
+      } catch (_e) {
+        this.view.datTrangThaiNut(nut, false);
+      }
       return;
     }
 
@@ -352,11 +396,12 @@ export class XacMinhController {
     }
 
     this.view.hienLoiForm('');
-    const nut = bieuMau.querySelector('button[type="submit"]');
-    this.view.datTrangThaiNut(nut, true);
+    this.view.datTrangThaiNut(nut, true, 'Đang xác minh…');
     try {
       await this.xacMinh(loId, reviewId);
-    } finally {
+      this.view.datTrangThaiXong(nut, 'Đã xác minh');
+      toast('Đã xác minh xong Merkle Proof & Provenance.', { variant: 'success', duration: 2200 });
+    } catch (_e) {
       this.view.datTrangThaiNut(nut, false);
     }
   }
@@ -408,11 +453,23 @@ export class XacMinhController {
 
   async saoChep(nut) {
     const giaTri = nut.dataset.giaTri || '';
-    if (!giaTri) return;
+    if (!giaTri || nut.classList.contains('is-copied')) return;
     try {
       await navigator.clipboard.writeText(giaTri);
+      if (nut.dataset.origCopyHtml === undefined) {
+        nut.dataset.origCopyHtml = nut.innerHTML;
+      }
       nut.classList.add('is-copied');
-      setTimeout(() => nut.classList.remove('is-copied'), 1200);
+      nut.innerHTML = '<span style="font-weight:800;font-size:12px;" aria-hidden="true">✓</span>';
+      nut.setAttribute('title', 'Đã sao chép thành công');
+      toast('Đã sao chép mã băm vào bộ nhớ tạm.', { variant: 'success', duration: 1800 });
+      setTimeout(() => {
+        nut.classList.remove('is-copied');
+        if (nut.dataset.origCopyHtml !== undefined) {
+          nut.innerHTML = nut.dataset.origCopyHtml;
+        }
+        nut.setAttribute('title', 'Sao chép');
+      }, 1500);
     } catch (loi) {
       console.warn('Không sao chép được:', loi);
     }

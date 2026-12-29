@@ -188,6 +188,56 @@ export class XacMinhView {
 
   _renderTamperLocator(tamperInfo) {
     if (!tamperInfo?.tampered) return '';
+    if (tamperInfo.tamper_kind === 'merkle' && tamperInfo.merkle_break) {
+      const mb = tamperInfo.merkle_break;
+      const batchKey = mb.batch_key || '';
+      const reviewId = mb.review_id ? `Review #${mb.review_id}` : '—';
+      const storedRoot = mb.stored_root ? rutGonHash(mb.stored_root, 10, 8) : '—';
+      const computedRoot = mb.computed_root ? rutGonHash(mb.computed_root, 10, 8) : '—';
+      const extraCount = (tamperInfo.merkle_broken_count || 1) - 1;
+      return `
+        <div class="tamper-locator">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+            <strong>Vị trí sai lệch trên Cây Merkle (Lô ML)</strong>
+            <button type="button" class="btn btn-sm" style="background:#b91c1c;border-color:#b91c1c;color:#fff"
+                    data-hanh-dong="nhay-diem-gay"
+                    data-batch="${thoat(batchKey)}"
+                    data-review="${thoat(mb.review_id ?? '')}">
+              Kiểm tra Merkle Proof lô này ↓
+            </button>
+          </div>
+          <div class="tamper-locator__grid">
+            <div class="tamper-locator__cell">
+              <small>Lô bị sửa lén (Merkle v2)</small>
+              <strong>${thoat(batchKey || '—')}</strong>
+            </div>
+            <div class="tamper-locator__cell">
+              <small>Review sai lệch đầu tiên</small>
+              <strong>${thoat(reviewId)}</strong>
+            </div>
+            <div class="tamper-locator__cell">
+              <small>Quy mô lô</small>
+              <strong>${so(mb.review_count || 0)} bản ghi${extraCount > 0 ? ` (+${extraCount} lô khác)` : ''}</strong>
+            </div>
+            <div class="tamper-locator__cell">
+              <small>Sai lệch Merkle Root</small>
+              <code>Tính lại: ${thoat(computedRoot)} ≠ Lưu: ${thoat(storedRoot)}</code>
+            </div>
+          </div>
+          <div class="tamper-repair-bar">
+            <button type="button" class="btn btn-sm btn-repair-restore"
+                    data-hanh-dong="sua-merkle" data-mode="restore" data-batch="${thoat(batchKey)}">
+              ${bieuTuong('lam_moi', 13)} Khôi phục lô Merkle về bản gốc
+            </button>
+            <button type="button" class="btn btn-sm btn-repair-reseal"
+                    data-hanh-dong="sua-merkle" data-mode="reseal" data-batch="${thoat(batchKey)}">
+              ${bieuTuong('xac_minh', 13)} Chấp nhận dữ liệu &amp; Niêm phong lại Merkle Root
+            </button>
+            <span style="font-size:11.5px;opacity:0.88">Niêm phong lại Merkle Root yêu cầu đủ 4/4 vai trò nội bộ bỏ phiếu đồng thuận.</span>
+          </div>
+        </div>`;
+    }
+
     const br = tamperInfo.break_info || {};
     const recordId = br.record_id ?? tamperInfo.record_id ?? '—';
     const brokenIndex = br.broken_index ? `${so(br.broken_index)} / ${so(br.total_records || br.broken_index)}` : '—';
@@ -921,8 +971,48 @@ export class XacMinhView {
     hienLoiBieuMau(tenBieuMau, thongDiep, ['maLo', 'maReview']);
   }
 
-  datTrangThaiNut(nut, dangChay) {
+  datTrangThaiNut(nut, dangChay, nhanDangChay = 'Đang xử lý…') {
     if (!nut) return;
-    nut.disabled = dangChay;
+    if (nut._doneTimer) {
+      clearTimeout(nut._doneTimer);
+      nut._doneTimer = null;
+    }
+    if (dangChay) {
+      if (nut.dataset.origHtml === undefined) {
+        nut.dataset.origHtml = nut.innerHTML;
+      }
+      nut.disabled = true;
+      nut.classList.remove('is-done');
+      nut.classList.add('is-busy');
+      nut.setAttribute('aria-busy', 'true');
+      nut.innerHTML = `<span class="btn-spinner" aria-hidden="true"></span><span>${nhanDangChay}</span>`;
+    } else {
+      nut.disabled = false;
+      nut.classList.remove('is-busy');
+      nut.removeAttribute('aria-busy');
+      if (nut.dataset.origHtml !== undefined) {
+        nut.innerHTML = nut.dataset.origHtml;
+      }
+    }
+  }
+
+  datTrangThaiXong(nut, nhanXong = 'Đã xong') {
+    if (!nut) return;
+    if (nut._doneTimer) clearTimeout(nut._doneTimer);
+    if (nut.dataset.origHtml === undefined) {
+      nut.dataset.origHtml = nut.innerHTML;
+    }
+    nut.disabled = false;
+    nut.classList.remove('is-busy');
+    nut.removeAttribute('aria-busy');
+    nut.classList.add('is-done');
+    nut.innerHTML = `<span aria-hidden="true">✓</span><span>${nhanXong}</span>`;
+    nut._doneTimer = setTimeout(() => {
+      nut.classList.remove('is-done');
+      if (nut.dataset.origHtml !== undefined) {
+        nut.innerHTML = nut.dataset.origHtml;
+      }
+      nut._doneTimer = null;
+    }, 1600);
   }
 }

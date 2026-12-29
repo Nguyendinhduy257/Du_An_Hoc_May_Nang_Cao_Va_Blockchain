@@ -35,6 +35,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import db
 import marketplace
 import blockchain_api
+import model_registry
 from classify import build_summary, classify_review, normalize_text
 from config import (
     API_HOST,
@@ -48,6 +49,7 @@ from config import (
     MAX_UPLOAD_ROWS,
     MAX_UPLOAD_TRANSLATE_SECONDS,
     MIN_KNOWN_TOKEN_RATIO,
+    MODEL_ALGORITHMS,
     MODEL_PATH,
     TRANSLATE_ENABLED,
     UPLOAD_CLEANUP_ENABLED,
@@ -78,16 +80,18 @@ CONTENT_TYPES = {
 # Nạp một lần lúc khởi động, dùng lại cho mọi request (chỉ đọc nên an toàn với
 # nhiều luồng).
 MODEL_BUNDLE = None
-
-# MODEL_RUN_ID: id lần huấn luyện trong DB, dùng để gắn review tải lên.
-# None nghĩa là DB không sẵn sàng; API vẫn dự đoán được nhưng không lưu.
 MODEL_RUN_ID = None
+ACTIVE_MODEL_VERSION = "V1"
+ACTIVE_MODEL_INFO = None
+MODEL_LOCK = threading.RLock()
 
 # CLEANUP_STOP_EVENT: báo thread dọn upload tự động dừng cùng server. Dùng Event
 # thay vì sleep thường để Ctrl+C tắt ngay, không phải đợi hết một chu kỳ.
 CLEANUP_STOP_EVENT = threading.Event()
 CLEANUP_THREAD = None
 DATASET_SCAN_STOP_EVENT = threading.Event()
+MERKLE_SCAN_STOP_EVENT = threading.Event()
+MERKLE_SCAN_INTERVAL_SECONDS = 15
 DATASET_SCAN_THREAD = None
 
 
@@ -469,8 +473,12 @@ class RequestHandler(BaseHTTPRequestHandler):
             return
         if marketplace.handle_request(self, "GET"):
             return
-        if self.path.split("?")[0] in ("/api/health", "/health"):
+        clean_path = self.path.split("?")[0]
+        if clean_path in ("/api/health", "/health"):
             self.handle_health()
+            return
+        if clean_path == "/api/models":
+            self.handle_list_models()
             return
         self.serve_static_file()
 
@@ -479,10 +487,19 @@ class RequestHandler(BaseHTTPRequestHandler):
             return
         if marketplace.handle_request(self, "POST"):
             return
-        if self.path == "/api/predict":
+        clean_path = self.path.split("?")[0]
+        if clean_path == "/api/predict":
             self.handle_predict()
-        elif self.path == "/api/analyze-file":
+        elif clean_path == "/api/analyze-file":
             self.handle_analyze_file()
+        elif clean_path == "/api/models/train":
+            self.handle_train_model()
+        elif clean_path == "/api/models/activate":
+            self.handle_activate_model()
+        elif clean_path == "/api/models/verify":
+            self.handle_verify_model()
+        elif clean_path == "/api/models/delete":
+            self.handle_delete_model()
         else:
             self.send_json(404, {"error": "Không có endpoint này"})
 
@@ -512,6 +529,7 @@ class RequestHandler(BaseHTTPRequestHandler):
         payload = {
             "database": health["connected"],
             "latency_ms": health["latency_ms"],
+            "active_model_version": ACTIVE_MODEL_VERSION,
             "checked_at": datetime.now(timezone.utc).astimezone().isoformat(
                 timespec="seconds"
             ),
@@ -670,7 +688,11 @@ class RequestHandler(BaseHTTPRequestHandler):
                     )
 
         try:
-            result = predict_review(MODEL_BUNDLE, translated_text)
+            with MODEL_LOCK:
+                bundle_ref = MODEL_BUNDLE
+                ver_tag = ACTIVE_MODEL_VERSION
+            result = predict_review(bundle_ref, translated_text)
+            result["model_version"] = ver_tag
         except Exception as error:
             # Không để server chết vì một request lỗi: báo lỗi rồi tiếp tục.
             self.send_json(500, {"error": f"Lỗi khi dự đoán: {error}"})
@@ -741,10 +763,180 @@ class RequestHandler(BaseHTTPRequestHandler):
 
         batch_id, database_warning = save_analysis_to_database(file_name, analysis)
         analysis["meta"]["batch_id"] = batch_id
+        analysis["meta"]["model_version"] = ACTIVE_MODEL_VERSION
         if database_warning:
             analysis["warnings"].append(database_warning)
 
         self.send_json(200, analysis)
+
+    def handle_list_models(self):
+        connection = None
+        try:
+            connection = db.connect()
+            models = model_registry.list_model_versions(connection)
+            self.send_json(
+                200,
+                {
+                    "active_version": ACTIVE_MODEL_VERSION,
+                    "algorithms": MODEL_ALGORITHMS,
+                    "models": models,
+                },
+            )
+        except Exception as error:
+            self.send_json(500, {"error": f"Không đọc được danh sách phiên bản mô hình: {error}"})
+        finally:
+            if connection is not None:
+                connection.close()
+
+    def handle_train_model(self):
+        global MODEL_BUNDLE, MODEL_RUN_ID, ACTIVE_MODEL_VERSION, ACTIVE_MODEL_INFO
+        request_body, error_message = self.read_json_body()
+        if error_message or request_body is None:
+            self.send_json(400, {"error": error_message or "Body không hợp lệ"})
+            return
+
+        connection = None
+        try:
+            connection = db.connect()
+
+            algorithm = str(request_body.get("algorithm") or "sgd_logistic").strip()
+            max_features = request_body.get("max_features")
+            ngram_max = request_body.get("ngram_max")
+            note = str(request_body.get("note") or "").strip()
+            activate = bool(request_body.get("activate", False))
+
+            created = model_registry.train_and_register_version(
+                connection,
+                algorithm=algorithm,
+                max_features=int(max_features) if max_features not in (None, "") else None,
+                ngram_max=int(ngram_max) if ngram_max not in (None, "") else None,
+                note=note,
+                activate=activate,
+            )
+            if activate:
+                bundle, info = model_registry.load_verified_model(connection, created["version_tag"])
+                with MODEL_LOCK:
+                    MODEL_BUNDLE = bundle
+                    MODEL_RUN_ID = info["id"]
+                    ACTIVE_MODEL_VERSION = info["version_tag"]
+                    ACTIVE_MODEL_INFO = info
+                    marketplace.configure_model(
+                        MODEL_BUNDLE,
+                        predict_review,
+                        model_version=ACTIVE_MODEL_VERSION,
+                        model_info=ACTIVE_MODEL_INFO,
+                    )
+
+            self.send_json(
+                201,
+                {
+                    "ok": True,
+                    "model": created,
+                    "active_version": ACTIVE_MODEL_VERSION,
+                    "message": f"Đã huấn luyện & lưu thành công phiên bản {created['version_tag']} ({created['algorithm_label']}).",
+                },
+            )
+        except ValueError as error:
+            self.send_json(400, {"error": str(error)})
+        except Exception as error:
+            self.send_json(500, {"error": f"Huấn luyện phiên bản mới thất bại: {error}"})
+        finally:
+            if connection is not None:
+                connection.close()
+
+    def handle_activate_model(self):
+        global MODEL_BUNDLE, MODEL_RUN_ID, ACTIVE_MODEL_VERSION, ACTIVE_MODEL_INFO
+        request_body, error_message = self.read_json_body()
+        if error_message or request_body is None:
+            self.send_json(400, {"error": error_message or "Body không hợp lệ"})
+            return
+
+        version_tag = str(request_body.get("version_tag") or "").strip().upper()
+        if not version_tag:
+            self.send_json(400, {"error": "Thiếu version_tag cần kích hoạt (ví dụ V1, V2, V3)."})
+            return
+
+        connection = None
+        try:
+            connection = db.connect()
+
+            bundle, info = model_registry.activate_model_version(connection, version_tag)
+            with MODEL_LOCK:
+                MODEL_BUNDLE = bundle
+                MODEL_RUN_ID = info["id"]
+                ACTIVE_MODEL_VERSION = info["version_tag"]
+                ACTIVE_MODEL_INFO = info
+                marketplace.configure_model(
+                    MODEL_BUNDLE,
+                    predict_review,
+                    model_version=ACTIVE_MODEL_VERSION,
+                    model_info=ACTIVE_MODEL_INFO,
+                )
+
+            self.send_json(
+                200,
+                {
+                    "ok": True,
+                    "active_version": ACTIVE_MODEL_VERSION,
+                    "model": info,
+                    "message": f"Đã xác minh SHA-256 và chuyển toàn hệ thống sang {ACTIVE_MODEL_VERSION} ({info['algorithm_label']}).",
+                },
+            )
+        except FileNotFoundError as error:
+            self.send_json(404, {"error": str(error)})
+        except ValueError as error:
+            self.send_json(409, {"error": str(error)})
+        except Exception as error:
+            self.send_json(500, {"error": f"Không thể kích hoạt mô hình: {error}"})
+        finally:
+            if connection is not None:
+                connection.close()
+
+    def handle_delete_model(self):
+        request_body, error_message = self.read_json_body()
+        if error_message or request_body is None:
+            self.send_json(400, {"error": error_message or "Body không hợp lệ"})
+            return
+
+        version_tag = str(request_body.get("version_tag") or "").strip().upper()
+        if not version_tag:
+            self.send_json(400, {"error": "Thiếu version_tag cần xóa."})
+            return
+
+        connection = None
+        try:
+            connection = db.connect()
+            result = model_registry.delete_model_version(connection, version_tag)
+            self.send_json(200, result)
+        except FileNotFoundError as error:
+            self.send_json(404, {"error": str(error)})
+        except ValueError as error:
+            self.send_json(409, {"error": str(error)})
+        except Exception as error:
+            self.send_json(500, {"error": f"Không thể xóa mô hình: {error}"})
+        finally:
+            if connection is not None:
+                connection.close()
+
+    def handle_verify_model(self):
+        request_body, error_message = self.read_json_body()
+        if error_message or request_body is None:
+            self.send_json(400, {"error": error_message or "Body không hợp lệ"})
+            return
+
+        version_tag = str(request_body.get("version_tag") or ACTIVE_MODEL_VERSION).strip().upper()
+        connection = None
+        try:
+            connection = db.connect()
+            report = model_registry.verify_model_version(connection, version_tag)
+            self.send_json(200, report)
+        except FileNotFoundError as error:
+            self.send_json(404, {"error": str(error)})
+        except Exception as error:
+            self.send_json(500, {"error": f"Không thể kiểm tra toàn vẹn mô hình: {error}"})
+        finally:
+            if connection is not None:
+                connection.close()
 
     def send_json(self, status_code, payload):
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -827,6 +1019,32 @@ def dataset_integrity_loop():
             break
 
 
+def merkle_integrity_loop():
+    """Vòng lặp nền định kỳ quét toàn vẹn các lô Merkle v2 (mỗi 15 giây).
+
+    - Chạy độc lập trong daemon thread, lưu kết quả vào RAM để HTTP request đọc 0 ms.
+    - Tự ghi thông báo và kích hoạt banner đỏ khi phát hiện sửa lén bảng predictions/reviews.
+    """
+    if MERKLE_SCAN_STOP_EVENT.wait(2):
+        return
+    while not MERKLE_SCAN_STOP_EVENT.is_set():
+        try:
+            result = blockchain_api.scan_merkle_integrity()
+            if result.get("broken"):
+                print(
+                    f"[MERKLE INTEGRITY] Quét {result['checked']} lô v2; "
+                    f"phát hiện {result['broken']} lô lệch Merkle Root.",
+                    flush=True,
+                )
+        except Exception as error:
+            print(
+                f"[MERKLE INTEGRITY ERROR] {type(error).__name__}: {error}",
+                flush=True,
+            )
+        if MERKLE_SCAN_STOP_EVENT.wait(MERKLE_SCAN_INTERVAL_SECONDS):
+            break
+
+
 def prepare_database():
     """
     Chuẩn bị DB cho API và trả về model_run_id mới nhất.
@@ -891,15 +1109,43 @@ def main():
     - Bật luồng dọn upload cũ (nếu cấu hình) cùng luồng quét toàn vẹn dataset CSV nền.
     - Mở `ThreadingHTTPServer` và dọn sạch luồng nền khi người dùng bấm Ctrl+C.
     """
-    global MODEL_BUNDLE, MODEL_RUN_ID, CLEANUP_THREAD, DATASET_SCAN_THREAD
-    MODEL_BUNDLE = load_model()
+    global MODEL_BUNDLE, MODEL_RUN_ID, ACTIVE_MODEL_VERSION, ACTIVE_MODEL_INFO, CLEANUP_THREAD, DATASET_SCAN_THREAD
     MODEL_RUN_ID = prepare_database()
 
-    # Chuẩn bị sàn giả lập và đăng ký CSV nguồn trước khi nhận HTTP request.
+    # Chuẩn bị Model Registry (đồng bộ V1 và chỉ nạp file .pkl đúng 1 lần duy nhất).
     if MODEL_RUN_ID is not None:
-        marketplace.configure_model(MODEL_BUNDLE, predict_review)
         connection = db.connect()
         try:
+            try:
+                model_registry.ensure_model_registry_schema(connection)
+                seeded = model_registry.seed_default_versions(connection)
+                for item in seeded:
+                    print(
+                        f"[MODEL REGISTRY] Đã khởi tạo sẵn {item['version_tag']} "
+                        f"({item['algorithm_label']}, F1={item['metrics'].get('f1')})",
+                        flush=True,
+                    )
+                active_bundle, active_info = model_registry.load_verified_model(connection)
+                with MODEL_LOCK:
+                    MODEL_BUNDLE = active_bundle
+                    MODEL_RUN_ID = active_info["id"]
+                    ACTIVE_MODEL_VERSION = active_info["version_tag"]
+                    ACTIVE_MODEL_INFO = active_info
+                print(
+                    f"[MODEL REGISTRY] Đang dùng {ACTIVE_MODEL_VERSION} "
+                    f"({active_info['algorithm_label']}, ngưỡng={active_bundle['threshold']:.2f})",
+                    flush=True,
+                )
+            except Exception as reg_err:
+                print(f"[MODEL REGISTRY] Dùng fallback baseline V1: {reg_err}", flush=True)
+                MODEL_BUNDLE = load_model()
+
+            marketplace.configure_model(
+                MODEL_BUNDLE,
+                predict_review,
+                model_version=ACTIVE_MODEL_VERSION,
+                model_info=ACTIVE_MODEL_INFO,
+            )
             try:
                 marketplace.initialize(connection)
                 blockchain_api.seed_source_dataset(connection)
@@ -911,6 +1157,7 @@ def main():
             connection.close()
         marketplace.start_workers()
     else:
+        MODEL_BUNDLE = load_model()
         print("[BOOT:MARKETPLACE ERROR] Layer=DB/MODEL · PostgreSQL chưa sẵn sàng hoặc chưa có model_run.", flush=True)
 
     if UPLOAD_CLEANUP_ENABLED:
@@ -925,6 +1172,13 @@ def main():
         target=dataset_integrity_loop, name="dataset-integrity-scan", daemon=True
     )
     DATASET_SCAN_THREAD.start()
+
+    # Khởi chạy luồng nền quét toàn vẹn Merkle v2 (mỗi 15 giây, không chặn request web).
+    MERKLE_SCAN_STOP_EVENT.clear()
+    MERKLE_SCAN_THREAD = threading.Thread(
+        target=merkle_integrity_loop, name="merkle-integrity-scan", daemon=True
+    )
+    MERKLE_SCAN_THREAD.start()
 
     server = ThreadingHTTPServer((API_HOST, API_PORT), RequestHandler)
 

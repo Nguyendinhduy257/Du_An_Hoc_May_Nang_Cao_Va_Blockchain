@@ -350,6 +350,98 @@
       </div>
     </section>
 
+    <!-- Model Registry đa phiên bản (V1, V2, V3...) + Kiểm tra toàn vẹn 2 lớp -->
+    <section class="card model-registry-card" id="model-registry-card">
+      <div class="section-heading mr-head">
+        <div class="mr-head__copy">
+          <p class="tier-eyebrow">Model Registry · Quản lý phiên bản &amp; Toàn vẹn</p>
+          <h2>Các đời mô hình huấn luyện</h2>
+          <p class="hint">
+            Lưu trữ độc lập từng file <code>.pkl</code> kèm dấu vết SHA-256. Đổi bản Active cập nhật đồng thời
+            Web ML Studio và Sàn giả lập (gắn <code>model_version</code> vào lá Merkle v2 mới).
+          </p>
+        </div>
+
+        <div class="mr-head__meta">
+          <div class="mr-active-summary">
+            <span class="mr-active-label">Đang vận hành</span>
+            <strong id="mr-active-pill">V1</strong>
+            <span class="mr-count-meta" id="mr-count-pill"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="mr-notice" id="mr-notice" hidden role="status"></div>
+
+      <div class="table-wrap mr-table-wrap">
+        <table class="result-table mr-table">
+          <thead>
+            <tr>
+              <th>Phiên bản</th>
+              <th>Thuật toán &amp; Dấu vết</th>
+              <th class="mr-th-num">Chỉ số (Test)</th>
+              <th>Toàn vẹn</th>
+              <th class="mr-th-actions">Thao tác</th>
+            </tr>
+          </thead>
+          <tbody id="mr-table-body">
+            <tr><td colspan="5" class="mr-empty-cell">Đang tải danh sách phiên bản mô hình…</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <form class="mr-train-panel" id="mr-train-form">
+        <div class="mr-train-panel__head">
+          <div>
+            <h3>Huấn luyện phiên bản kế tiếp</h3>
+            <p class="hint">Tự động tăng mã phiên bản (V2, V3, V4…), hiệu chuẩn Platt trên tập validation và niêm phong SHA-256.</p>
+          </div>
+        </div>
+
+        <div class="mr-train-grid">
+          <label class="mr-field">
+            <span>Thuật toán</span>
+            <select id="mr-algo-select" name="algorithm">
+              <option value="sgd_logistic">Logistic Regression (SGD)</option>
+              <option value="lbfgs_logistic">Logistic Regression (L-BFGS)</option>
+              <option value="complement_nb">Complement Naive Bayes</option>
+            </select>
+          </label>
+          <label class="mr-field">
+            <span>Số đặc trưng TF-IDF</span>
+            <select id="mr-max-features" name="max_features">
+              <option value="25000">25.000 (nhẹ)</option>
+              <option value="50000" selected>50.000 (chuẩn)</option>
+              <option value="80000">80.000 (mở rộng)</option>
+            </select>
+          </label>
+          <label class="mr-field">
+            <span>Phạm vi N-gram</span>
+            <select id="mr-ngram-max" name="ngram_max">
+              <option value="1">Unigram (1, 1)</option>
+              <option value="2" selected>Uni + Bigram (1, 2)</option>
+              <option value="3">Uni + Bi + Trigram (1, 3)</option>
+            </select>
+          </label>
+          <label class="mr-field">
+            <span>Ghi chú phiên bản</span>
+            <input type="text" id="mr-note-input" name="note" maxlength="200"
+                   placeholder="Mô tả mục đích thử nghiệm phiên bản này…" />
+          </label>
+        </div>
+
+        <div class="mr-train-panel__foot">
+          <label class="mr-check">
+            <input type="checkbox" id="mr-activate-after" />
+            <span>Kích hoạt toàn hệ thống ngay sau khi huấn luyện xong</span>
+          </label>
+          <button type="submit" class="primary-button" id="mr-train-submit">
+            Huấn luyện phiên bản mới
+          </button>
+        </div>
+      </form>
+    </section>
+
     <!-- Thẻ demo hiện sẵn nhưng bảng review chỉ mở khi bấm nút. Không tự chạy
          mô hình: bảng đọc data_reviews.js rồi nạp dần 100 dòng một lượt. -->
     <section class="card preview-card" id="preview-card">
@@ -591,5 +683,23 @@
   <script src="csv.js"></script>
   <script src="ui_enhance.js"></script>
   <script src="app.js"></script>
+  <script src="model_registry.js"></script>
+  <script type="module">
+    if (window.location.protocol !== 'file:') {
+      import('/BlockChain_Luu_Ket_Qua_Phan_Loai_Review/js/common/Phien_Tai_Khoan.js')
+        .then(async ({ layPhienHienTai, moCongDangNhapVaiTro }) => {
+          const user = await layPhienHienTai();
+          if (!user) {
+            moCongDangNhapVaiTro({
+              roleYeuCau: 'admin',
+              basePrefix: '/BlockChain_Luu_Ket_Qua_Phan_Loai_Review/',
+              allowClose: false,
+              requireExactRole: false,
+            });
+          }
+        })
+        .catch(() => {});
+    }
+  </script>
 </body>
 </html>

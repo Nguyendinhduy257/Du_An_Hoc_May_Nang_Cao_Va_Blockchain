@@ -49,7 +49,13 @@ WORKER_STOP = threading.Event()
 
 MODEL_BUNDLE = None
 PREDICTOR = None
-MODEL_VERSION = "baseline_lr_tfidf"
+MODEL_VERSION = "V1"
+MODEL_META = {
+    "version_tag": "V1",
+    "algorithm_label": "Logistic Regression (SGD)",
+    "artifact_sha256": "",
+    "threshold": None,
+}
 
 SCAN_CHUNK_SIZE = 500
 BATCH_MAX_REVIEWS = 1000
@@ -212,10 +218,26 @@ def _say(step, detail):
     print(f"[MARKETPLACE:{step}] {detail}", flush=True)
 
 
-def configure_model(bundle, predictor):
-    global MODEL_BUNDLE, PREDICTOR
+def configure_model(bundle, predictor, model_version=None, model_info=None):
+    global MODEL_BUNDLE, PREDICTOR, MODEL_VERSION, MODEL_META
     MODEL_BUNDLE = bundle
     PREDICTOR = predictor
+    if model_version:
+        MODEL_VERSION = str(model_version).strip()
+    if isinstance(model_info, dict):
+        MODEL_META = {
+            "version_tag": str(model_info.get("version_tag") or MODEL_VERSION),
+            "algorithm_label": str(model_info.get("algorithm_label") or model_info.get("algorithm") or "Logistic Regression"),
+            "artifact_sha256": str(model_info.get("artifact_sha256") or ""),
+            "threshold": model_info.get("threshold"),
+        }
+    elif isinstance(bundle, dict):
+        MODEL_META = {
+            "version_tag": MODEL_VERSION,
+            "algorithm_label": str(bundle.get("algorithm") or MODEL_META.get("algorithm_label") or "Logistic Regression"),
+            "artifact_sha256": str(bundle.get("artifact_sha256") or MODEL_META.get("artifact_sha256") or ""),
+            "threshold": bundle.get("threshold"),
+        }
 
 
 def _hash_password(password, salt=None):
@@ -984,7 +1006,7 @@ def _predict_batch_items(items, seen_hashes):
         prepared.append((int(review_id), content, english_text, int(rating), source, str(norm_hash).strip(), used_translation, trans_similarity))
 
     results = []
-    if vectorizer is not None and classifier is not None:
+    if vectorizer is not None and classifier is not None and MODEL_BUNDLE is not None:
         threshold = float(MODEL_BUNDLE.get("threshold", 0.5))
         slope = float(MODEL_BUNDLE.get("platt_slope", 1.0))
         intercept = float(MODEL_BUNDLE.get("platt_intercept", 0.0))
@@ -1032,7 +1054,7 @@ def _predict_batch_items(items, seen_hashes):
                 "is_useful": bool(cls["is_useful"]),
                 "ml_status": ml_status,
             })
-    else:
+    elif PREDICTOR is not None:
         for review_id, orig_text, eng_text, rating, source, norm_hash, used_tr, tr_sim in prepared:
             pred = PREDICTOR(MODEL_BUNDLE, eng_text)
             prob_fake = float(pred.get("probability_fake_raw", pred.get("probability_fake", 0.0)))
@@ -1615,7 +1637,7 @@ def _simulation_loop():
             try:
                 _sim_run_one_step(force_register=False)
             except Exception as error:
-                _say(f"[SAN:SIM ERROR] {type(error).__name__}: {error}")
+                _say("SIM ERROR", f"{type(error).__name__}: {error}")
         wait_seconds = random.uniform(SIM_INTERVAL_MIN_SECONDS, SIM_INTERVAL_MAX_SECONDS)
         if WORKER_STOP.wait(wait_seconds):
             break
@@ -2104,6 +2126,10 @@ def _admin_scan_status(cursor):
         "pending_approval_count": int(counts[2] or 0),
         "approved_count": int(counts[3] or 0),
         "rejected_count": int(counts[4] or 0),
+        "model_version": MODEL_VERSION,
+        "model_algorithm": MODEL_META.get("algorithm_label", ""),
+        "model_sha256": MODEL_META.get("artifact_sha256", ""),
+        "model_threshold": MODEL_META.get("threshold"),
     })
     return state
 
@@ -2983,8 +3009,8 @@ def _route(connection, cursor, handler, method, path, query, body):
 
     if method == "GET" and path == "/favorites":
         user, err = _require_user(cursor, handler)
-        if err:
-            return err
+        if err or user is None:
+            return err or (401, {"error": "Vui lòng đăng nhập."})
         cursor.execute(
             """SELECT p.id, p.name, p.category, p.price, p.image_url, p.shop_name, p.shop_code
                FROM marketplace_favorites f
@@ -3009,8 +3035,8 @@ def _route(connection, cursor, handler, method, path, query, body):
 
     if method == "POST" and path == "/favorites/toggle":
         user, err = _require_user(cursor, handler)
-        if err:
-            return err
+        if err or user is None:
+            return err or (401, {"error": "Vui lòng đăng nhập."})
         pid = int(body.get("product_id", 0))
         cursor.execute("DELETE FROM marketplace_favorites WHERE user_id=%s AND product_id=%s RETURNING product_id", (user["id"], pid))
         if cursor.fetchone():
@@ -3020,8 +3046,8 @@ def _route(connection, cursor, handler, method, path, query, body):
 
     if method == "POST" and path == "/orders/place":
         user, err = _require_user(cursor, handler)
-        if err:
-            return err
+        if err or user is None:
+            return err or (401, {"error": "Vui lòng đăng nhập."})
         items = body.get("items") or [{"product_id": body.get("product_id"), "quantity": body.get("quantity", 1)}]
         resolved, total = [], 0.0
         for item in items[:20]:
@@ -3054,8 +3080,8 @@ def _route(connection, cursor, handler, method, path, query, body):
 
     if method == "POST" and path == "/orders/confirm-delivery":
         user, err = _require_user(cursor, handler)
-        if err:
-            return err
+        if err or user is None:
+            return err or (401, {"error": "Vui lòng đăng nhập."})
         oid = int(body.get("order_id", 0))
         cursor.execute(
             """UPDATE marketplace_orders
@@ -3070,8 +3096,8 @@ def _route(connection, cursor, handler, method, path, query, body):
 
     if method == "GET" and path == "/orders/my":
         user, err = _require_user(cursor, handler)
-        if err:
-            return err
+        if err or user is None:
+            return err or (401, {"error": "Vui lòng đăng nhập."})
         cursor.execute(
             "SELECT id, status, total_amount, placed_at, delivered_at FROM marketplace_orders WHERE buyer_id=%s ORDER BY placed_at DESC LIMIT 60",
             (user["id"],),
@@ -3114,8 +3140,8 @@ def _route(connection, cursor, handler, method, path, query, body):
 
     if method == "POST" and path == "/reviews/create":
         user, err = _require_user(cursor, handler)
-        if err:
-            return err
+        if err or user is None:
+            return err or (401, {"error": "Vui lòng đăng nhập."})
         order_item_id = int(body.get("order_item_id", 0))
         rating = max(1, min(5, int(body.get("rating", 5))))
         content = " ".join(str(body.get("content", "")).split())[:5000]
@@ -3183,8 +3209,8 @@ def _route(connection, cursor, handler, method, path, query, body):
 
     if method == "POST" and path == "/complaints/create":
         user, err = _require_user(cursor, handler)
-        if err:
-            return err
+        if err or user is None:
+            return err or (401, {"error": "Vui lòng đăng nhập."})
         review_id = int(body.get("review_id", 0))
         reason = " ".join(str(body.get("reason", "")).split())[:500]
         if len(reason) < 5:
@@ -3239,8 +3265,8 @@ def _route(connection, cursor, handler, method, path, query, body):
     # --- CÁC CHỨC NĂNG QUẢN TRỊ TRỌNG TÂM CỦA ADMIN ---
     if path.startswith("/admin/"):
         user, err = _require_user(cursor, handler, role="admin")
-        if err:
-            return err
+        if err or user is None:
+            return err or (401, {"error": "Vui lòng đăng nhập."})
 
         if method == "GET" and path == "/admin/dashboard":
             return 200, _admin_dashboard(cursor, user["id"])
